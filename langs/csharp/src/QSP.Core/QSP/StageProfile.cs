@@ -13,7 +13,7 @@ public sealed class StageProfile
     /// <summary>Largest factor-base prime bound of the last attempt (0 when the guards answered).</summary>
     public int B { get; internal set; }
 
-    /// <summary>Factor-base size of the last attempt.</summary>
+    /// <summary>Factor-base size of the last attempt (including row 0 = -1).</summary>
     public int FbSize { get; internal set; }
 
     /// <summary>Smooth relations collected in the last attempt.</summary>
@@ -27,6 +27,9 @@ public sealed class StageProfile
 
     /// <summary>Full relations built from two partials sharing a large prime in the last attempt (counted in <see cref="Relations"/>).</summary>
     public int CombinedRelations { get; internal set; }
+
+    /// <summary>SIQS polynomials sieved in the last attempt.</summary>
+    public int Polys { get; internal set; }
 
     /// <summary>Accumulated milliseconds in this stage.</summary>
     public double GuardsMs => ToMs(_guards);
@@ -55,6 +58,7 @@ public sealed class StageProfile
         DepsTried = 0;
         PartialRelations = 0;
         CombinedRelations = 0;
+        Polys = 0;
     }
 
     private static double ToMs(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;

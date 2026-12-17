@@ -1,5 +1,5 @@
 {
-  "spec_version": 2,
+  "spec_version": 3,
   "description": "Registry of language implementations for core/verify.py. 'cwd' is relative to the repo root; 'cmd' receives N as its final argument (see spec/cli.md). Set 'cmd' to null for a language without a CLI yet. Optional metadata per target: 'family' (language family; several runtimes of one language share it), 'label' (display name), 'runtime' (interpreter / target framework), 'headline' (true for the one target per family shown in the default 'Latest per language' dashboard view). Older recorded runs keyed 'python' (system CPython 3.13) / 'csharp' (.NET 10) carry no metadata; readers infer family from the key.",
   "languages": {
     "python-3.12": {
