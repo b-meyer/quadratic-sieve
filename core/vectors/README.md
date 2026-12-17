@@ -6,7 +6,7 @@ is no per-language copy of the data.
 ## `semiprimes.json`
 
 ```json
-{ "spec_version": 1, "tiers": {...},
+{ "spec_version": 2, "tiers": {...},
   "vectors": [ { "id": "semiprime-10403", "n": "10403", "kind": "semiprime",
                  "tier": "fast", "expect": "factored", "p": "101", "q": "103",
                  "bits": 14, "note": "..." } ] }
@@ -19,7 +19,7 @@ is no per-language copy of the data.
 | `tier` | `fast` (CI default, whole tier ≈ seconds) or `standard` (heavier; may take seconds each) |
 | `expect` | `factored` → `p·q = n`, `1<p,q<n`; `prime` → result `{1, n}`; `invalid` → input rejected |
 | `p`, `q` | expected factors (compare as an unordered pair). Absent with `any_split: true` = any non-trivial split is accepted |
-| `known_failures` | optional `{ "<lang>": "reason" }`: documented non-conformance; reported as XFAIL rather than FAIL |
+| `known_failures` | optional `{ "<lang>": "reason" }`: documented non-conformance; reported as XFAIL rather than FAIL (none in spec v2: all 44 vectors are real PASS vectors) |
 
 Provenance: `10403`, `14351` and `7944981602881637` come from the C# tests/benchmarks;
 all others were added to cover the edge cases listed in `../spec/algorithm.md` and

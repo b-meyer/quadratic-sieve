@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Emit step-by-step traces of the real Python QSP implementation for the web dashboard.
 
-Runs langs/python/qsp (spec_version 1) on a few representative semiprimes and records every
+Replays the v1 reference stages of langs/python/qsp (same mathematics as spec_version 2)
+on a few representative semiprimes and records every
 stage — bound B and relation target M, factor base (with quadratic-residue flag), the smooth
 relations as they are discovered, the GF(2) elimination (parity matrix, per-column pivot steps,
 RREF, pivot/free columns, null-space basis) and the (X, Y) square pairs with their gcds — to

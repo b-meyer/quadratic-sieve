@@ -1,5 +1,5 @@
 {
-  "spec_version": 1,
+  "spec_version": 2,
   "description": "Registry of language implementations for core/verify.py. 'cwd' is relative to the repo root; 'cmd' receives N as its final argument (see spec/cli.md). Set 'cmd' to null for a language without a CLI yet.",
   "languages": {
     "python": {

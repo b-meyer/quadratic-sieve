@@ -5,7 +5,7 @@ code here is the conformance runner.
 
 | file | purpose |
 |---|---|
-| `spec/algorithm.md` | The abstracted Quadratic Sieve (`spec_version: 1`): contract, prime-source abstraction, 7 stages, invariants, edge cases, reference deviations, porting checklist |
+| `spec/algorithm.md` | The abstracted Quadratic Sieve (`spec_version: 2`): contract, prime-source abstraction, 7 stages, invariants, edge cases, reference deviations, porting checklist |
 | `spec/cli.md` | The tiny CLI every language exposes (`<cmd> <N>` → one JSON line) |
 | `vectors/semiprimes.json` | Conformance vectors (semiprimes, primes, even composites, squares, invalid input) in `fast` and `standard` tiers |
 | `vectors/isqrt.json` | Integer square-root vectors |

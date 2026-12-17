@@ -1,5 +1,5 @@
 {
-  "spec_version": 1,
+  "spec_version": 2,
   "description": "Shared QSP conformance vectors. All integers are decimal strings so arbitrary-precision implementations can parse them. See README.md in this directory for the schema.",
   "tiers": {
     "fast": "Whole tier runs in a couple of seconds in any reference-quality implementation (CI default).",
@@ -81,11 +81,7 @@
       "p": "3",
       "q": "23",
       "bits": 7,
-      "note": "too small for the formula's factor base: the sieve finds relations but no dependency splits N",
-      "known_failures": {
-        "csharp": "returns (N, 1): no dependency yields a non-trivial gcd",
-        "python": "raises FactorizationFailedError (same algorithmic limit as the reference)"
-      }
+      "note": "3 x 23; v1 factor base was too small to split it, v2 finds the small factor by trial division"
     },
     {
       "id": "semiprime-2743",
@@ -96,11 +92,7 @@
       "p": "13",
       "q": "211",
       "bits": 12,
-      "note": "too small for the formula's factor base: the sieve finds relations but no dependency splits N",
-      "known_failures": {
-        "csharp": "returns (N, 1): no dependency yields a non-trivial gcd",
-        "python": "raises FactorizationFailedError (same algorithmic limit as the reference)"
-      }
+      "note": "13 x 211; v1 factor base was too small to split it, v2 finds the small factor by trial division"
     },
     {
       "id": "semiprime-10403",
@@ -232,10 +224,7 @@
       "p": "50000017",
       "q": "60000011",
       "bits": 52,
-      "note": "16 digits",
-      "known_failures": {
-        "csharp": "returns (1, N): 'Nullity' is 32 and the reference computes 1 << Nullity as an int (wraps to 1), so no kernel vector is tried"
-      }
+      "note": "16 digits; nullity >= 31 (v1 C# overflowed 1 << Nullity); v2 never shifts by the nullity"
     },
     {
       "id": "semiprime-140739635773439",
@@ -246,10 +235,7 @@
       "p": "65537",
       "q": "2147483647",
       "bits": 48,
-      "note": "15 digits; Mersenne prime factor",
-      "known_failures": {
-        "csharp": "returns (1, N): 'Nullity' is 31 and 1 << 31 is negative in int arithmetic, so no kernel vector is tried"
-      }
+      "note": "15 digits; nullity >= 31 (v1 C# overflowed 1 << Nullity); v2 never shifts by the nullity"
     },
     {
       "id": "semiprime-100010000300019000209",

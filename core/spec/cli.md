@@ -1,4 +1,4 @@
-# CLI contract (spec_version 1)
+# CLI contract (spec_version 2)
 
 Each language provides one command that factors a single integer. The command and
 working directory are registered in [`../langs.json`](../langs.json).
