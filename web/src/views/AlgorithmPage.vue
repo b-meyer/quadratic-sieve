@@ -4,6 +4,7 @@ import AssemblyStage from "../components/algo/AssemblyStage.vue";
 import AssemblyN from "../components/algo/AssemblyN.vue";
 import { useRoute } from "../lib/route";
 import { fmtInt, loadTraces, useTraces } from "../lib/trace";
+import { N_VH, paceFor } from "../lib/pacing";
 
 const { doc, loading, error } = useTraces();
 const { route, patch } = useRoute();
@@ -54,21 +55,12 @@ onBeforeUnmount(() => {
 });
 
 const STATIONS = ["N", "B", "B×M", "Fill", "GF(2)", "p×q"];
-// N tab keeps its original fixed beat thresholds.
-// Numbered examples: each beat's scroll runway (in vh) follows how much there is to watch —
-// rows to fill in beat 3, elimination steps in beat 4, recipes tried in beat 5.
+// Each beat's scroll runway (vh) is assembled in lib/pacing from steady sub-windows (per relation in Fill,
+// flip / transpose / per elimination step / null space in GF(2), per recipe in p×q), so no step drags or flashes by.
 const beatVh = computed<number[]>(() => {
   const t = selected.value;
-  if (symbolic.value) return [95, 115, 115, 215, 230, 150]; // compact runway: the N tab is a schematic, not a trace replay
-  if (!t) return [120, 150, 150, 300, 400, 260];
-  const units = t.elimination.steps.reduce((a, s) => a + (s.pivot_row >= 0 ? 1 : 0.35), 0);
-  const recipes = t.square_pairs.filter((q) => q.basis.length === 1);
-  const first = t.first_split_dep;
-  const wi = Math.max(0, recipes.findIndex((q) => q.dep_index === first));
-  // past ~40 rows / pivot units the pace per step eases (dense heat-map matrices) so 18 digits stays scrollable
-  const fillRows = 15 * Math.min(t.M, 40) + 7 * Math.max(0, t.M - 40);
-  const eliU = Math.min(units, 40) + 0.55 * Math.max(0, units - 40);
-  return [120, 150, 150, 150 + fillRows, Math.max(300, Math.round((18 * eliU) / 0.57)), 170 + (t.M > 40 ? 55 : 85) * (wi + 1)];
+  if (symbolic.value || !t) return N_VH;
+  return paceFor(t).vh;
 });
 const thNum = computed<number[]>(() => {
   const h = beatVh.value;

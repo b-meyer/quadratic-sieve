@@ -65,8 +65,8 @@ const FIN = Array.from({ length: NR }, (_, i) => Array.from({ length: NK }, (_, 
 const closeP = computed(() => ease(wb(2, 0, 0.3)));
 const revealP = computed(() => NR * ease(wb(2, 0.08, 0.62)));
 const fillF = computed(() => wb(3, 0.04, 0.96) * NR);
-const flipP = computed(() => ease(wb(4, 0, 0.14)));
-const sweepC = computed(() => wb(4, 0.16, 0.78) * NK);
+const flipP = computed(() => ease(wb(4, 0.02, 0.2)));
+const sweepC = computed(() => wb(4, 0.24, 0.8) * NK);
 const nullP = computed(() => wb(4, 0.82, 1));
 const NV = 5, WIN = 3;
 const stepF = computed(() => wb(5, 0.08, 0.66) * NV);

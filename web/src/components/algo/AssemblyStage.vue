@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, onUpdated, ref, watch } from "vue";
 import { fmtInt, type Trace, type SquarePair } from "../../lib/trace";
+import { paceFor } from "../../lib/pacing";
 
 const props = defineProps<{ trace: Trace; progress: number; th: number[] }>();
 
@@ -97,20 +98,29 @@ const fall = computed(() => wb(1, -0.15, 0.3));
 const bloom = computed(() => wb(1, 0.1, 0.75));
 const frameOpen = computed(() => wb(2, 0.0, 0.6));
 const anchorP = computed(() => wb(2, 0.45, 0.9));
-const fillP = computed(() => wb(3, 0.05, 0.95));
-const flipP = computed(() => wb(4, 0.0, 0.1));
-const tpP = computed(() => wb(4, 0.1, 0.28));
-const ep = computed(() => wb(4, 0.28, 0.85));
-const nullsP = computed(() => wb(4, 0.85, 0.98));
-const magicIn = computed(() => wb(5, -0.02, 0.1));
-const mp = computed(() => wb(5, 0.08, 0.8));
-const finaleP = computed(() => wb(5, 0.84, 0.975));
-const eOn = computed(() => wb(4, 0.275, 0.28));
+// beat 3-5 sub-windows come from lib/pacing (same numbers AlgorithmPage uses to size each beat's runway)
+const pace = computed(() => paceFor(props.trace));
+const fillP = computed(() => wb(3, ...pace.value.fill));
+const flipP = computed(() => wb(4, ...pace.value.flip));
+const tpP = computed(() => wb(4, ...pace.value.tp));
+const ep = computed(() => wb(4, ...pace.value.ep));
+const nullsP = computed(() => wb(4, ...pace.value.nulls));
+const magicIn = computed(() => wb(5, ...pace.value.magicIn));
+const mp = computed(() => wb(5, ...pace.value.mp));
+const finaleP = computed(() => wb(5, ...pace.value.finale));
+// S → E hand-off happens the instant the transpose lands; both layers are styled identically, so it is invisible
+const eOn = computed(() => (tpP.value >= 1 ? 1 : 0));
 const beat = computed(() => { let a = 0; for (let i = 0; i < 6; i++) if (props.progress >= props.th[i] - 0.001) a = i; return a; });
 
 const inMagic = computed(() => magicIn.value > 0);
 const tpE = computed(() => (inMagic.value ? 0 : ease(tpP.value)));
 const flipE = computed(() => (inMagic.value ? 0 : flipP.value));
+// the transpose reads as one sheet turning over its main diagonal (a 3D half-turn seen from the front):
+// every element — cells, prime tiles, relation labels, frame — is foreshortened across the diagonal by the same
+// |cos| of the same eased progress, so nothing leads or lags. Cells/labels never mirror; the frame flips exactly.
+const diagM = (s: number) => { const a = (1 + s) / 2, b = (1 - s) / 2; return "matrix(" + a + "," + b + "," + b + "," + a + ",0,0)"; };
+const tpMid = computed(() => tpE.value > 0 && tpE.value < 1);
+const flipM = computed(() => (tpMid.value ? " " + diagM(Math.max(0.12, Math.abs(1 - 2 * tpE.value))) : ""));
 const sOp = computed(() => (inMagic.value ? sg(magicIn.value, 0.5, 1) : 1 - eOn.value));
 const eOp = computed(() => eOn.value * (1 - sg(magicIn.value, 0, 0.5)));
 const boardOp = computed(() => clamp01(nTravel.value * 1.4));
@@ -180,22 +190,20 @@ const litOf = (i: number) => {
 };
 
 // ---------- S layer: relations x primes cells ----------
-interface SCell { k: number; x: number; y: number; sqz: number; op: number; has: boolean; odd: boolean; ex: string; exOp: number; w: number; sc: number; glow: number; tgt: boolean; cut: boolean; title: string }
+interface SCell { k: number; x: number; y: number; op: number; has: boolean; odd: boolean; ex: string; exOp: number; w: number; sc: number; glow: number; tgt: boolean; cut: boolean; title: string }
 const rowU = (i: number) => fp.value - i;
 const contentOp = (i: number) => sg(rowU(i), 0.68, 0.88);
 const glowOf = (i: number) => (reduced.value || inMagic.value ? 0 : sg(rowU(i), 0.7, 0.88) * (1 - sg(rowU(i), 1.0, 1.35)) * (1 - sg(flipP.value, 0, 0.3)));
 const slotOp = (i: number) => (inMagic.value ? 1 : clamp01(frameOpen.value * (M.value + 1) - i));
-const waveOf = (i: number) => clamp01(flipE.value * 1.6 - 0.6 * (M.value > 1 ? i / (M.value - 1) : 0));
+// parity wave: rows turn over top → bottom, each with its own eased slice of the flip window
+const waveOf = (i: number) => ease(clamp01(flipE.value * 1.5 - 0.5 * (M.value > 1 ? i / (M.value - 1) : 0)));
 const sCells = computed<SCell[]>(() => {
   const out: SCell[] = [];
   const Mv = M.value, Bv = B.value, c = cell.value;
-  const t = tpP.value > 0 && !inMagic.value ? tpP.value : 0;
+  // transpose = one rigid fold over the main diagonal: cell (i, j) slides straight to (j, i) on exactly the same
+  // eased progress (tpE) as the prime tiles and relation labels, so cells and headers move as one object
+  const mv = tpE.value;
   const g = gx.value, y0 = gy.value;
-  const sCx = g + (Bv * c) / 2, sCy = y0 + (Mv * c) / 2, eCx = g + (Mv * c) / 2, eCy = y0 + (Bv * c) / 2;
-  const th = (Math.PI / 2) * ease(sg(t, 0, 0.55));
-  const cth = Math.cos(th), sth = Math.sin(th);
-  const fsx = Math.cos(Math.PI * ease(sg(t, 0.55, 1)));
-  const mv = ease(t);
   const magic = inMagic.value;
   const f = fillP.value;
   for (let i = 0; i < Mv; i++) {
@@ -209,14 +217,10 @@ const sCells = computed<SCell[]>(() => {
     const dim = magic ? 1 - 0.72 * rowsLit.value * (1 - lit) : 1;
     for (let j = 0; j < Bv; j++) {
       const e = rel.exponents[j] ?? 0;
-      // the whole grid turns 90° about its centre, then flips: a transpose with calm, ordered motion
-      const rx = (j + 0.5 - Bv / 2) * c, ry = (i + 0.5 - Mv / 2) * c;
-      const cxn = lerp(sCx, eCx, mv) + (rx * cth - ry * sth) * fsx;
-      const cyn = lerp(sCy, eCy, mv) + (rx * sth + ry * cth);
-      const sx = cxn - c / 2, sy = cyn - c / 2;
+      const sx = g + lerp(j, i, mv) * c, sy = y0 + lerp(i, j, mv) * c;
       const filled = co > 0;
       out.push({
-        k: i * Bv + j, x: sx, y: sy, sqz: Math.abs(fsx),
+        k: i * Bv + j, x: sx, y: sy,
         op: so * dim,
         has: filled && e > 0,
         odd: e % 2 === 1,
@@ -534,25 +538,29 @@ const freeCols = computed(() => el.value.free_columns);
       </svg>
 
       <!-- extruding frame -->
-      <div class="frame" :style="{ left: gx - 5 + 'px', top: gy - 5 + 'px', width: lerp(B, M, tpE) * cell + 4 + 'px', height: Math.max(0, (lerp(M, B, tpE) * cell + 4) * ease(frameOpen)) + 'px', opacity: sOp * (frameOpen > 0 ? 1 : 0) + eOp }"></div>
+      <div class="frame" :style="{ left: gx - 5 + 'px', top: gy - 5 + 'px', width: (tpMid ? B : lerp(B, M, tpE)) * cell + 4 + 'px', height: Math.max(0, ((tpMid ? M : lerp(M, B, tpE)) * cell + 4) * ease(frameOpen)) + 'px', transformOrigin: '5px 5px', transform: tpMid ? diagM(1 - 2 * tpE) : undefined, opacity: sOp * (frameOpen > 0 ? 1 : 0) + eOp }"></div>
 
       <!-- prime tiles (header → left rows) -->
       <div v-for="t in tiles" :key="'t' + t.j" class="ptile" :class="{ cut: t.cut }" :title="t.title"
-        :style="{ left: t.left + 'px', top: t.top + 'px', width: t.w + 'px', height: t.h + 'px', opacity: t.op, transform: 'translateX(' + t.tx + 'px)', fontSize: pfs + 'px' }">
+        :style="{ left: t.left + 'px', top: t.top + 'px', width: t.w + 'px', height: t.h + 'px', opacity: t.op, transform: 'translateX(' + t.tx + 'px)' + flipM, fontSize: pfs + 'px' }">
         <b class="mono">{{ t.p }}</b><small>{{ t.sym }}</small>
       </div>
+      <template v-if="dense">
+        <div v-for="t in tiles" :key="'dl' + t.j" v-show="t.j % kLab === 0" class="elab mono" :class="{ cut: t.cut }"
+          :style="{ left: t.left + 'px', top: t.top + 'px', width: t.w + 'px', height: box + 'px', lineHeight: box + 'px', zIndex: 4, transform: flipM || undefined, opacity: t.op * sg(tpE, 0.6, 1), fontSize: Math.max(11, Math.min(18, pfs + 2)) + 'px' }">{{ t.p }}</div>
+      </template>
       <!-- relation labels (x at left → r_i on top) -->
       <div v-for="l in relLabels" :key="'l' + l.i" class="rlab" :class="{ lit: l.lit > 0.5, anc: l.anc > 0, skip: dense && l.i % kLab !== 0 && l.lit <= 0.5 && l.glow <= 0.2 }"
-        :style="{ left: l.left + 'px', top: l.top + 'px', width: l.w + 'px', height: l.h + 'px', fontSize: LFS + 'px' }">
+        :style="{ left: l.left + 'px', top: l.top + 'px', width: l.w + 'px', height: l.h + 'px', fontSize: LFS + 'px', transform: flipM || undefined }">
         <span class="lx mono" :style="{ opacity: l.xOp * (l.hasX ? 1 : 0.55 + 0.45 * l.anc), color: l.glow > 0.2 ? 'var(--accent)' : undefined, fontWeight: l.glow > 0.2 || l.lit > 0.5 ? 700 : 500 }">{{ l.txt }}</span>
-        <span class="lr mono" :style="{ opacity: l.rOp, fontSize: lbFs + 'px' }">{{ lbTxt(l.i + 1) }}</span>
+        <span class="lr" :style="{ opacity: l.rOp }"><b class="mono" :style="{ fontSize: lbFs + 'px' }">{{ lbTxt(l.i + 1) }}</b><i></i></span>
       </div>
       <div v-for="q in (dense ? [] : qLabels)" :key="'q' + q.i" class="qlab mono" :style="{ left: gx + B * cell + 10 + 'px', top: q.y + 'px', height: box + 'px', lineHeight: box + 'px', opacity: q.op, fontSize: LFS + 'px' }">{{ relQ[q.i] }}</div>
 
       <!-- S layer: relations × primes (exponents → parity, then flies to the transpose) -->
       <div class="slayer" :style="{ opacity: sOp }">
         <div v-for="c in sCells" :key="c.k" class="sc" :class="{ has: c.has, cut: c.cut, tgt: c.tgt }"
-          :style="{ transform: 'translate(' + c.x + 'px,' + c.y + 'px) scale(' + c.sc * c.sqz + ',' + c.sc + ')', width: box + 'px', height: box + 'px', opacity: c.op, fontSize: cfs + 'px', lineHeight: box + 'px', boxShadow: c.glow > 0.02 ? '0 0 ' + Math.round(c.glow * 14) + 'px ' + Math.round(c.glow * 3) + 'px var(--accent)' : undefined }"
+          :style="{ transform: 'translate(' + c.x + 'px,' + c.y + 'px)' + flipM + ' scale(' + c.sc + ')', width: box + 'px', height: box + 'px', opacity: c.op, fontSize: cfs + 'px', lineHeight: box + 'px', boxShadow: c.glow > 0.02 ? '0 0 ' + Math.round(c.glow * 14) + 'px ' + Math.round(c.glow * 3) + 'px var(--accent)' : undefined }"
           :title="c.title">
           <i class="ex mono" :style="{ opacity: c.exOp * (1 - c.w) }">{{ c.ex }}</i>
           <i v-if="c.w > 0" class="pb mono" :class="c.odd ? 'o1' : 'o0'" :style="{ opacity: c.w }">{{ c.odd ? 1 : 0 }}</i>
@@ -576,8 +584,11 @@ const freeCols = computed(() => el.value.free_columns);
         </div>
         <div v-for="r in eState.rows" :key="'s' + r.s" class="strip" :class="r.cls"
           :style="{ transform: 'translate(' + gx + 'px,' + (gy + r.y * cell) + 'px)', width: M * cell + 'px', height: box + 'px', '--pulse': String(Math.sin(Math.PI * eState.xorU)) }">
-          <div class="elab mono" :class="{ cut: !fb[r.label].kept_by_qr_filter, skip: dense && Math.round(r.y) % kLab !== 0 }" :style="{ width: LW - 8 + 'px', left: -LW + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: Math.max(11, Math.min(18, pfs + 2)) + 'px' }">{{ fb[r.label].p }}</div>
-          <div v-for="c in M" :key="c" class="ec mono" :class="{ one: r.bits[c - 1] === 1, fl: r.mask !== null && r.mask[c - 1] === 1 && eState.xorU > 0 && eState.xorU < 1, vt: vecCols.has(c - 1) }"
+          <div class="ptile" :class="{ cut: !fb[r.label].kept_by_qr_filter }" :style="{ width: LW - 8 + 'px', left: -LW + 'px', top: 0, height: box + 'px', fontSize: pfs + 'px' }">
+            <b class="mono">{{ fb[r.label].p }}</b><small>{{ fb[r.label].p === 2 ? "2" : fb[r.label].legendre === 1 ? "+1" : "−1" }}</small>
+          </div>
+          <div v-if="dense" class="elab mono" :class="{ cut: !fb[r.label].kept_by_qr_filter, skip: Math.round(r.y) % kLab !== 0 }" :style="{ width: LW - 8 + 'px', left: -LW + 'px', height: box + 'px', lineHeight: box + 'px', zIndex: 4, fontSize: Math.max(11, Math.min(18, pfs + 2)) + 'px' }">{{ fb[r.label].p }}</div>
+          <div v-for="c in M" :key="c" class="ec mono" :class="{ cut: !fb[r.label].kept_by_qr_filter, one: r.bits[c - 1] === 1, fl: r.mask !== null && r.mask[c - 1] === 1 && eState.xorU > 0 && eState.xorU < 1, vt: vecCols.has(c - 1) }"
             :style="{ left: (c - 1) * cell + 'px', width: box + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: cfs + 'px' }">{{ r.bits[c - 1] }}</div>
         </div>
       </div>
@@ -762,8 +773,9 @@ const freeCols = computed(() => el.value.free_columns);
 .stage.dense .sc.has { background: color-mix(in srgb, var(--accent) 55%, var(--bg-elev-2)); }
 .stage.dense .sc .ex, .stage.dense .sc .pb { font-size: 0; }
 .stage.dense .eh i { height: 3px; } .stage.dense .strip.piv, .stage.dense .strip.swp, .stage.dense .strip.tgt { border-radius: 2px; }
-.rlab.skip .lx, .rlab.skip .lr, .elab.skip, .eh.skip b { visibility: hidden; }
-.rlab .lx { position: absolute; right: 0; } .rlab .lr { position: absolute; left: 0; right: 0; text-align: center; color: var(--text); font-weight: 700; }
+.rlab.skip .lx, .rlab.skip .lr b, .elab.skip, .eh.skip b { visibility: hidden; }
+.rlab .lx { position: absolute; right: 0; } .rlab .lr { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; padding-bottom: 2px; color: var(--text-dim); }
+.rlab .lr i { display: block; width: 100%; height: 5px; border-radius: 3px; background: var(--border); } .stage.dense .rlab .lr i { height: 3px; }
 .qlab { position: absolute; color: var(--text-dim); white-space: nowrap; z-index: 3; }
 /* cells */
 .slayer { position: absolute; inset: 0; }
@@ -772,8 +784,11 @@ const freeCols = computed(() => el.value.free_columns);
 .sc.cut { filter: grayscale(.55) opacity(.75); }
 .sc.tgt { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 70%, var(--bg-elev-2)); }
 .sc .ex { position: absolute; inset: 0; font-style: normal; color: var(--accent); font-weight: 800; }
-.sc .pb { position: absolute; inset: 0; font-style: normal; font-weight: 800; border-radius: 4px; }
-.sc .pb.o1 { background: var(--accent); color: #fff; } .sc .pb.o0 { background: transparent; color: var(--text-faint); }
+/* parity face: covers the whole cell (border included) and is pixel-identical to the GF(2) cell (.ec) it hands off to */
+.sc .pb { position: absolute; left: -1px; top: -1px; width: calc(100% + 2px); height: calc(100% + 2px); box-sizing: border-box; font-style: normal; border-radius: 5px; border: 1px solid var(--border-soft); background: var(--bg-elev-2); color: var(--text-faint); font-weight: 600; }
+.sc .pb.o1 { background: var(--accent); color: #fff; font-weight: 800; border-color: var(--accent); }
+.stage.dense .sc .pb { border-width: 0; border-radius: 1px; left: 0; top: 0; width: 100%; height: 100%; }
+.ec.cut { filter: grayscale(.55) opacity(.75); }
 .sums { position: absolute; inset: 0; z-index: 5; }
 .slab { position: absolute; color: var(--text-dim); text-align: right; font-weight: 700; } .slab.ok { color: var(--ck); text-align: left; }
 .sum { position: absolute; text-align: center; border-radius: 5px; background: var(--ck-bg); color: var(--ck); font-weight: 800; border: 1px solid var(--ck); box-sizing: border-box; transition: background .25s, color .25s, border-color .25s; } .sum.half { background: var(--ck); color: var(--ck-fg); }
