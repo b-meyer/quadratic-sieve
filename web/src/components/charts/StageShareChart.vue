@@ -4,7 +4,7 @@ import type { Run, SweepDoc } from "../../metrics";
 import { STAGES, STAGE_LABELS, fmtMs, langColors } from "../../metrics";
 import type { Stage } from "../../metrics";
 import type { Source } from "../../sweepData";
-import { activeLangs, samplesFor } from "../../sweepData";
+import { activeLangs, describeTiers, samplesFor, trimSamples } from "../../sweepData";
 
 const props = defineProps<{ run: Run | null; sweep: SweepDoc | null; langs: string[]; source: Source }>();
 
@@ -25,7 +25,7 @@ const cols = computed<Record<string, Col[]>>(() => {
   const out: Record<string, Col[]> = {};
   for (const l of shown.value) {
     const by = new Map<number, { sums: Record<Stage, number>; count: number }>();
-    for (const s of data.value[l]) {
+    for (const s of trimSamples(data.value[l], props.source === "warm" ? props.sweep?.tiers : undefined)) {
       if (!s.stage) continue;
       const e = by.get(s.digits) ?? { sums: { guards: 0, factor_base: 0, sieve: 0, gf2: 0, extract: 0 }, count: 0 };
       for (const st of STAGES) e.sums[st] += s.stage[st];
@@ -51,6 +51,12 @@ const slot = computed(() => (W - M.l - M.r) / Math.max(allDigits.value.length, 1
 const bx = (d: number) => M.l + allDigits.value.indexOf(d) * slot.value;
 const plotH = PH - M.t - M.b;
 const sy = (share: number) => M.t + plotH * (1 - share);
+// First empty slot after a language's last bucket = where it hit the per-vector timeout (warm sweep only).
+const ends = computed(() => Object.fromEntries(shown.value.map((l) => {
+  const last = cols.value[l].at(-1)?.digits ?? 0;
+  const next = allDigits.value.find((d) => d > last);
+  return [l, props.source === "warm" && next != null ? next : null];
+})));
 const labelDigits = computed(() => allDigits.value.filter((d, i) => i === 0 || i === allDigits.value.length - 1 || d % 2 === 0));
 
 interface Tip { show: boolean; x: number; y: number; title: string; rows: string[] }
@@ -69,6 +75,7 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
     <div class="card-title">Stage share by digit count</div>
     <div class="card-sub" style="margin-bottom: 10px">
       Each bar = 100 % of that digit count's runtime, split over the five Spec v2 stages · one panel per language · {{ source === "warm" ? "warm sweep" : "cold conformance run" }}
+      <template v-if="source === 'warm' && sweep?.tiers"><br />Tiers: {{ describeTiers(sweep.tiers) }}; trimmed buckets sum the middle vectors only.</template>
     </div>
 
     <div v-if="shown.length" class="panels">
@@ -81,6 +88,7 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
           <rect v-for="s in c.segs" :key="s.stage" :x="bx(c.digits) + 1.5" :y="sy(s.y0 + s.share)" :width="Math.max(slot - 3, 2)" :height="plotH * s.share" :fill="STAGE_COLOR[s.stage]" />
           <rect :x="bx(c.digits)" :y="M.t" :width="slot" :height="plotH" fill="transparent" />
         </g>
+        <text v-if="ends[l] != null" :x="bx(ends[l]!) + slot / 2" :y="M.t + plotH / 2 + 5" text-anchor="middle" :style="{ fill: colors[l], fontSize: '15px', fontWeight: 700 }"><title>{{ l }} timed out at {{ sweep?.languages[l]?.cutoff_digits }}d (&gt; {{ sweep?.timeout_s ?? 15 }} s); higher digit counts skipped</title>✕</text>
         <text v-for="d in labelDigits" :key="'d' + d" class="axis-text" :x="bx(d) + slot / 2" :y="PH - 7" text-anchor="middle">{{ d }}</text>
       </svg>
       <div class="x-title axis-title">digits of N</div>
@@ -88,6 +96,7 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
     <div v-else class="empty">No per-stage timings recorded for this source.</div>
 
     <div class="legend">
+      <span v-for="l in shown.filter((x) => ends[x] != null)" :key="'cut' + l" class="legend-item" style="cursor: default"><b :style="{ color: colors[l] }">✕</b> {{ l }} timed out at {{ sweep?.languages[l]?.cutoff_digits }}d (&gt; {{ sweep?.timeout_s ?? 15 }} s)</span>
       <span v-for="s in STAGES" :key="s" class="legend-item" style="cursor: default"><span class="dot" :style="{ background: STAGE_COLOR[s] }"></span> {{ STAGE_LABELS[s] }}</span>
     </div>
 

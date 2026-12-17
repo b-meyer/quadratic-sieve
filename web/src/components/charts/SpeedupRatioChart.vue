@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import type { Run, SweepDoc } from "../../metrics";
 import { fmtRatio, langColors } from "../../metrics";
 import type { Metric, Source } from "../../sweepData";
-import { activeLangs, ratioSeries, samplesFor } from "../../sweepData";
+import { activeLangs, describeTiers, ratioSeries, samplesFor } from "../../sweepData";
 import { linearScale, logScale, polyline } from "../../chart";
 
 const props = defineProps<{ run: Run | null; sweep: SweepDoc | null; langs: string[]; source: Source; metric: Metric }>();
@@ -21,7 +21,11 @@ const baseline = ref<string>("");
 watch(shown, (s) => { if (!s.includes(baseline.value)) baseline.value = s[0] ?? ""; }, { immediate: true });
 const others = computed(() => shown.value.filter((l) => l !== baseline.value));
 
-const series = computed(() => Object.fromEntries(others.value.map((l) => [l, ratioSeries(data.value[l], data.value[baseline.value] ?? [], props.metric)])));
+const tiers = computed(() => (props.source === "warm" ? props.sweep?.tiers : undefined));
+const series = computed(() => Object.fromEntries(others.value.map((l) => [l, ratioSeries(data.value[l], data.value[baseline.value] ?? [], props.metric, tiers.value)])));
+// Ratios exist only where both languages solved a vector, i.e. up to the highest common digit bucket.
+const commonTop = computed(() => Math.max(0, ...others.value.flatMap((l) => series.value[l].map((p) => p.digits))));
+const ceilings = computed(() => shown.value.map((l) => ({ lang: l, top: Math.max(0, ...data.value[l].map((s) => s.digits)) })));
 
 const digitsDomain = computed(() => {
   let lo = Infinity, hi = 0;
@@ -77,8 +81,9 @@ const summary = computed(() =>
 
 interface Tip { show: boolean; x: number; y: number; title: string; rows: string[] }
 const tip = ref<Tip>({ show: false, x: 0, y: 0, title: "", rows: [] });
-function onEnter(e: MouseEvent, l: string, p: { digits: number; med: number; min: number; max: number; count: number }) {
-  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${l} / ${baseline.value} · ${p.digits} digits`, rows: [`median ${fmtRatio(p.med)}`, `range ${fmtRatio(p.min)} – ${fmtRatio(p.max)}`, `${p.count} paired vector${p.count > 1 ? "s" : ""}`] };
+function onEnter(e: MouseEvent, l: string, p: { digits: number; med: number; min: number; max: number; count: number; raw: number }) {
+  const runs = p.raw === p.count ? `${p.raw} paired vector${p.raw > 1 ? "s" : ""}` : `${p.raw} paired runs (trimmed ${p.count})`;
+  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${l} / ${baseline.value} · ${p.digits} digits`, rows: [`median ${fmtRatio(p.med)}`, `range ${fmtRatio(p.min)} – ${fmtRatio(p.max)}`, runs] };
 }
 function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.clientY; }
 </script>
@@ -89,6 +94,7 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
       <div>
         <div class="card-title">Relative speed: time(language) ÷ time({{ baseline || "baseline" }})</div>
         <div class="card-sub" style="margin: 0">Paired per vector, median per digit count, shaded min–max · below 1.0× is faster than the baseline · crossovers show where a language overtakes</div>
+        <div v-if="source === 'warm' && sweep?.tiers" class="card-sub" style="margin: 2px 0 0">Tiers: {{ describeTiers(sweep.tiers) }}. Trimmed buckets drop the fastest and slowest paired ratio.</div>
       </div>
       <div class="spacer"></div>
       <div class="controls">
@@ -126,6 +132,9 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
 
     <div class="legend" style="flex-direction: column; gap: 4px">
       <span v-for="s in summary" :key="s.lang" class="legend-item" style="cursor: default"><span class="dot" :style="{ background: colors[s.lang] }"></span><b class="mono">{{ s.lang }}</b> {{ s.text }}</span>
+      <span v-if="others.length && commonTop" class="legend-item" style="cursor: default; color: var(--text-faint)">
+        plotted up to {{ commonTop }}d, the highest digit count both languages solved<template v-if="source === 'warm'"> (ceilings: <template v-for="(c, i) in ceilings" :key="c.lang"><template v-if="i"> · </template>{{ c.lang }} {{ c.top }}d</template>)</template>
+      </span>
       <span v-if="others.length && !crossovers.length" class="legend-item" style="cursor: default; color: var(--text-faint)">no crossover: the ordering never flips across the measured digit range</span>
     </div>
 

@@ -85,7 +85,7 @@ const parityInfo = computed(() => {
           <template v-for="(o, i) in speed.others" :key="o.name"><span v-if="i">,&nbsp;</span><span class="mono">{{ o.name }}</span>&nbsp;({{ fmtRatio(o.ratio) }})</template>
         </div>
         <div class="kpi-sub mono">geomean per vector: {{ speed.lead }} {{ fmtMs(speed.leadGm) }}<template v-for="o in speed.others" :key="o.name"> · {{ o.name }} {{ fmtMs(o.gm) }}</template></div>
-        <div class="kpi-sub mono">{{ speed.vectors }} vectors · {{ speed.from }}–{{ speed.to }} digits · inner time</div>
+        <div class="kpi-sub mono">{{ speed.vectors }} vectors · {{ speed.from }}–{{ speed.to }} digits · inner time · all vectors, untrimmed</div>
       </template>
       <div v-else class="kpi-big" style="color: var(--text-faint)">—</div>
       <div v-if="largest.length" class="kpi-lines small">
@@ -94,7 +94,8 @@ const parityInfo = computed(() => {
           <span class="dot" :style="{ background: colors[l.name] }"></span>
           <span class="mono lname">{{ l.name }}</span>
           <span class="kpi-num sm">{{ l.digits ?? "—" }} digits</span>
-          <span v-if="l.cutoff" class="badge TIMEOUT">cutoff {{ l.cutoff }}d</span>
+          <span v-if="l.cutoff" class="badge TIMEOUT wide">timed out at {{ l.cutoff }}d</span>
+          <span v-else class="badge PASS wide">no cutoff</span>
         </div>
       </div>
     </div>
@@ -130,4 +131,5 @@ const parityInfo = computed(() => {
 .kpi-lines.small { margin-top: 0; gap: 4px; }
 .diff { font-size: 11.5px; color: var(--text-dim); margin-top: 4px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .diff .badge { min-width: 0; padding: 1px 7px; }
+.badge.wide { padding: 2px 10px; }
 </style>

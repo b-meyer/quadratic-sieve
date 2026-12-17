@@ -1,7 +1,7 @@
 // Derived data for the Metrics dashboard: samples, digit buckets, speedups, parity and heat-map aggregation.
 // Every number here is computed from metrics/runs.json (cold, one process per vector) or
 // metrics/sweep.json (warm, one batch process per language); nothing is synthesised.
-import type { Counters, LangSummary, Run, Stage, StageMs, Status, SweepDoc, SweepLang, VectorResult } from "./metrics";
+import type { Counters, LangSummary, Run, Stage, StageMs, Status, SweepDoc, SweepLang, Tier, VectorResult } from "./metrics";
 import { COUNTER_KEYS, STAGES } from "./metrics";
 
 export type Source = "warm" | "cold";
@@ -20,9 +20,37 @@ export interface Sample {
 export interface Bucket {
   digits: number;
   med: number;
+  mean: number;
   min: number;
   max: number;
+  /** vectors the statistics are over (after trimming) */
   count: number;
+  /** vectors solved in the bucket before trimming */
+  raw: number;
+}
+
+/** "3–20d ×10 (fastest + slowest trimmed) · 21–30d ×5 · 31–45d ×3" */
+export function describeTiers(tiers: Tier[] | undefined): string {
+  if (!tiers?.length) return "";
+  return tiers.map((t) => `${t.from}–${t.to}d ×${t.per_digit}${t.trim ? ` (fastest + slowest ${t.trim > 1 ? t.trim + " " : ""}trimmed)` : ""}`).join(" · ");
+}
+
+export function trimFor(tiers: Tier[] | undefined, digits: number): number {
+  return tiers?.find((t) => t.from <= digits && digits <= t.to)?.trim ?? 0;
+}
+
+/** Drop the `trim` fastest and `trim` slowest (by inner time) vectors of every trimming digit bucket. */
+export function trimSamples(samples: Sample[], tiers: Tier[] | undefined): Sample[] {
+  if (!tiers?.some((t) => t.trim)) return samples;
+  const by = new Map<number, Sample[]>();
+  for (const s of samples) (by.get(s.digits) ?? by.set(s.digits, []).get(s.digits)!).push(s);
+  const out: Sample[] = [];
+  for (const [d, g] of by) {
+    const trim = trimFor(tiers, d);
+    if (trim && g.length > 2 * trim) out.push(...[...g].sort((a, b) => a.inner - b.inner).slice(trim, g.length - trim));
+    else out.push(...g);
+  }
+  return out;
 }
 
 export function median(values: number[]): number {
@@ -56,16 +84,20 @@ export function samplesFor(source: Source, langs: string[], run: Run | null, swe
   return out;
 }
 
-export function bucketize(samples: Sample[], metric: Metric): Bucket[] {
-  const by = new Map<number, number[]>();
+/** Per-digit statistics (median, mean, min, max); trimming tiers drop the fastest and slowest vector first. */
+export function bucketize(samples: Sample[], metric: Metric, tiers?: Tier[]): Bucket[] {
+  const by = new Map<number, Sample[]>();
   for (const s of samples) {
-    const v = metric === "inner" ? s.inner : s.wall;
-    if (!(v > 0)) continue;
-    (by.get(s.digits) ?? by.set(s.digits, []).get(s.digits)!).push(v);
+    if (!((metric === "inner" ? s.inner : s.wall) > 0)) continue;
+    (by.get(s.digits) ?? by.set(s.digits, []).get(s.digits)!).push(s);
   }
   return [...by.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([digits, vs]) => ({ digits, med: median(vs), min: Math.min(...vs), max: Math.max(...vs), count: vs.length }));
+    .map(([digits, g]) => {
+      const kept = trimSamples(g, tiers);
+      const vs = kept.map((s) => (metric === "inner" ? s.inner : s.wall));
+      return { digits, med: median(vs), mean: vs.reduce((a, v) => a + v, 0) / vs.length, min: Math.min(...vs), max: Math.max(...vs), count: vs.length, raw: g.length };
+    });
 }
 
 /** Languages that have at least one sample in the chosen source. */
@@ -73,10 +105,10 @@ export function activeLangs(langs: string[], data: Record<string, Sample[]>): st
   return langs.filter((l) => (data[l] ?? []).length > 0);
 }
 
-export interface RatioPoint { digits: number; med: number; min: number; max: number; count: number }
+export interface RatioPoint { digits: number; med: number; min: number; max: number; count: number; raw: number }
 
 /** Per-digit-bucket ratio time(lang) / time(base), over vectors both solved (paired by id). */
-export function ratioSeries(a: Sample[], base: Sample[], metric: Metric): RatioPoint[] {
+export function ratioSeries(a: Sample[], base: Sample[], metric: Metric, tiers?: Tier[]): RatioPoint[] {
   const baseById = new Map(base.map((s) => [s.id, s]));
   const by = new Map<number, number[]>();
   for (const s of a) {
@@ -89,7 +121,11 @@ export function ratioSeries(a: Sample[], base: Sample[], metric: Metric): RatioP
   }
   return [...by.entries()]
     .sort((p, q) => p[0] - q[0])
-    .map(([digits, rs]) => ({ digits, med: median(rs), min: Math.min(...rs), max: Math.max(...rs), count: rs.length }));
+    .map(([digits, all]) => {
+      const trim = trimFor(tiers, digits);
+      const rs = trim && all.length > 2 * trim ? [...all].sort((p, q) => p - q).slice(trim, all.length - trim) : all;
+      return { digits, med: median(rs), min: Math.min(...rs), max: Math.max(...rs), count: rs.length, raw: all.length };
+    });
 }
 
 /** L_N[1/2, 1] ~ exp(sqrt(ln N * ln ln N)) for an N with `digits` digits. */
@@ -182,6 +218,7 @@ export type Scope = "ge12" | "conf" | `d${number}`;
 export interface HeatRow {
   lang: string;
   vectors: number;
+  raw: number; // solved vectors before trimming
   totalMs: number;
   stages: Record<Stage, { ms: number; pct: number }>;
   counters: Counters | null; // medians over the scope
@@ -201,10 +238,17 @@ export function scopeSamples(scope: Scope, name: string, run: Run | null, sweep:
   return all.filter((s) => s.digits === d);
 }
 
+/** scopeSamples with the sweep's trimming applied (fastest + slowest vector dropped in trimming tiers). */
+export function scopeSamplesTrimmed(scope: Scope, name: string, run: Run | null, sweep: SweepDoc | null): Sample[] {
+  const all = scopeSamples(scope, name, run, sweep);
+  return scope === "conf" ? all : trimSamples(all, sweep?.tiers);
+}
+
 export function heatRows(scope: Scope, langs: string[], run: Run | null, sweep: SweepDoc | null): HeatRow[] {
-  const per = Object.fromEntries(langs.map((l) => [l, scopeSamples(scope, l, run, sweep)]));
+  const rawCounts = Object.fromEntries(langs.map((l) => [l, scopeSamples(scope, l, run, sweep).length]));
+  const per = Object.fromEntries(langs.map((l) => [l, scopeSamplesTrimmed(scope, l, run, sweep)]));
   const ref = langs[0];
-  const refById = new Map((per[ref] ?? []).map((s) => [s.id, s]));
+  const refById = new Map(scopeSamples(scope, ref, run, sweep).map((s) => [s.id, s]));
   return langs.map((lang) => {
     const samples = per[lang].filter((s) => s.stage);
     const sums = Object.fromEntries(STAGES.map((st) => [st, samples.reduce((a, s) => a + s.stage![st], 0)])) as Record<Stage, number>;
@@ -227,7 +271,7 @@ export function heatRows(scope: Scope, langs: string[], run: Run | null, sweep: 
         for (const k of keys) divergent[k] = (divergent[k] ?? 0) + 1;
       }
     }
-    return { lang, vectors: samples.length, totalMs: total, stages, counters, divergent, divergentVectors };
+    return { lang, vectors: samples.length, raw: rawCounts[lang], totalMs: total, stages, counters, divergent, divergentVectors };
   });
 }
 

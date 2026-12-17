@@ -56,6 +56,14 @@ export interface SweepLang {
   vectors: SweepVector[];
 }
 
+/** One sweep tier: vectors per digit and how many fastest + slowest are trimmed from bucket statistics. */
+export interface Tier {
+  from: number;
+  to: number;
+  per_digit: number;
+  trim: number;
+}
+
 /** metrics/sweep.json (core/sweep.py): warm batch sweep, same balanced semiprimes for every language. */
 export interface SweepDoc {
   schema_version: number;
@@ -68,6 +76,7 @@ export interface SweepDoc {
   min_digits?: number;
   max_digits?: number;
   per_bucket?: number;
+  tiers?: Tier[];
   note?: string | null;
   machine?: Machine;
   languages: Record<string, SweepLang>;

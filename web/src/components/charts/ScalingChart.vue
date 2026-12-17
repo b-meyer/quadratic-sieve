@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 import type { Run, SweepDoc } from "../../metrics";
 import { fmtMs, langColors } from "../../metrics";
 import type { Metric, Source } from "../../sweepData";
-import { activeLangs, bucketize, geomean, lnShape, samplesFor } from "../../sweepData";
+import { activeLangs, bucketize, describeTiers, geomean, lnShape, samplesFor } from "../../sweepData";
 import { fmtTick, linearScale, logScale, logTicks, niceTicks, polyline } from "../../chart";
 
 const props = defineProps<{ run: Run | null; sweep: SweepDoc | null; langs: string[]; source: Source; metric: Metric }>();
@@ -20,17 +20,31 @@ const colors = computed(() => langColors(props.langs));
 
 const data = computed(() => samplesFor(props.source, props.langs, props.run, props.sweep));
 const shown = computed(() => activeLangs(props.langs, data.value));
-const series = computed(() => Object.fromEntries(shown.value.map((l) => [l, bucketize(data.value[l], props.metric)])));
+const tiers = computed(() => (props.source === "warm" ? props.sweep?.tiers : undefined));
+const series = computed(() => Object.fromEntries(shown.value.map((l) => [l, bucketize(data.value[l], props.metric, tiers.value)])));
+
+// Warm sweep: the digit bucket where a language first exceeded the per-vector timeout (null for cold / no cutoff).
+const timeoutS = computed(() => props.sweep?.timeout_s ?? 15);
+const cutoffs = computed(() =>
+  props.source !== "warm"
+    ? []
+    : shown.value.flatMap((l) => {
+        const d = props.sweep?.languages[l]?.cutoff_digits;
+        return d != null ? [{ lang: l, digits: d, solved: series.value[l].find((b) => b.digits === d)?.raw ?? 0 }] : [];
+      }),
+);
 
 const digitsDomain = computed(() => {
   let lo = Infinity, hi = 0;
   for (const l of shown.value) for (const b of series.value[l]) { lo = Math.min(lo, b.digits); hi = Math.max(hi, b.digits); }
+  for (const c of cutoffs.value) hi = Math.max(hi, c.digits);
   if (!Number.isFinite(lo)) return [0, 1] as const;
   return lo === hi ? ([lo - 1, hi + 1] as const) : ([lo, hi] as const);
 });
 const range = computed(() => {
   let lo = Infinity, hi = 0;
   for (const l of shown.value) for (const b of series.value[l]) { lo = Math.min(lo, b.min); hi = Math.max(hi, b.max); }
+  if (cutoffs.value.length) hi = Math.max(hi, timeoutS.value * 1000);
   return Number.isFinite(lo) ? { lo, hi } : { lo: 0.001, hi: 1 };
 });
 
@@ -74,8 +88,14 @@ function band(l: string): string {
 
 interface Tip { show: boolean; x: number; y: number; title: string; rows: string[] }
 const tip = ref<Tip>({ show: false, x: 0, y: 0, title: "", rows: [] });
-function onEnter(e: MouseEvent, l: string, b: { digits: number; med: number; min: number; max: number; count: number }) {
-  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${l} · ${b.digits} digits`, rows: [`median ${fmtMs(b.med)}`, `min ${fmtMs(b.min)} · max ${fmtMs(b.max)}`, `${b.count} vector${b.count > 1 ? "s" : ""}`] };
+function onEnter(e: MouseEvent, l: string, b: { digits: number; med: number; mean: number; min: number; max: number; count: number; raw: number }) {
+  const runs = b.raw === b.count ? `${b.raw} run${b.raw > 1 ? "s" : ""}` : `${b.raw} runs (trimmed ${b.count})`;
+  const total = props.sweep?.languages[l]?.vectors.filter((v) => v.digits === b.digits).length;
+  const partial = props.source === "warm" && total != null && b.raw < total ? ` · only ${b.raw} of ${total} finished in ${timeoutS.value} s` : "";
+  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${l} · ${b.digits} digits`, rows: [`median ${fmtMs(b.med)} · mean ${fmtMs(b.mean)}`, `min ${fmtMs(b.min)} · max ${fmtMs(b.max)}`, runs + partial] };
+}
+function onCutoff(e: MouseEvent, c: { lang: string; digits: number; solved: number }) {
+  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${c.lang} · ${c.digits} digits`, rows: [`exceeded the ${timeoutS.value} s per-vector timeout`, c.solved ? `${c.solved} vector${c.solved > 1 ? "s" : ""} in this bucket still finished` : "no vector in this bucket finished", "higher digit counts were skipped"] };
 }
 function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.clientY; }
 const ylabel = computed(() => (props.metric === "inner" ? "inner ms (in-process)" : props.source === "warm" ? "wall ms (round trip)" : "wall ms (process)"));
@@ -89,6 +109,7 @@ const ylabel = computed(() => (props.metric === "inner" ? "inner ms (in-process)
         <div class="card-sub" style="margin: 0">
           Median per digit count, shaded min–max · {{ source === "warm" ? "warm batch sweep" : "cold conformance run (fresh process per vector)" }} · {{ metric }} time
         </div>
+        <div v-if="source === 'warm' && sweep?.tiers" class="card-sub" style="margin: 2px 0 0">Tiers: {{ describeTiers(sweep.tiers) }}. Trimmed buckets drop the single fastest and slowest vector (ranked by inner time) so smoothness outliers don't distort the curve.</div>
       </div>
       <div class="spacer"></div>
       <div class="controls">
@@ -111,6 +132,10 @@ const ylabel = computed(() => (props.metric === "inner" ? "inner ms (in-process)
       <line class="axis-line" :x1="M.l" :x2="W - M.r" :y1="M.t + plotH" :y2="M.t + plotH" />
 
       <polyline v-if="showRef && refCurve" :points="polyline(refCurve.pts.map((p) => [x(p.digits), y(Math.max(p.ms, yLo))]))" fill="none" stroke="var(--text-faint)" stroke-width="1.6" stroke-dasharray="5 4" />
+      <g v-for="c in cutoffs" :key="'co' + c.lang">
+        <line :x1="x(c.digits)" :x2="x(c.digits)" :y1="M.t" :y2="M.t + plotH" :stroke="colors[c.lang]" stroke-width="1" stroke-dasharray="2 4" opacity="0.7" />
+        <text :x="x(c.digits)" :y="y(timeoutS * 1000) + 5" text-anchor="middle" :style="{ fill: colors[c.lang], fontSize: '15px', fontWeight: 700, cursor: 'help' }" @mouseenter="onCutoff($event, c)">✕</text>
+      </g>
       <template v-for="l in shown" :key="l">
         <polygon v-if="showBand" :points="band(l)" :fill="colors[l]" opacity="0.16" />
         <polyline :points="line(l)" fill="none" :stroke="colors[l]" stroke-width="2.2" stroke-linejoin="round" />
@@ -121,6 +146,7 @@ const ylabel = computed(() => (props.metric === "inner" ? "inner ms (in-process)
 
     <div class="legend">
       <span v-for="l in shown" :key="l" class="legend-item"><span class="dot" :style="{ background: colors[l] }"></span> {{ l }}</span>
+      <span v-for="c in cutoffs" :key="'lg' + c.lang" class="legend-item" style="cursor: default"><b :style="{ color: colors[c.lang] }">✕</b> {{ c.lang }} ceiling: {{ sweep?.languages[c.lang]?.max_digits_solved ?? "?" }}d, timed out at {{ c.digits }}d</span>
       <span v-if="showRef && refCurve" class="legend-item"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--text-faint)" stroke-width="1.6" stroke-dasharray="5 4" /></svg> L<sub>N</sub>[½,1] shape · anchored to {{ refCurve.anchor }}</span>
     </div>
 

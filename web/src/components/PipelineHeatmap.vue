@@ -3,48 +3,54 @@ import { computed, ref } from "vue";
 import type { Counters, Run, SweepDoc } from "../metrics";
 import { COUNTER_KEYS, COUNTER_LABELS, STAGES, STAGE_LABELS, fmtMs, langColors } from "../metrics";
 import type { Scope } from "../sweepData";
-import { HEAT_STOPS, heatColor, heatRows } from "../sweepData";
+import { HEAT_STOPS, heatColor, heatRows, trimFor } from "../sweepData";
 
 const props = defineProps<{ run: Run; sweep: SweepDoc | null; langs: string[] }>();
 
 const scope = ref<Scope>("ge12");
 const colors = computed(() => langColors(props.langs));
 
+// Digit buckets at least one language actually timed (skipped / cut-off-only buckets have nothing to show).
 const sweepDigits = computed(() => {
   const set = new Set<number>();
-  for (const l of Object.values(props.sweep?.languages ?? {})) for (const v of l.vectors) set.add(v.digits);
+  for (const l of Object.values(props.sweep?.languages ?? {})) for (const v of l.vectors) if (v.status === "ok") set.add(v.digits);
   return [...set].sort((a, b) => a - b);
 });
-const presets: { id: Scope; label: string }[] = [
-  { id: "ge12", label: "Sweep ≥ 12d" },
-  { id: "d10", label: "10d" },
-  { id: "d14", label: "14d" },
-  { id: "d18", label: "18d" },
-  { id: "d22", label: "22d" },
-  { id: "d24", label: "24d" },
-  { id: "d30", label: "30d" },
-  { id: "conf", label: "Conformance" },
-];
-const shownPresets = computed(() =>
-  presets.filter((p) => p.id === "conf" || p.id === "ge12" ? true : sweepDigits.value.includes(Number(p.id.slice(1)))).filter((p) => p.id === "conf" || !!props.sweep),
+// Compact, purely semantic pill bar: Sweep >= 12d, Validation, Max common and Max
+// (only when a language got further than the common ceiling).
+const ceilings = computed(() =>
+  Object.entries(props.sweep?.languages ?? {})
+    .filter(([, l]) => l.max_digits_solved != null)
+    .map(([name, l]) => ({ name, top: l.max_digits_solved as number })),
 );
+const shownPresets = computed<{ id: Scope; label: string; title: string }[]>(() => {
+  const ds = sweepDigits.value;
+  const cs = ceilings.value;
+  const common = cs.length ? Math.min(...cs.map((c) => c.top)) : null;
+  const max = cs.length ? Math.max(...cs.map((c) => c.top)) : null;
+  const limit = `${props.sweep?.timeout_s ?? 15} s`;
+  const who = (d: number) => cs.filter((c) => c.top === d).map((c) => c.name).join(", ");
+  const out: { id: Scope; label: string; title: string }[] = [];
+  if (props.sweep) out.push({ id: "ge12", label: "Sweep ≥ 12d", title: "every solved vector from 12 digits up to each language's ceiling" });
+  out.push({ id: "conf", label: "Validation", title: `${confCount.value} timed conformance vectors, one cold process each` });
+  if (common != null && ds.includes(common)) {
+    out.push({ id: `d${common}` as Scope, label: `Max common (${common}d)`, title: `highest digit count every language solved under ${limit} (${who(common)} stops here)` });
+  }
+  if (max != null && common != null && max > common && ds.includes(max)) {
+    out.push({ id: `d${max}` as Scope, label: `Max (${max}d)`, title: `highest digit count any language solved under ${limit}: ${who(max)}` });
+  }
+  return out;
+});
 const confCount = computed(() => Math.max(0, ...props.langs.map((l) => props.run.languages[l]?.vectors.filter((v) => v.stage_ms).length ?? 0)));
 
 const rows = computed(() => heatRows(scope.value, props.langs, props.run, props.sweep));
 const ref0 = computed(() => props.langs[0]);
 
-function step(dir: 1 | -1) {
-  const ds = sweepDigits.value;
-  if (!ds.length) return;
-  const cur = scope.value.startsWith("d") ? Number(scope.value.slice(1)) : dir === 1 ? ds[0] - 1 : ds[ds.length - 1] + 1;
-  const next = dir === 1 ? ds.find((d) => d > cur) : [...ds].reverse().find((d) => d < cur);
-  if (next != null) scope.value = `d${next}` as Scope;
-}
-
 const scopeText = computed(() => {
-  if (scope.value === "conf") return `Conformance run: ${confCount.value} vectors, one cold process each (includes start-up / JIT)`;
-  if (scope.value === "ge12") return "Warm sweep, 12 d – 30 d: stage time summed over every solved vector";
-  return `Warm sweep, ${scope.value.slice(1)}-digit semiprimes: stage time summed over the bucket's vectors`;
+  if (scope.value === "conf") return `Validation: the ${confCount.value} timed conformance vectors, one cold process each (includes start-up / JIT)`;
+  const trimmed = scope.value === "ge12" ? "12–20d buckets drop their fastest + slowest vector (middle 8 of 10)" : trimFor(props.sweep?.tiers, Number(scope.value.slice(1))) ? "fastest + slowest of the 10 vectors dropped (middle 8)" : "all solved vectors, no trimming";
+  if (scope.value === "ge12") return `Warm sweep, 12d up to each language's ceiling: stage time summed over solved vectors · ${trimmed}`;
+  return `Warm sweep, ${scope.value.slice(1)}-digit semiprimes: stage time summed over the bucket's vectors · ${trimmed}`;
 });
 
 function pct(p: number): string {
@@ -74,15 +80,8 @@ function legendPos(p: number): string {
       <div class="controls scope">
         <span class="label">Scope</span>
         <div class="control-group">
-          <button v-for="p in shownPresets" :key="p.id" :class="{ active: scope === p.id }" @click="scope = p.id">{{ p.label }}</button>
+          <button v-for="p in shownPresets" :key="p.id" :class="{ active: scope === p.id }" :title="p.title" @click="scope = p.id">{{ p.label }}</button>
         </div>
-        <button title="Previous digit bucket" :disabled="!sweepDigits.length" @click="step(-1)">◀</button>
-        <select v-model="scope" aria-label="Scope">
-          <option value="ge12">Sweep ≥ 12d</option>
-          <option v-for="d in sweepDigits" :key="d" :value="'d' + d">{{ d }}-digit bucket</option>
-          <option value="conf">Conformance {{ confCount }} vectors</option>
-        </select>
-        <button title="Next digit bucket" :disabled="!sweepDigits.length" @click="step(1)">▶</button>
       </div>
     </div>
     <div class="scope-text mono">{{ scopeText }}</div>
@@ -101,7 +100,7 @@ function legendPos(p: number): string {
             <span class="dot" :style="{ background: colors[r.lang] }"></span>
             <div>
               <div class="mono lname">{{ r.lang }}</div>
-              <div class="lsub mono">{{ r.vectors ? r.vectors + " vectors" : "no data" }}</div>
+              <div class="lsub mono">{{ r.vectors ? (r.raw !== r.vectors ? r.raw + " runs (trimmed " + r.vectors + ")" : r.vectors + " vectors") : "no data" }}</div>
             </div>
           </div>
           <template v-if="r.vectors">
@@ -130,7 +129,7 @@ function legendPos(p: number): string {
               <span v-if="r.divergent[k]" class="ne">≠{{ r.divergent[k] }}</span>
             </div>
           </template>
-          <div v-else class="h-none">No timed vectors in this scope (cutoff or not run).</div>
+          <div v-else class="h-none">No timed vectors in this scope: {{ r.lang }} timed out (&gt; {{ sweep?.timeout_s ?? 15 }} s per vector) at a lower digit count, so this bucket was skipped.</div>
         </template>
       </div>
     </div>
