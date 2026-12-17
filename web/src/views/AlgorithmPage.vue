@@ -13,12 +13,11 @@ const traces = computed(() => doc.value?.traces ?? []);
 const symbolic = ref(p0.s === "1");
 const traceId = ref<string | null>(p0.t ?? null);
 const selected = computed(() => traces.value.find((t) => t.id === traceId.value) ?? traces.value[0] ?? null);
-const digits = ref(Number(p0.d) >= 20 && Number(p0.d) <= 50 ? Number(p0.d) : 30);
 
 function pickExact(id: string) { symbolic.value = false; traceId.value = id; sync(); scrollTop(); }
 function pickSym() { symbolic.value = true; sync(); scrollTop(); }
 function sync() {
-  const q: Record<string, string> = { t: selected.value?.id ?? "", d: String(digits.value) };
+  const q: Record<string, string> = { t: selected.value?.id ?? "" };
   if (symbolic.value) q.s = "1";
   patch(null, q);
 }
@@ -163,12 +162,7 @@ const nBeats: Beat[] = [
         <div class="pills" v-if="traces.length">
           <button v-for="t in traces" :key="t.id" :class="{ active: !symbolic && t.id === selected?.id }" @click="pickExact(t.id)">{{ fmtInt(t.n) }}</button>
           <span class="divider"></span>
-          <button class="sym" :class="{ active: symbolic }" @click="pickSym()" title="The general-N technical walkthrough (20–50 digits)">N</button>
-        </div>
-        <div class="digctl" v-if="symbolic">
-          <button v-for="t in [20, 30, 40, 50]" :key="t" class="tick" :class="{ on: digits === t }" @click="digits = t; sync()">{{ t }}</button>
-          <input type="range" min="20" max="50" step="1" :value="digits" @input="digits = Number(($event.target as HTMLInputElement).value); sync()" aria-label="digits" />
-          <span class="mono">d = {{ digits }}</span>
+          <button class="sym" :class="{ active: symbolic }" @click="pickSym()" title="The general-N walkthrough: algorithms and optimizations, abstract">N</button>
         </div>
       </div>
       <div class="rail" role="tablist" aria-label="pipeline stage">
@@ -201,7 +195,7 @@ const nBeats: Beat[] = [
       </div>
       <div class="right">
         <div class="stagebox">
-          <AssemblyN v-if="symbolic" :digits="digits" :progress="progress" :th="stageTh" />
+          <AssemblyN v-if="symbolic" :progress="progress" :th="stageTh" />
           <AssemblyStage v-else-if="selected" :trace="selected" :progress="progress" :th="stageTh" />
         </div>
       </div>
@@ -222,7 +216,6 @@ const nBeats: Beat[] = [
 .pills button.active { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 .pills button.sym.active { border-color: var(--c3); background: var(--c3); color: #fff; }
 .divider { width: 1px; height: 18px; background: var(--border); margin: 0 3px; }
-.digctl { display: flex; align-items: center; gap: 6px; margin-left: auto; } .digctl input { width: 110px; } .digctl .tick { font-family: var(--font-mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text-dim); cursor: pointer; } .digctl .tick.on { border-color: var(--c3); background: var(--c3); color: #fff; } .digctl .mono { font-family: var(--font-mono); font-size: 12px; color: var(--text-dim); }
 .rail { display: flex; align-items: center; gap: 0; }
 .station { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: none; cursor: pointer; padding: 2px 0; position: relative; }
 .station::before { content: ""; position: absolute; top: 6px; left: -50%; width: 100%; height: 2px; background: var(--border); z-index: 0; }

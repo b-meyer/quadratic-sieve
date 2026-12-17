@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUpdated, ref, watch } from "vue";
-import { scaleAt, fmtCount, lnNFromDigits } from "../../lib/scaling";
 
 // Abstract / schematic assembly line for the general-N tab: same stage + sidebar + six beats as the numbered
 // examples (AssemblyStage), but the matrix is symbolic (p1..pB, r1..rM) and the spotlight is on the algorithms.
-const props = defineProps<{ digits: number; progress: number; th: number[] }>();
+const props = defineProps<{ progress: number; th: number[] }>();
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -20,39 +19,6 @@ const hash = (a: number, b: number): number => {
   x ^= x >>> 13; x = Math.imul(x, 1103515245);
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 };
-const SUP = "⁰¹²³⁴⁵⁶⁷⁸⁹";
-const sci = (x: number): string => {
-  if (!isFinite(x) || x <= 0) return "—";
-  if (x < 1e4) return Math.round(x).toLocaleString();
-  const e = Math.floor(Math.log10(x));
-  return (x / Math.pow(10, e)).toFixed(1) + "×10" + String(e).split("").map((c) => SUP[Number(c)]).join("");
-};
-
-// ---------- closed-form sizes (no factoring happens here) ----------
-const K = 10;
-const m = computed(() => {
-  const d = props.digits;
-  const at = scaleAt(d, true);
-  const lnN = lnNFromDigits(d);
-  const lnlnN = Math.log(lnN);
-  const root = Math.sqrt(lnN * lnlnN);
-  const bits = Math.ceil(d * Math.log2(10));
-  const words = Math.ceil(bits / 64);
-  const R = at.fb + K;
-  const lnP = Math.log(at.maxPrime);
-  const uOf = (x: number) => (lnN / 2 + Math.LN2 + x) / lnP;
-  const lnRho = (u: number) => (u <= 1 ? 0 : -u * Math.log(u));
-  let lo = 0, hi = 120;
-  for (let i = 0; i < 60; i++) {
-    const mid = (lo + hi) / 2;
-    if (mid - (Math.log(R / 2) - lnRho(uOf(mid))) < 0) lo = mid; else hi = mid;
-  }
-  const Mw = Math.exp((lo + hi) / 2);
-  const dense = (at.fb * at.fb * R) / 64;
-  const sparse = at.fb * at.fb * lnlnN * 2;
-  return { d, bits, words, B: at.B, fb: at.fb, R, pmax: at.maxPrime, log10L: root / Math.LN10, Mw, blocks: (2 * Mw) / 32768, dense, sparse, gcdSteps: 0.843 * lnN };
-});
-
 // ---------- stage measure ----------
 const root = ref<HTMLElement | null>(null);
 const sw = ref(1000), sh = ref(700);
@@ -228,24 +194,22 @@ const guards = computed(() => [
   { t: "Miller–Rabin", s: "is N prime? then stop — nothing to factor" },
   { t: "Trial division", s: "tiny primes, then a perfect-square test s² = N" },
   { t: "⌈√N⌉ by Newton", s: "the start: Q(x) = x² − N is smallest here" },
-  { t: "Pick the method", s: "QS for balanced N of ~20–110 digits" },
+  { t: "Pick the method", s: "QS when N is balanced, p ≈ q" },
 ].map((g, i) => ({ ...g, on: wb(0, 0.12 + i * 0.2, 0.3 + i * 0.2) > 0.5 })));
 const word = (s: number, off: number) => Array.from({ length: 8 }, (_, b) => (hash(s, off * 8 + b) < 0.45 ? 1 : 0));
 const xa = [0, 1, 2].map((w) => word(11, w)), xb = [0, 1, 2].map((w) => word(23, w));
 const xorP = computed(() => ease(wb(4, 0.1, 0.5)));
 const sparseP = computed(() => ease(wb(4, 0.55, 0.9)));
-const denseLog = computed(() => Math.log10(m.value.dense));
-const sparseLog = computed(() => Math.log10(m.value.sparse));
-const barW = (lg: number) => Math.round(260 * clamp01((lg - 2) / (Math.max(denseLog.value, sparseLog.value) + 0.5 - 2)));
 const NVL = Array.from({ length: NV }, (_, t) => t);
 const saw = "M10 86 " + Array.from({ length: 7 }, (_, k) => "L" + (10 + k * 40 + 38) + " " + (50 + (k % 2) * 6) + " L" + (10 + k * 40 + 40) + " 88").join(" ");
 const rising = "M10 90 L290 12";
-const methods = computed(() => [
-  { n: "Trial · ρ", s: "≲ 20 digits", hl: m.value.d < 20 },
-  { n: "ECM", s: "a factor ≲ 40 digits", hl: false },
-  { n: "QS", s: "balanced, 20–110 digits", hl: m.value.d >= 20 && m.value.d <= 110 },
-  { n: "NFS", s: "&gt; 110 digits", hl: m.value.d > 110 },
-]);
+const methods = [
+  { n: "Trial · ρ", s: "small N · O(N<sup>1/4</sup>)", hl: false },
+  { n: "ECM", s: "one small factor · L<sub>p</sub>(1/2)", hl: false },
+  { n: "QS", s: "balanced p ≈ q · L<sub>N</sub>(1/2, 1)", hl: true },
+  { n: "NFS", s: "very large N · L<sub>N</sub>(1/3)", hl: false },
+];
+const WORDS = 4; // schematic: ⌈log₂N / 64⌉ limbs
 const MX = (dg: number) => 70 + (dg / 130) * 510;
 const polyOp = computed(() => ease(wb(2, 0.3, 0.9)));
 const nvStat = (t: number): string => (t < curT.value ? "triv" : t === curT.value ? (matched.value ? "win" : "cur") : "");
@@ -256,20 +220,20 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
   <div ref="root" class="stage" :style="ckVars">
     <svg class="reg" :width="regW" :height="regH" viewBox="0 0 650 640" preserveAspectRatio="xMidYMid meet">
       <!-- scale header: light, unobtrusive -->
-      <text x="325" y="30" text-anchor="middle" class="t b1">N = p × q · {{ m.d }} digits · {{ m.bits }} bits</text>
-      <text x="325" y="52" text-anchor="middle" class="t b2">B ≈ L(N)^(1/√2) ≈ {{ fmtCount(m.B) }} · |FB| ≈ {{ fmtCount(m.fb) }} · M = |FB| + k = {{ fmtCount(m.R) }}</text>
+      <text x="325" y="30" text-anchor="middle" class="t b1">N = p × q · balanced, p ≈ q ≈ √N</text>
+      <text x="325" y="52" text-anchor="middle" class="t b2">B ≈ L(N)^(1/√2) · |FB| ≈ π(B)/2 · M = |FB| + k · O(B³) → O(B²)</text>
 
       <!-- BEAT 0: the target, the guards, the method choice -->
       <g v-if="o0 > 0.01" :opacity="o0">
         <rect x="70" y="84" width="510" height="104" rx="16" class="card" />
         <text x="325" y="108" text-anchor="middle" class="t lab">THE TARGET</text>
         <text x="325" y="152" text-anchor="middle" class="t huge mono">N = p × q</text>
-        <text x="325" y="176" text-anchor="middle" class="t sub">a {{ m.d }}-digit semiprime — only ever sieved, never divided</text>
-        <g v-for="w in m.words" :key="w">
-          <rect :x="170 + (w - 1) * (310 / m.words)" y="202" :width="310 / m.words - 4" height="14" rx="3" class="wd" />
-          <rect :x="170 + (w - 1) * (310 / m.words)" y="202" :width="(310 / m.words - 4) * ease(wb(0, 0.05, 0.4))" height="14" rx="3" class="wd on" />
+        <text x="325" y="176" text-anchor="middle" class="t sub">a balanced semiprime — only ever sieved, never divided</text>
+        <g v-for="w in WORDS" :key="w">
+          <rect :x="170 + (w - 1) * (310 / WORDS)" y="202" :width="310 / WORDS - 4" height="14" rx="3" class="wd" />
+          <rect :x="170 + (w - 1) * (310 / WORDS)" y="202" :width="(310 / WORDS - 4) * ease(wb(0, 0.05, 0.4))" height="14" rx="3" class="wd on" />
         </g>
-        <text x="325" y="238" text-anchor="middle" class="t sub mono">{{ m.bits }} bits = {{ m.words }} × 64-bit words</text>
+        <text x="325" y="238" text-anchor="middle" class="t sub mono">⌈log₂ N⌉ bits = ⌈log₂ N / 64⌉ × 64-bit words</text>
         <g v-for="(g, i) in guards" :key="g.t">
           <rect :x="70 + i * 131" y="262" width="118" height="52" rx="12" class="chip" :class="{ on: g.on }" />
           <text :x="70 + i * 131 + 59" y="284" text-anchor="middle" class="t cb mono" :class="{ dim: !g.on }">{{ g.t }}</text>
@@ -282,13 +246,13 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
           <rect :x="MX(20)" y="384" :width="MX(110) - MX(20) - 2" height="30" rx="8" class="seg qs" />
           <rect :x="MX(110)" y="384" :width="MX(130) - MX(110)" height="30" rx="8" class="seg" />
           <text :x="(MX(0) + MX(20)) / 2" y="404" text-anchor="middle" class="t cs">ρ · trial</text>
-          <text :x="(MX(20) + MX(110)) / 2" y="404" text-anchor="middle" class="t cb">Quadratic Sieve · 20–110 digits</text>
+          <text :x="(MX(20) + MX(110)) / 2" y="404" text-anchor="middle" class="t cb">Quadratic Sieve · balanced p ≈ q</text>
           <text :x="(MX(110) + MX(130)) / 2" y="404" text-anchor="middle" class="t cs">NFS</text>
           <rect :x="MX(0)" y="424" :width="MX(40) - MX(0)" height="12" rx="6" class="ecm" />
-          <text :x="MX(40) + 8" y="434" class="t cs">ECM — only wins when one factor is ≲ 40 digits</text>
-          <line :x1="MX(m.d)" x2="MX(m.d)" y1="372" y2="446" class="mk" />
-          <circle :cx="MX(m.d)" cy="372" r="5" class="mkc" />
-          <text :x="MX(m.d)" y="468" text-anchor="middle" class="t cb mono">d = {{ m.d }} → QS</text>
+          <text :x="MX(40) + 8" y="434" class="t cs">ECM — only wins when one factor is small</text>
+          <line :x1="MX(65)" :x2="MX(65)" y1="372" y2="446" class="mk" />
+          <circle :cx="MX(65)" cy="372" r="5" class="mkc" />
+          <text :x="MX(65)" y="468" text-anchor="middle" class="t cb mono">N = p × q, p ≈ q → QS</text>
         </g>
       </g>
 
@@ -360,7 +324,7 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
         <path :d="'M' + (GX + GW + 12) + ' ' + GY + ' h8 v' + GH + ' h-8'" class="brace" />
         <text :x="GX + GW + 40" :y="GY + GH / 2" text-anchor="middle" class="t cs" :transform="'rotate(90 ' + (GX + GW + 40) + ' ' + (GY + GH / 2) + ')'">M = |FB| + k rows</text>
         <text :x="GX + GW / 2" :y="GY + GH + 26" text-anchor="middle" class="t cs">|FB| columns — one per kept prime</text>
-        <text :x="GX + GW / 2" :y="GY + GH + 46" text-anchor="middle" class="t cs mono">{{ fmtCount(m.fb) }} × {{ fmtCount(m.R) }} cells · 1 bit each</text>
+        <text :x="GX + GW / 2" :y="GY + GH + 46" text-anchor="middle" class="t cs mono">|FB| × M cells · 1 bit each</text>
       </g>
       <g v-if="nullP > 0" :opacity="mat5">
         <g v-for="v in vChips" :key="'v' + v.k" :opacity="v.op">
@@ -414,10 +378,10 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
           <template v-else-if="beat === 1">
             <div class="pt">Factor base</div>
             <div class="pcards">
-              <div class="pc hl"><span>B = L(N)^(1/√2)</span><b class="mono">{{ fmtCount(m.B) }}</b></div>
-              <div class="pc ok"><span>kept: (N/p) = +1</span><b class="mono">{{ fmtCount(m.fb) }}</b></div>
+              <div class="pc hl"><span>smoothness bound</span><b class="mono">B ≈ L(N)<sup>1/√2</sup></b></div>
+              <div class="pc ok"><span>kept: (N/p) = +1</span><b class="mono">|FB| ≈ π(B)/2</b></div>
             </div>
-            <div class="pp mono">L(N) = e^√(ln N · ln ln N) ≈ 10<sup>{{ m.log10L.toFixed(1) }}</sup></div>
+            <div class="pp mono">L(N) = e^√(ln N · ln ln N)</div>
             <div class="alg"><b>Legendre / Euler</b><span>(N/p) ≡ N^((p−1)/2) mod p. +1 keep, −1 drop — half the primes can never divide x² − N.</span></div>
             <div class="alg"><b>Tonelli–Shanks</b><span>solves r² ≡ N (mod p) once per prime: roots r₁, r₂ = p − r₁ in O(log² p). Sieving then strides, never divides.</span></div>
           </template>
@@ -432,8 +396,8 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
               <text x="14" y="107" class="t cs ac">(ax + b)² − N: switch per block → stays small</text>
             </svg>
             <div class="pcards">
-              <div class="pc"><span>window M ≈</span><b class="mono">{{ sci(m.Mw) }}</b></div>
-              <div class="pc"><span>32 KiB L1 blocks</span><b class="mono">{{ sci(m.blocks) }}</b></div>
+              <div class="pc"><span>sieve window</span><b class="mono">x ∈ [−M, M]</b></div>
+              <div class="pc"><span>L1 blocks</span><b class="mono">2M / 32 KiB</b></div>
             </div>
             <div class="alg"><b>MPQS / SIQS</b><span>many polynomials Q(x) = (ax + b)² − N, a built from factor-base primes: each block gets small residuals and an independent sieve.</span></div>
           </template>
@@ -468,8 +432,8 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
               <span>ulong[] rows: one XOR (or SIMD lane) clears 64+ columns at once.</span>
             </div>
             <div class="alg" :style="{ opacity: 0.45 + 0.55 * sparseP }"><b>Dense vs sparse</b>
-              <div class="cmp"><em>Gauss  B³/64</em><i class="bar d" :style="{ width: barW(denseLog) + 'px' }"></i><span class="mono">{{ sci(m.dense) }}</span></div>
-              <div class="cmp"><em>Lanczos  w·B²</em><i class="bar s" :style="{ width: Math.max(6, barW(sparseLog)) + 'px' }"></i><span class="mono">{{ sci(m.sparse) }}</span></div>
+              <div class="cmp"><em>Gauss  B³/64</em><i class="bar d" style="width: 260px"></i><span class="mono">O(B³)</span></div>
+              <div class="cmp"><em>Lanczos  w·B²</em><i class="bar s" style="width: 70px"></i><span class="mono">O(B²)</span></div>
               <span>Structured Gauss first drops singleton columns &amp; cliques; Block Lanczos / Wiedemann then work on the sparse core.</span>
             </div>
             <div class="pcards"><div class="pc ok"><span>pivot columns</span><b class="mono">rank</b></div><div class="pc warn"><span>free columns</span><b class="mono">≥ k</b></div></div>
@@ -483,7 +447,7 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
               </div>
             </div>
             <div class="alg"><b>Montgomery / BigInteger</b><span>X and Y are accumulated with Montgomery modular squaring (REDC on 64-bit limbs), so values never exceed N.</span></div>
-            <div class="alg"><b>gcd(X − Y, N)</b><span>Euclid / Lehmer ≈ {{ sci(m.gcdSteps) }} steps — microseconds. Odds all k recipes are trivial ≈ 2<sup>−k</sup>.</span></div>
+            <div class="alg"><b>gcd(X − Y, N)</b><span>Euclid / Lehmer in O(log N) steps — microseconds. Odds all k recipes are trivial ≈ 2<sup>−k</sup>.</span></div>
           </template>
         </div>
       </Transition>
@@ -492,7 +456,7 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
     <div class="finale" :style="{ opacity: finaleP, transform: 'scale(' + lerp(0.94, 1, finaleP) + ')', pointerEvents: finaleP > 0.6 ? 'auto' : 'none' }">
       <div class="flab">first non-trivial split · stop</div>
       <div class="feq mono"><b>p</b> × <b>q</b> = N</div>
-      <div class="fsub mono">gcd(X − Y, N) = p  ·  q = N / p  ·  {{ m.d }}-digit N</div>
+      <div class="fsub mono">gcd(X − Y, N) = p  ·  q = N / p</div>
     </div>
   </div>
 </template>
