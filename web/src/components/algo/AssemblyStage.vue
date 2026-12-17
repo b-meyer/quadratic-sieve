@@ -72,7 +72,12 @@ const relQ = computed(() => rels.value.map((r) => fmtInt(r.q)));
 // ---------- layout ----------
 // dense heat-map mode (e.g. 97 x 98 at 18 digits): cells too small for numerals, so state is carried by colour alone
 const dense = computed(() => Math.max(B.value, M.value) > 44);
-const wide = computed(() => sw.value >= 860);
+// long recipe lists (30+ on the big tabs) show a window around the current recipe so the readout below never gets pushed off the stage
+const PILLS = 12;
+const pillLo = computed(() => (cards.value.length <= PILLS ? 0 : Math.max(0, Math.min(cards.value.length - PILLS, curIdx.value - Math.floor(PILLS / 2)))));
+const pillHi = computed(() => Math.min(cards.value.length, pillLo.value + PILLS));
+const shownPills = computed(() => cards.value.slice(pillLo.value, pillHi.value).map((c, i) => ({ c, k: pillLo.value + i })));
+const wide = computed(() => sw.value >= 800);
 const SIDE = computed(() => (wide.value ? Math.round(Math.max(290, Math.min(400, sw.value * 0.31))) : 0));
 const PNH = computed(() => (wide.value ? 0 : 210));
 const regW = computed(() => sw.value - SIDE.value);
@@ -737,7 +742,9 @@ const freeCols = computed(() => el.value.free_columns);
             <div class="pt">The magic trick</div>
             <div class="ticker">
               <span v-if="winnerIdx >= 0 && curIdx >= winnerIdx && picked === null && finaleP > 0" class="stopnote">stopped — answer found</span>
-              <button v-for="(c, k) in cards" :key="c.dep_index" class="pill" :class="{ cur: k === curIdx, win: !c.trivial && k === curIdx && matched, done: picked === null && k < curIdx, skipped: k > winnerIdx }" :title="k > winnerIdx ? 'stopped — answer already found (click to inspect)' : ''" @click="picked = k">{{ names(c) }}</button>
+              <span v-if="pillLo > 0" class="pmore">‹ {{ pillLo }}</span>
+              <button v-for="{ c, k } in shownPills" :key="c.dep_index" class="pill" :class="{ cur: k === curIdx, win: !c.trivial && k === curIdx && matched, done: picked === null && k < curIdx, skipped: k > winnerIdx }" :title="k > winnerIdx ? 'stopped — answer already found (click to inspect)' : ''" @click="picked = k">{{ names(c) }}</button>
+              <span v-if="pillHi < cards.length" class="pmore">{{ cards.length - pillHi }} ›</span>
             </div>
             <div v-if="curCard" class="mwork" :class="{ win: matched, chk: !matched && rowsLit > 0 }">
               <div class="ml1" :style="{ opacity: 0.35 + 0.65 * rowsLit }"><span>columns</span> {{ recOrder.map((i) => 'r' + (i + 1)).join(' ⊕ ') }}</div>
@@ -886,6 +893,18 @@ const freeCols = computed(() => el.value.free_columns);
 .ticker { display: flex; gap: 6px; flex-wrap: wrap; }
 .pill { font-family: var(--font-mono); font-size: 13px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text-dim); cursor: pointer; }
 .pill.cur { border-color: var(--accent); color: var(--text); background: var(--accent-soft); } .pill.win.cur { border-color: var(--pass); background: var(--pass-bg); color: var(--pass); } .pill.done { opacity: .55; } .pill.skipped { opacity: .35; text-decoration: line-through; }
+/* shorter viewports (the pinned nav leaves ~640px of stage on a 800px screen): tighten the live readout so recipe lists still fit */
+@media (max-height: 860px) {
+  .ticker { gap: 4px; } .pill { font-size: 11.5px; padding: 2px 8px; }
+  .mwork { padding: 8px 11px; gap: 5px; } .ml1 { font-size: 13px; line-height: 1.32; } .pbody { gap: 9px; }
+  .side { padding-top: 14px; }
+  .plist { gap: 3px; } .pchip { font-size: 12px; padding: 1px 7px; } .pchip small { font-size: 9.5px; }
+  .pbig { font-size: 25px; } .pp { font-size: 13px; line-height: 1.45; } .pc { padding: 6px 10px; } .pc b { font-size: 19px; } .pcards { gap: 6px; }
+  .bt { padding: 3px 9px; font-size: 12px; } .batches { gap: 3px; } .stp { padding: 5px 10px; font-size: 13.5px; }
+  .ptab { gap: 3px 2px; margin-top: 2px; } .pcol { min-width: 26px; gap: 1px; } .pcol small { font-size: 9.5px; } .pcol b { font-size: 14px; padding: 1px 0; }
+  .ml1 { font-size: 12.5px; } .ml1 span { font-size: 10.5px; } .verdict { font-size: 13px; }
+}
+.pmore { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-faint); align-self: center; padding: 0 2px; }
 .stopnote { font-size: 12.5px; color: var(--pass); font-weight: 700; align-self: center; margin-right: 2px; }
 .mwork { border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px; background: var(--panel); display: flex; flex-direction: column; gap: 7px; } .mwork.chk { border-color: var(--xfail); background: var(--xfail-bg); } .mwork.win { border-color: var(--pass); background: var(--pass-bg); }
 .ml1 { font-size: 14px; color: var(--text); word-break: break-word; line-height: 1.4; } .ml1 span { display: block; font-size: 11.5px; color: var(--text-faint); text-transform: none; letter-spacing: 0; } .ml1 b { color: var(--text); } .ml1 em { font-style: normal; color: var(--ck); font-weight: 700; }

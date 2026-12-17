@@ -26,6 +26,10 @@ function scrollTop() { requestAnimationFrame(() => window.scrollTo({ top: 0, beh
 
 // --- scroll-driven progress ---
 const scrolly = ref<HTMLElement | null>(null);
+// the page's own pills + rail bar pins right under the main nav; the stage pins under both (heights measured, so wrapping pills just work)
+const barEl = ref<HTMLElement | null>(null);
+const barH = ref(80);
+let ro: ResizeObserver | null = null;
 const progress = ref(0);
 let raf = 0;
 function onScroll() {
@@ -45,10 +49,15 @@ onMounted(() => {
   window.addEventListener("scroll", onScroll, { passive: true });
   window.addEventListener("resize", onScroll);
   onScroll();
+  if (barEl.value && typeof ResizeObserver !== "undefined") {
+    ro = new ResizeObserver(() => { barH.value = Math.ceil(barEl.value?.getBoundingClientRect().height ?? 80); });
+    ro.observe(barEl.value);
+  }
 });
 // numbered examples end exactly where the stage ends: hide the global footer so there is no scroll past the finale
 onMounted(() => document.body.classList.add("algo-numbered"));
 onBeforeUnmount(() => {
+  ro?.disconnect();
   document.body.classList.remove("algo-numbered");
   window.removeEventListener("scroll", onScroll);
   window.removeEventListener("resize", onScroll);
@@ -156,8 +165,8 @@ const nBeats: Beat[] = [
 </script>
 
 <template>
-  <div class="algo wide">
-    <div class="topbar">
+  <div class="algo wide" :style="{ '--bar-h': barH + 'px' }">
+    <div class="topbar" ref="barEl">
       <div class="bar-row">
         <span class="brand">Quadratic Sieve <span class="brand-sub">· assembly line</span></span>
         <div class="pills" v-if="traces.length">
@@ -210,7 +219,7 @@ const nBeats: Beat[] = [
 .algo { display: flex; flex-direction: column; }
 :global(body.algo-numbered .foot) { display: none; }
 .algo.wide { margin-inline: calc(50% - min(900px, 50vw - 28px)); margin-bottom: -72px; } /* cancel the shell's bottom padding: the page ends exactly when the stage finishes */
-.topbar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border-soft); padding: 8px 2px 6px; display: flex; flex-direction: column; gap: 7px; }
+.topbar { position: sticky; top: var(--nav-h); z-index: 30; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border-soft); padding: 8px 2px 6px; display: flex; flex-direction: column; gap: 7px; }
 .bar-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .brand { font-weight: 750; font-size: 14px; letter-spacing: -.01em; } .brand-sub { color: var(--text-faint); font-weight: 500; }
 .pills { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
@@ -231,12 +240,12 @@ const nBeats: Beat[] = [
 .station.on .node { background: var(--accent); }
 .station.cur .node { background: var(--accent); transform: scale(1.45); box-shadow: 0 0 0 4px var(--accent-soft); }
 .slab { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-faint); } .station.cur .slab { color: var(--text); font-weight: 650; }
-.scrolly { position: relative; display: grid; grid-template-columns: 38% 62%; gap: 24px; }
+.scrolly { position: relative; display: grid; grid-template-columns: 38% 62%; gap: 24px; padding-top: 10px; --stage-top: calc(var(--nav-h) + var(--bar-h) + 10px); }
 @media (max-width: 820px) { .scrolly { grid-template-columns: 1fr; } .right { display: none; } }
 .left { display: flex; flex-direction: column; }
 .scrolly.numbered { grid-template-columns: minmax(270px, 30%) minmax(0, 1fr); gap: 22px; }
 .beat.numbered { display: block; padding: 12vh 4px 0; }
-.beat.numbered .beat-in { position: sticky; top: 20vh; }
+.beat.numbered .beat-in { position: sticky; top: max(20vh, calc(var(--stage-top) + 24px)); }
 .beat.numbered h2 { font-size: clamp(20px, 2vw, 28px); } .beat.numbered .body { font-size: 14.5px; }
 @media (max-width: 820px) { .beat.numbered { min-height: 70vh !important; padding-top: 4vh; } .beat.numbered .beat-in { position: static; } }
 .beat { min-height: 88vh; display: flex; align-items: center; padding: 20px 4px; }
@@ -249,7 +258,7 @@ h2 { font-size: clamp(22px, 2.4vw, 30px); letter-spacing: -.02em; margin: 6px 0 
 .callout.why { border-left: 3px solid var(--pass); } .callout.v2 { border-left: 3px solid var(--c3); }
 .ctag { font-size: 10px; text-transform: uppercase; letter-spacing: .09em; font-weight: 700; color: var(--text-faint); }
 .scale { margin-top: 14px; font-size: 12.5px; color: var(--text-faint); } .sdot { color: var(--c3); margin-right: 5px; }
-.right { position: sticky; top: 92px; height: calc(100vh - 104px); }
+.right { position: sticky; top: var(--stage-top); height: calc(100vh - var(--stage-top) - 12px); }
 .stagebox { height: 100%; border: 1px solid var(--border-soft); border-radius: 18px; background: var(--bg-elev); box-shadow: 0 1px 3px rgba(0,0,0,.04); overflow: hidden; }
 .card { margin: 40px auto; max-width: 560px; } .card.err { border-color: var(--fail); color: var(--fail); padding: 16px; }
 .end { text-align: center; color: var(--text-faint); font-size: 12.5px; line-height: 1.7; padding: 30px 20px 10px; }

@@ -33,7 +33,7 @@ onMounted(() => {
   }
   reduced.value = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 });
-const wide = computed(() => sw.value >= 860);
+const wide = computed(() => sw.value >= 800);
 const SIDE = computed(() => (wide.value ? Math.round(Math.max(290, Math.min(400, sw.value * 0.31))) : 0));
 const PNH = computed(() => (wide.value ? 0 : 210));
 const regW = computed(() => sw.value - SIDE.value);
