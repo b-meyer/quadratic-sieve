@@ -27,6 +27,9 @@ qsp/
 │   └── python/           # Python 3.11+ port (stdlib only): qsp/ package, unittest suite, CLI
 │       ├── pyproject.toml, qsp/, tests/
 │       └── README.md
+├── metrics/              # Recorded run snapshots that feed the dashboard
+│   └── runs.json         # schema_version 1; append a run with core/verify.py --record
+├── web/                  # Vite+ (vite-plus) + Vue 3 metrics dashboard (tables, charts, pipeline diagram)
 ├── .editorconfig         # Shared formatting rules
 ├── AGENTS.md / CLAUDE.md # Project metadata
 └── .gitignore
@@ -47,6 +50,34 @@ Check every registered language at once: `python3 core/verify.py` (fast tier) or
 
 Each language stays self-contained in its own directory; `core/` is the single
 source of truth for *what* the algorithm does and *which inputs* it must handle.
+
+## Metrics & web dashboard
+
+Every conformance/timing run can be recorded to `metrics/runs.json` (versioned,
+`schema_version: 1`) and browsed in a Vue 3 dashboard under [`web/`](web/).
+
+**Record a run** (appends one snapshot atomically; captures commit, spec version,
+machine, per-language runtime version, pass/xfail/fail counts, and per-vector
+timings + factors):
+
+```bash
+python3 core/verify.py --tier all --record --note "Baseline: Python spec v1"
+```
+
+**Run the dashboard** (built with [Vite+](https://viteplus.dev) `vite-plus` + Vue 3):
+
+```bash
+cd web && npm install      # first time only
+npm run dev                # or: npx vp dev   -> http://localhost:5173
+npm run build              # or: npx vp build -> web/dist (self-contained)
+```
+
+The app reads `metrics/runs.json` directly (served live at `/data/runs.json` in dev,
+emitted into `web/dist/data/runs.json` on build — see [`web/vite.config.ts`](web/vite.config.ts)),
+so new recorded runs show up with no manual copying. Views: run selector + KPIs,
+per-vector timing bars, scaling curve (time vs digit count), run-over-run history,
+a conformance matrix + sortable/filterable vector table, and an SVG of the 7-stage
+pipeline. It scales automatically to N languages and N historical runs.
 
 ## Implementations
 
