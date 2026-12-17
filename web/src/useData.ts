@@ -1,8 +1,10 @@
 import { ref, shallowRef } from "vue";
-import type { MetricsDoc, Run } from "./metrics";
+import type { MetricsDoc, Run, SweepDoc } from "./metrics";
 
 const doc = shallowRef<MetricsDoc | null>(null);
 const runs = shallowRef<Run[]>([]);
+const sweep = shallowRef<SweepDoc | null>(null);
+const sweepError = ref<string | null>(null);
 const loading = ref(true);
 const error = ref<string | null>(null);
 
@@ -33,6 +35,21 @@ export async function loadMetrics(): Promise<void> {
   }
 }
 
+/** metrics/sweep.json (warm N-digit sweep); null when none was recorded yet. */
+export async function loadSweep(): Promise<void> {
+  sweepError.value = null;
+  try {
+    const url = import.meta.env.BASE_URL + "data/sweep.json";
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+    const data = (await res.json()) as SweepDoc;
+    sweep.value = data.languages && Object.keys(data.languages).length ? data : null;
+  } catch (e) {
+    sweepError.value = e instanceof Error ? e.message : String(e);
+    sweep.value = null;
+  }
+}
+
 export function useMetrics() {
-  return { doc, runs, loading, error, loadMetrics };
+  return { doc, runs, loading, error, loadMetrics, sweep, sweepError, loadSweep };
 }

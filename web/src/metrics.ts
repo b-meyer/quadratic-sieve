@@ -2,6 +2,23 @@
 
 export type Status = "PASS" | "XPASS" | "XFAIL" | "FAIL" | "TIMEOUT";
 
+export const STAGES = ["guards", "factor_base", "sieve", "gf2", "extract"] as const;
+export type Stage = (typeof STAGES)[number];
+export type StageMs = Record<Stage, number>;
+export const STAGE_LABELS: Record<Stage, string> = {
+  guards: "Guards", factor_base: "Factor Base", sieve: "Sieve", gf2: "GF(2)", extract: "Extract",
+};
+
+/** Algorithmic counters (core/spec/cli.md `stats.counters`): identical across conforming implementations. */
+export interface Counters {
+  B: number;
+  fb_size: number;
+  relations: number;
+  deps_tried: number;
+}
+export const COUNTER_KEYS: (keyof Counters)[] = ["B", "fb_size", "relations", "deps_tried"];
+export const COUNTER_LABELS: Record<keyof Counters, string> = { B: "B", fb_size: "|FB|", relations: "M", deps_tried: "deps" };
+
 export interface VectorResult {
   id: string;
   n: string;
@@ -13,6 +30,47 @@ export interface VectorResult {
   wall_ms: number | null;
   factors: string[] | null;
   error: string | null;
+  stage_ms?: StageMs | null;
+  counters?: Counters | null;
+}
+
+export type SweepStatus = "ok" | "failed" | "timeout" | "crash" | "skipped";
+
+export interface SweepVector {
+  id: string;
+  digits: number;
+  n: string;
+  status: SweepStatus;
+  error?: string | null;
+  reason?: string;
+  elapsed_ms?: number;
+  wall_ms?: number;
+  stage_ms?: StageMs | null;
+  counters?: Counters | null;
+}
+
+export interface SweepLang {
+  version: string | null;
+  max_digits_solved: number | null;
+  cutoff_digits: number | null;
+  vectors: SweepVector[];
+}
+
+/** metrics/sweep.json (core/sweep.py): warm batch sweep, same balanced semiprimes for every language. */
+export interface SweepDoc {
+  schema_version: number;
+  id?: string;
+  recorded_at?: string;
+  git_commit?: string | null;
+  seed?: number;
+  seed_mode?: string;
+  timeout_s?: number;
+  min_digits?: number;
+  max_digits?: number;
+  per_bucket?: number;
+  note?: string | null;
+  machine?: Machine;
+  languages: Record<string, SweepLang>;
 }
 
 export interface LangSummary {
@@ -70,6 +128,11 @@ export function langNames(run: Run | null): string[] {
 
 export function shortCommit(sha: string | null): string {
   return sha ? sha.slice(0, 7) : "—";
+}
+
+export function fmtRatio(r: number): string {
+  if (!Number.isFinite(r)) return "—";
+  return (r >= 100 ? r.toFixed(0) : r >= 10 ? r.toFixed(1) : r.toFixed(2)) + "×";
 }
 
 export function fmtMs(ms: number | null | undefined): string {

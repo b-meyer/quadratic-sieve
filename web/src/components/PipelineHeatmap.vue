@@ -1,0 +1,199 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import type { Counters, Run, SweepDoc } from "../metrics";
+import { COUNTER_KEYS, COUNTER_LABELS, STAGES, STAGE_LABELS, fmtMs, langColors } from "../metrics";
+import type { Scope } from "../sweepData";
+import { HEAT_STOPS, heatColor, heatRows } from "../sweepData";
+
+const props = defineProps<{ run: Run; sweep: SweepDoc | null; langs: string[] }>();
+
+const scope = ref<Scope>("ge12");
+const colors = computed(() => langColors(props.langs));
+
+const sweepDigits = computed(() => {
+  const set = new Set<number>();
+  for (const l of Object.values(props.sweep?.languages ?? {})) for (const v of l.vectors) set.add(v.digits);
+  return [...set].sort((a, b) => a - b);
+});
+const presets: { id: Scope; label: string }[] = [
+  { id: "ge12", label: "Sweep ≥ 12d" },
+  { id: "d10", label: "10d" },
+  { id: "d14", label: "14d" },
+  { id: "d18", label: "18d" },
+  { id: "d22", label: "22d" },
+  { id: "d24", label: "24d" },
+  { id: "d30", label: "30d" },
+  { id: "conf", label: "Conformance" },
+];
+const shownPresets = computed(() =>
+  presets.filter((p) => p.id === "conf" || p.id === "ge12" ? true : sweepDigits.value.includes(Number(p.id.slice(1)))).filter((p) => p.id === "conf" || !!props.sweep),
+);
+const confCount = computed(() => Math.max(0, ...props.langs.map((l) => props.run.languages[l]?.vectors.filter((v) => v.stage_ms).length ?? 0)));
+
+const rows = computed(() => heatRows(scope.value, props.langs, props.run, props.sweep));
+const ref0 = computed(() => props.langs[0]);
+
+function step(dir: 1 | -1) {
+  const ds = sweepDigits.value;
+  if (!ds.length) return;
+  const cur = scope.value.startsWith("d") ? Number(scope.value.slice(1)) : dir === 1 ? ds[0] - 1 : ds[ds.length - 1] + 1;
+  const next = dir === 1 ? ds.find((d) => d > cur) : [...ds].reverse().find((d) => d < cur);
+  if (next != null) scope.value = `d${next}` as Scope;
+}
+
+const scopeText = computed(() => {
+  if (scope.value === "conf") return `Conformance run: ${confCount.value} vectors, one cold process each (includes start-up / JIT)`;
+  if (scope.value === "ge12") return "Warm sweep, 12 d – 30 d: stage time summed over every solved vector";
+  return `Warm sweep, ${scope.value.slice(1)}-digit semiprimes: stage time summed over the bucket's vectors`;
+});
+
+function pct(p: number): string {
+  return p >= 10 ? p.toFixed(0) + "%" : p >= 0.1 ? p.toFixed(1) + "%" : p > 0 ? "<0.1%" : "0%";
+}
+function bottleneck(r: (typeof rows.value)[number]) {
+  return STAGES.reduce((a, s) => (r.stages[s].pct > r.stages[a].pct ? s : a), STAGES[0]);
+}
+function cval(r: (typeof rows.value)[number], k: keyof Counters): string {
+  const v = r.counters?.[k];
+  return v == null ? "—" : Number.isInteger(v) ? v.toLocaleString() : v.toFixed(1);
+}
+const legendGradient = computed(() => "linear-gradient(90deg, " + Array.from({ length: 21 }, (_, i) => heatColor(i * 5).bg + " " + i * 5 + "%").join(", ") + ")");
+function legendPos(p: number): string {
+  return Math.sqrt(p / 100) * 100 + "%";
+}
+</script>
+
+<template>
+  <div class="card">
+    <div class="row" style="align-items: flex-start">
+      <div>
+        <div class="card-title">Pipeline bottlenecks, per language</div>
+        <div class="card-sub" style="margin: 0 0 4px">Share of runtime in each Spec v2 stage — one row per language on one shared heat scale.</div>
+      </div>
+      <div class="spacer"></div>
+      <div class="controls scope">
+        <span class="label">Scope</span>
+        <div class="control-group">
+          <button v-for="p in shownPresets" :key="p.id" :class="{ active: scope === p.id }" @click="scope = p.id">{{ p.label }}</button>
+        </div>
+        <button title="Previous digit bucket" :disabled="!sweepDigits.length" @click="step(-1)">◀</button>
+        <select v-model="scope" aria-label="Scope">
+          <option value="ge12">Sweep ≥ 12d</option>
+          <option v-for="d in sweepDigits" :key="d" :value="'d' + d">{{ d }}-digit bucket</option>
+          <option value="conf">Conformance {{ confCount }} vectors</option>
+        </select>
+        <button title="Next digit bucket" :disabled="!sweepDigits.length" @click="step(1)">▶</button>
+      </div>
+    </div>
+    <div class="scope-text mono">{{ scopeText }}</div>
+
+    <div class="heat-scroll">
+      <div class="heat">
+        <div class="h-head h-lang">language</div>
+        <div v-for="(s, i) in STAGES" :key="s" class="h-head">
+          <span class="stage-n">{{ i + 1 }}</span>{{ STAGE_LABELS[s] }}<span v-if="i < STAGES.length - 1" class="arrow">→</span>
+        </div>
+        <div class="h-head h-sep">Σ stages</div>
+        <div v-for="k in COUNTER_KEYS" :key="k" class="h-head h-ctr">{{ COUNTER_LABELS[k] }}</div>
+
+        <template v-for="r in rows" :key="r.lang">
+          <div class="h-lang">
+            <span class="dot" :style="{ background: colors[r.lang] }"></span>
+            <div>
+              <div class="mono lname">{{ r.lang }}</div>
+              <div class="lsub mono">{{ r.vectors ? r.vectors + " vectors" : "no data" }}</div>
+            </div>
+          </div>
+          <template v-if="r.vectors">
+            <div
+              v-for="s in STAGES"
+              :key="s"
+              class="h-cell"
+              :class="{ top: bottleneck(r) === s }"
+              :style="{ background: heatColor(r.stages[s].pct).bg, color: heatColor(r.stages[s].pct).fg }"
+              :title="`${r.lang} · ${STAGE_LABELS[s]}: ${r.stages[s].ms.toFixed(3)} ms = ${r.stages[s].pct.toFixed(2)} % of ${fmtMs(r.totalMs)}`"
+            >
+              <span class="c-pct">{{ pct(r.stages[s].pct) }}</span>
+              <span class="c-ms">{{ fmtMs(r.stages[s].ms) }}</span>
+              <span class="c-bar"><i :style="{ width: Math.max(r.stages[s].pct, r.stages[s].pct > 0 ? 1.5 : 0) + '%' }"></i></span>
+              <span v-if="bottleneck(r) === s" class="c-flag">bottleneck</span>
+            </div>
+            <div class="h-sum h-sep mono">{{ fmtMs(r.totalMs) }}</div>
+            <div
+              v-for="k in COUNTER_KEYS"
+              :key="k"
+              class="h-ctr mono"
+              :class="{ diff: r.divergent[k] }"
+              :title="r.divergent[k] ? `${r.divergent[k]} vector(s) differ from ${ref0} on ${COUNTER_LABELS[k]}` : (r.lang === ref0 ? 'reference language' : 'identical to ' + ref0)"
+            >
+              {{ cval(r, k) }}
+              <span v-if="r.divergent[k]" class="ne">≠{{ r.divergent[k] }}</span>
+            </div>
+          </template>
+          <div v-else class="h-none">No timed vectors in this scope (cutoff or not run).</div>
+        </template>
+      </div>
+    </div>
+
+    <div class="foot-row">
+      <div class="parity">
+        <span class="label">Parity vs {{ ref0 }}</span>
+        <template v-for="r in rows.filter((x) => x.lang !== ref0)" :key="r.lang">
+          <span v-if="!r.vectors" class="badge none">{{ r.lang }} · n/a</span>
+          <span v-else-if="r.divergentVectors" class="badge XFAIL wide">{{ r.lang }} · diverges on {{ r.divergentVectors }} vector{{ r.divergentVectors > 1 ? "s" : "" }}: {{ Object.keys(r.divergent).map((k) => COUNTER_LABELS[k as keyof Counters]).join(", ") }}</span>
+          <span v-else class="badge PASS wide">{{ r.lang }} · exact match</span>
+        </template>
+        <span class="lsub mono">counters = median over vectors that reached the sieve</span>
+      </div>
+      <div class="scale">
+        <span class="label">Share of runtime</span>
+        <div class="scale-bar" :style="{ background: legendGradient }">
+          <span v-for="p in HEAT_STOPS" :key="p" class="tick" :style="{ left: legendPos(p) }"><i></i>{{ p }}%</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.scope { gap: 8px; }
+.scope-text { font-size: 11.5px; color: var(--text-faint); margin: 2px 0 14px; }
+.heat-scroll { overflow-x: auto; padding-bottom: 4px; }
+.heat {
+  display: grid;
+  grid-template-columns: 150px repeat(5, minmax(112px, 1fr)) 92px repeat(4, 68px);
+  gap: 6px;
+  min-width: 960px;
+  align-items: stretch;
+}
+.h-head { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim); font-weight: 650; padding: 0 2px 4px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.h-head .arrow { color: var(--text-faint); margin-left: auto; font-size: 14px; }
+.stage-n { display: inline-flex; width: 18px; height: 18px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); align-items: center; justify-content: center; font-size: 11px; }
+.h-head.h-ctr { justify-content: flex-end; }
+.h-sep { margin-left: 8px; }
+.h-lang { display: flex; align-items: center; gap: 10px; padding-right: 8px; }
+.lname { font-size: 14px; font-weight: 650; }
+.lsub { font-size: 11px; color: var(--text-faint); }
+.h-cell {
+  position: relative; border-radius: 10px; padding: 9px 10px 14px; display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  min-height: 74px; overflow: hidden; border: 1px solid rgba(255,255,255,.06);
+}
+.h-cell.top { outline: 2px solid var(--text); outline-offset: -2px; }
+.c-pct { font-size: 22px; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.c-ms { font-size: 11.5px; font-family: var(--font-mono); opacity: .92; }
+.c-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(0,0,0,.28); }
+.c-bar i { display: block; height: 100%; background: currentColor; opacity: .85; }
+.c-flag { position: absolute; top: 6px; right: 8px; font-size: 9.5px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; opacity: .9; }
+.h-sum { display: flex; align-items: center; justify-content: flex-end; font-size: 13px; font-weight: 650; padding-right: 2px; }
+.h-ctr { display: flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: 12.5px; padding: 0 6px; border-radius: 8px; border: 1px solid transparent; font-variant-numeric: tabular-nums; }
+.h-ctr.diff { color: var(--xfail); background: var(--xfail-bg); border-color: var(--xfail); font-weight: 700; }
+.h-ctr .ne { font-size: 10px; }
+.h-none { grid-column: span 10; display: flex; align-items: center; color: var(--text-faint); font-size: 12.5px; padding: 0 12px; border: 1px dashed var(--border); border-radius: 10px; min-height: 74px; }
+.foot-row { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; margin-top: 16px; }
+.parity { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.badge.wide { padding: 3px 10px; }
+.scale { min-width: 320px; flex: 0 1 420px; }
+.scale-bar { position: relative; height: 12px; border-radius: 6px; margin: 6px 0 22px; }
+.tick { position: absolute; top: 14px; transform: translateX(-50%); font-size: 10px; color: var(--text-faint); font-family: var(--font-mono); white-space: nowrap; }
+.tick i { position: absolute; left: 50%; top: -6px; width: 1px; height: 5px; background: var(--text-faint); }
+</style>

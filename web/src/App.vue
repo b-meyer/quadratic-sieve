@@ -4,50 +4,48 @@ import RunSelector from "./components/RunSelector.vue";
 import KpiCards from "./components/KpiCards.vue";
 import ConformanceMatrix from "./components/ConformanceMatrix.vue";
 import VectorTable from "./components/VectorTable.vue";
-import PipelineDiagram from "./components/PipelineDiagram.vue";
-import TimingBarChart from "./components/charts/TimingBarChart.vue";
+import PipelineHeatmap from "./components/PipelineHeatmap.vue";
 import ScalingChart from "./components/charts/ScalingChart.vue";
+import SpeedupRatioChart from "./components/charts/SpeedupRatioChart.vue";
+import StageShareChart from "./components/charts/StageShareChart.vue";
 import HistoryChart from "./components/charts/HistoryChart.vue";
 import AlgorithmPage from "./views/AlgorithmPage.vue";
 import LogPage from "./views/LogPage.vue";
 import { PAGES, useRoute } from "./lib/route";
-import { langNames } from "./metrics";
+import type { Metric, Source } from "./sweepData";
+import { fmtDate, langNames, shortCommit } from "./metrics";
 import { useMetrics } from "./useData";
 import { useTheme } from "./useTheme";
 
-const { runs, loading, error, loadMetrics } = useMetrics();
+const { runs, loading, error, loadMetrics, sweep, sweepError, loadSweep } = useMetrics();
 const { theme, toggle } = useTheme();
-const { route, go, patch } = useRoute();
+const { route, go } = useRoute();
+
+// Shared by the three sweep charts: warm batch sweep vs cold conformance run, in-process vs wall time.
+const source = ref<Source>("warm");
+const metric = ref<Metric>("inner");
 
 const selectedId = ref<string | null>(null);
 
 const current = computed(() => runs.value.find((r) => r.id === selectedId.value) ?? null);
-const langs = computed(() => langNames(current.value));
-
-type Tab = "overview" | "timings" | "conformance" | "pipeline";
-const TAB_IDS: Tab[] = ["overview", "timings", "conformance", "pipeline"];
-const tab = computed<Tab>({
-  get: () => (TAB_IDS.includes(route.value.sub as Tab) ? (route.value.sub as Tab) : "overview"),
-  set: (v) => patch(v, {}),
+// Language order = registration order in the run, extended by sweep-only languages.
+const langs = computed(() => {
+  const names = langNames(current.value);
+  for (const n of Object.keys(sweep.value?.languages ?? {})) if (!names.includes(n)) names.push(n);
+  return names;
 });
-const tabs: { id: Tab; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "timings", label: "Timings" },
-  { id: "conformance", label: "Conformance" },
-  { id: "pipeline", label: "Pipeline" },
-];
 
 function pickLatest() {
   selectedId.value = runs.value.length ? runs.value[runs.value.length - 1].id : null;
 }
 
 async function refresh() {
-  await loadMetrics();
+  await Promise.all([loadMetrics(), loadSweep()]);
   if (!current.value) pickLatest();
 }
 
 onMounted(async () => {
-  await loadMetrics();
+  await Promise.all([loadMetrics(), loadSweep()]);
   pickLatest();
 });
 </script>
@@ -63,7 +61,7 @@ onMounted(async () => {
         <button v-for="p in PAGES" :key="p.id" :class="{ active: route.page === p.id }" @click="go(p.id)">{{ p.label }}</button>
       </nav>
       <div class="spacer"></div>
-      <button v-if="route.page === 'metrics'" @click="refresh" title="Reload metrics/runs.json">↻ Refresh</button>
+      <button v-if="route.page === 'metrics'" @click="refresh" title="Reload metrics/runs.json and metrics/sweep.json">↻ Refresh</button>
       <button @click="toggle" :title="'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' theme'">
         {{ theme === "dark" ? "☀" : "☾" }} {{ theme === "dark" ? "Light" : "Dark" }}
       </button>
@@ -90,36 +88,43 @@ onMounted(async () => {
       <template v-else>
         <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
 
-        <nav class="tabs">
-          <button v-for="t in tabs" :key="t.id" :class="{ active: tab === t.id }" @click="tab = t.id">{{ t.label }}</button>
-        </nav>
+        <div v-if="current" class="stack" style="margin-top: 16px">
+          <KpiCards :run="current" :sweep="sweep" />
+          <PipelineHeatmap :run="current" :sweep="sweep" :langs="langs" />
 
-        <div v-if="current" class="stack">
-          <template v-if="tab === 'overview'">
-            <KpiCards :run="current" />
-            <HistoryChart :runs="runs" />
-            <ScalingChart :run="current" :langs="langs" />
-          </template>
+          <div class="section-head">
+            <h2>N-digit sweep</h2>
+            <span v-if="sweep" class="mono sweep-meta">
+              seed {{ sweep.seed }}{{ sweep.seed_mode === "random" ? " (random)" : "" }} · {{ sweep.min_digits }}–{{ sweep.max_digits }} digits × {{ sweep.per_bucket }} balanced semiprimes ·
+              {{ sweep.timeout_s }} s cutoff · {{ sweep.recorded_at ? fmtDate(sweep.recorded_at) : "" }} · {{ shortCommit(sweep.git_commit ?? null) }}
+            </span>
+            <span v-else class="mono sweep-meta">no sweep recorded: <code>python3 core/sweep.py --record</code> <template v-if="sweepError">({{ sweepError }})</template></span>
+            <div class="spacer"></div>
+            <div class="controls">
+              <div class="control-group" title="Warm: one batch process per language (no start-up / JIT in the timings). Cold: conformance run, a fresh process per vector.">
+                <button :class="{ active: source === 'warm' }" :disabled="!sweep" @click="source = 'warm'">Warm sweep</button>
+                <button :class="{ active: source === 'cold' }" @click="source = 'cold'">Cold conformance</button>
+              </div>
+              <div class="control-group" title="Inner: timed inside the process around parse + factor. Wall: seen by the caller (batch round trip / whole process).">
+                <button :class="{ active: metric === 'inner' }" @click="metric = 'inner'">Inner</button>
+                <button :class="{ active: metric === 'wall' }" @click="metric = 'wall'">Wall</button>
+              </div>
+            </div>
+          </div>
+          <ScalingChart :run="current" :sweep="sweep" :langs="langs" :source="source" :metric="metric" />
+          <SpeedupRatioChart :run="current" :sweep="sweep" :langs="langs" :source="source" :metric="metric" />
+          <StageShareChart :run="current" :sweep="sweep" :langs="langs" :source="source" />
 
-          <template v-else-if="tab === 'timings'">
-            <TimingBarChart :run="current" :langs="langs" />
-            <ScalingChart :run="current" :langs="langs" />
-          </template>
-
-          <template v-else-if="tab === 'conformance'">
-            <ConformanceMatrix :run="current" :langs="langs" />
-            <VectorTable :run="current" :langs="langs" />
-          </template>
-
-          <template v-else>
-            <PipelineDiagram />
-          </template>
+          <div class="section-head"><h2>History &amp; conformance</h2></div>
+          <HistoryChart :runs="runs" />
+          <ConformanceMatrix :run="current" :langs="langs" />
+          <VectorTable :run="current" :sweep="sweep" :langs="langs" />
         </div>
       </template>
     </template>
 
     <footer class="foot" v-if="route.page === 'metrics'">
-      Data: <code>metrics/runs.json</code> · record with <code>core/verify.py --record</code> · built with Vite+ &amp; Vue 3
+      Data: <code>metrics/runs.json</code> (<code>core/verify.py --record</code>) · <code>metrics/sweep.json</code> (<code>core/sweep.py --record</code>) · built with Vite+ &amp; Vue 3
     </footer>
     <footer class="foot" v-else-if="route.page === 'algorithm'">
       Data: <code>metrics/traces.json</code> · regenerate with <code>core/trace.py</code> (real <code>langs/python</code> runs) · built with Vite+ &amp; Vue 3
@@ -138,8 +143,9 @@ onMounted(async () => {
 .pages { display: inline-flex; gap: 4px; margin-left: 18px; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elev); }
 .pages button { border: none; background: transparent; padding: 5px 16px; font-weight: 600; }
 .pages button.active { background: var(--accent-soft); color: var(--accent); }
-.tabs { display: flex; gap: 8px; margin: 16px 0; flex-wrap: wrap; }
-.tabs button { padding: 8px 16px; }
+.section-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; padding-bottom: 4px; border-bottom: 1px solid var(--border-soft); }
+.section-head h2 { font-size: 17px; }
+.sweep-meta { font-size: 11.5px; color: var(--text-faint); }
 .foot { color: var(--text-faint); font-size: 12px; text-align: center; margin-top: 40px; }
 .foot code { color: var(--text-dim); }
 </style>

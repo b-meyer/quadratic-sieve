@@ -1,12 +1,40 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import type { Run } from "../metrics";
-import { fmtMs } from "../metrics";
+import type { Run, SweepDoc } from "../metrics";
+import { COUNTER_KEYS, fmtMs, fmtRatio } from "../metrics";
+import { sweepAsRun } from "../sweepData";
+import type { MergedRow } from "../tableData";
 import { mergeVectors } from "../tableData";
 
-const props = defineProps<{ run: Run; langs: string[] }>();
+const props = defineProps<{ run: Run; sweep: SweepDoc | null; langs: string[] }>();
 
-const rows = computed(() => mergeVectors(props.run, props.langs));
+const source = ref<"conf" | "sweep">("conf");
+const active = computed<Run>(() => (source.value === "sweep" && props.sweep ? sweepAsRun(props.sweep) : props.run));
+const rows = computed(() => mergeVectors(active.value, props.langs).map(decorate));
+
+interface Decorated extends MergedRow {
+  lead: string | null;
+  ratio: number | null;
+  parity: "match" | "diff" | "none";
+  parityText: string;
+}
+
+// Speedup = slowest / fastest inner time on the vector; parity compares the four algorithmic counters.
+function decorate(r: MergedRow): Decorated {
+  const timed = props.langs.filter((l) => r.cells[l].inner_ms != null && r.cells[l].inner_ms! > 0).sort((a, b) => r.cells[a].inner_ms! - r.cells[b].inner_ms!);
+  const lead = timed.length > 1 ? timed[0] : null;
+  const ratio = lead ? r.cells[timed[timed.length - 1]].inner_ms! / r.cells[lead].inner_ms! : null;
+  const withC = props.langs.filter((l) => r.cells[l].counters);
+  let parity: Decorated["parity"] = "none";
+  let parityText = "no counters recorded (guard-only or older run)";
+  if (withC.length > 1) {
+    const base = r.cells[withC[0]].counters!;
+    const diffs = withC.slice(1).flatMap((l) => COUNTER_KEYS.filter((k) => r.cells[l].counters![k] !== base[k]).map((k) => `${k}: ${base[k]} (${withC[0]}) vs ${r.cells[l].counters![k]} (${l})`));
+    parity = diffs.length ? "diff" : "match";
+    parityText = diffs.length ? diffs.join("; ") : "B, |FB|, M and deps identical in every language";
+  }
+  return { ...r, lead, ratio, parity, parityText };
+}
 
 const search = ref("");
 const tier = ref<string>("all");
@@ -16,7 +44,7 @@ const statusFilter = ref<string>("all");
 const kinds = computed(() => ["all", ...Array.from(new Set(rows.value.map((r) => r.kind)))]);
 const tiers = computed(() => ["all", ...Array.from(new Set(rows.value.map((r) => r.tier)))]);
 
-type SortKey = "id" | "digits" | "kind" | "tier" | string; // or `ms:<lang>`
+type SortKey = "id" | "digits" | "kind" | "tier" | "ratio" | string; // or `ms:<lang>`
 const sortKey = ref<SortKey>("digits");
 const sortDir = ref<1 | -1>(1);
 
@@ -49,6 +77,8 @@ const sorted = computed(() => {
       const lang = k.slice(3);
       av = a.cells[lang]?.inner_ms ?? Number.POSITIVE_INFINITY;
       bv = b.cells[lang]?.inner_ms ?? Number.POSITIVE_INFINITY;
+    } else if (k === "ratio") {
+      av = a.ratio ?? -1; bv = b.ratio ?? -1;
     } else if (k === "digits") {
       av = a.digits ?? -1; bv = b.digits ?? -1;
     } else if (k === "id") {
@@ -76,11 +106,15 @@ function arrow(k: SortKey) {
   <div class="card">
     <div class="row" style="margin-bottom: 14px">
       <div>
-        <div class="card-title">Vectors</div>
+        <div class="card-title">Vector comparison</div>
         <div class="card-sub" style="margin: 0">{{ sorted.length }} of {{ rows.length }} vectors · {{ langs.length }} language(s)</div>
       </div>
       <div class="spacer"></div>
       <div class="controls">
+        <div class="control-group">
+          <button :class="{ active: source === 'conf' }" @click="source = 'conf'">Conformance</button>
+          <button :class="{ active: source === 'sweep' }" :disabled="!sweep" @click="source = 'sweep'">Warm sweep</button>
+        </div>
         <input v-model="search" type="search" placeholder="Search id / N…" style="width: 180px" />
         <select v-model="tier"><option v-for="t in tiers" :key="t" :value="t">{{ t === "all" ? "All tiers" : t }}</option></select>
         <select v-model="kind"><option v-for="k in kinds" :key="k" :value="k">{{ k === "all" ? "All kinds" : k }}</option></select>
@@ -107,6 +141,8 @@ function arrow(k: SortKey) {
               <th>{{ l }}</th>
               <th class="sortable num" @click="setSort('ms:' + l)">{{ l }} ms{{ arrow("ms:" + l) }}</th>
             </template>
+            <th class="sortable num" title="slowest ÷ fastest inner time" @click="setSort('ratio')">Speedup{{ arrow("ratio") }}</th>
+            <th title="B, |FB|, M, deps identical across languages?">Parity</th>
           </tr>
         </thead>
         <tbody>
@@ -128,10 +164,18 @@ function arrow(k: SortKey) {
               </td>
               <td class="num" :title="r.cells[l].factors ? r.cells[l].factors!.join(' × ') : ''">{{ fmtMs(r.cells[l].inner_ms) }}</td>
             </template>
+            <td class="num" :title="r.lead ? r.lead + ' is fastest' : ''">
+              <template v-if="r.ratio != null"><span class="lead">{{ r.lead }}</span> {{ fmtRatio(r.ratio) }}</template><template v-else>—</template>
+            </td>
+            <td><span class="badge" :class="r.parity === 'match' ? 'PASS' : r.parity === 'diff' ? 'XFAIL' : 'none'" :title="r.parityText">{{ r.parity === "match" ? "=" : r.parity === "diff" ? "≠ diff" : "—" }}</span></td>
           </tr>
-          <tr v-if="!sorted.length"><td :colspan="5 + langs.length * 2" class="empty">No vectors match the filters.</td></tr>
+          <tr v-if="!sorted.length"><td :colspan="7 + langs.length * 2" class="empty">No vectors match the filters.</td></tr>
         </tbody>
       </table>
     </div>
   </div>
 </template>
+
+<style scoped>
+.lead { color: var(--text-dim); font-size: 11px; margin-right: 4px; }
+</style>
