@@ -1,0 +1,35 @@
+# ---- Build output (all languages) ----
+# .NET / C#
+bin/
+obj/
+.vs/
+*.user
+BenchmarkDotNet.Artifacts/
+*.pdb
+
+# Rust
+/target/
+**/target/
+
+# Go
+*.exe
+*.test
+*.out
+
+# Node / JS / TS
+node_modules/
+dist/
+build/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# ---- OS / editor junk ----
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+*.log

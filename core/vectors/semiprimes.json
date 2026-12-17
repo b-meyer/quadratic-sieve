@@ -1,0 +1,26 @@
+{
+  "description": "Shared Quadratic Sieve test vectors: N = p*q with both p and q prime. Values are decimal strings so big-integer implementations can parse without overflow.",
+  "vectors": [
+    {
+      "n": "10403",
+      "p": "101",
+      "q": "103",
+      "bits": 14,
+      "note": "small semiprime (from C# UInt64/BigInteger tests)"
+    },
+    {
+      "n": "14351",
+      "p": "113",
+      "q": "127",
+      "bits": 14,
+      "note": "small semiprime (from C# tests)"
+    },
+    {
+      "n": "7944981602881637",
+      "p": "84636077",
+      "q": "93872281",
+      "bits": 53,
+      "note": "large 64-bit-range semiprime (C# large-N test; factors recorded here for cross-language checks)"
+    }
+  ]
+}
