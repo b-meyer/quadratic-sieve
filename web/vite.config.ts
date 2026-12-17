@@ -10,6 +10,9 @@ const EMPTY = JSON.stringify({ schema_version: 1, runs: [] });
 // Real-implementation traces produced by core/trace.py (replayed by the Algorithm page).
 const TRACES = fileURLToPath(new URL("../metrics/traces.json", import.meta.url));
 const EMPTY_TRACES = JSON.stringify({ schema_version: 1, spec_version: 1, traces: [] });
+// Hand-maintained algorithm/language changelog (core/log_entry.py), shown on the Log tab.
+const CHANGELOG = fileURLToPath(new URL("../metrics/changelog.json", import.meta.url));
+const EMPTY_CHANGELOG = JSON.stringify({ schema_version: 1, entries: [] });
 
 function readMetrics(): string {
   return existsSync(METRICS) ? readFileSync(METRICS, "utf8") : EMPTY;
@@ -17,9 +20,18 @@ function readMetrics(): string {
 function readTraces(): string {
   return existsSync(TRACES) ? readFileSync(TRACES, "utf8") : EMPTY_TRACES;
 }
+function readChangelog(): string {
+  return existsSync(CHANGELOG) ? readFileSync(CHANGELOG, "utf8") : EMPTY_CHANGELOG;
+}
+
+const DATA: Record<string, () => string> = {
+  "/data/runs.json": readMetrics,
+  "/data/traces.json": readTraces,
+  "/data/changelog.json": readChangelog,
+};
 
 /**
- * Serves ../metrics/runs.json at /data/runs.json (and ../metrics/traces.json at /data/traces.json) during dev (live, no cache) and
+ * Serves metrics/{runs,traces,changelog}.json at /data/*.json during dev (live, no cache) and
  * emits it into dist/data/runs.json at build time, so the Vue app reads the shared
  * metrics with zero manual copying. Recording a new run (core/verify.py --record)
  * shows up on the next page load of the dev server.
@@ -29,16 +41,18 @@ function qspMetrics(): Plugin {
     name: "qsp-metrics",
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const path = req.url?.split("?")[0];
-        if (path !== "/data/runs.json" && path !== "/data/traces.json") return next();
+        const path = req.url?.split("?")[0] ?? "";
+        const read = DATA[path];
+        if (!read) return next();
         res.setHeader("Content-Type", "application/json");
         res.setHeader("Cache-Control", "no-store");
-        res.end(path === "/data/traces.json" ? readTraces() : readMetrics());
+        res.end(read());
       });
     },
     generateBundle() {
-      this.emitFile({ type: "asset", fileName: "data/runs.json", source: readMetrics() });
-      this.emitFile({ type: "asset", fileName: "data/traces.json", source: readTraces() });
+      for (const [path, read] of Object.entries(DATA)) {
+        this.emitFile({ type: "asset", fileName: path.slice(1), source: read() });
+      }
     },
   };
 }

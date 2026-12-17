@@ -9,6 +9,7 @@ import TimingBarChart from "./components/charts/TimingBarChart.vue";
 import ScalingChart from "./components/charts/ScalingChart.vue";
 import HistoryChart from "./components/charts/HistoryChart.vue";
 import AlgorithmPage from "./views/AlgorithmPage.vue";
+import LogPage from "./views/LogPage.vue";
 import { PAGES, useRoute } from "./lib/route";
 import { langNames } from "./metrics";
 import { useMetrics } from "./useData";
@@ -69,6 +70,7 @@ onMounted(async () => {
     </header>
 
     <AlgorithmPage v-if="route.page === 'algorithm'" />
+    <LogPage v-else-if="route.page === 'log'" />
 
     <div v-else-if="loading" class="card empty">Loading metrics…</div>
 
@@ -119,8 +121,11 @@ onMounted(async () => {
     <footer class="foot" v-if="route.page === 'metrics'">
       Data: <code>metrics/runs.json</code> · record with <code>core/verify.py --record</code> · built with Vite+ &amp; Vue 3
     </footer>
-    <footer class="foot" v-else>
+    <footer class="foot" v-else-if="route.page === 'algorithm'">
       Data: <code>metrics/traces.json</code> · regenerate with <code>core/trace.py</code> (real <code>langs/python</code> runs) · built with Vite+ &amp; Vue 3
+    </footer>
+    <footer class="foot" v-else>
+      Data: <code>metrics/changelog.json</code> · append with <code>core/log_entry.py</code> · built with Vite+ &amp; Vue 3
     </footer>
   </div>
 </template>

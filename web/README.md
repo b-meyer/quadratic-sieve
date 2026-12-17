@@ -38,3 +38,11 @@ and a replay of real runs. The browser never factors anything: the replay data i
 [`../metrics/traces.json`](../metrics/traces.json), generated from `langs/python` by
 `python3 core/trace.py` (served at `/data/traces.json`, emitted into `dist/data/traces.json`).
 Hash state (`#algorithm?d=13&t=n-1000036000099&f=asym&qr=1`, `#metrics/timings`) survives a refresh.
+
+## Log page
+
+The top-level **Log** page (`#log`, optional `#log?cat=algorithm&lang=python`) is a read-only timeline of
+algorithm (spec/math) and language (`langs/`) milestones from [`../metrics/changelog.json`](../metrics/changelog.json)
+(schema_version 1), served at `/data/changelog.json`. Append entries with
+`python3 core/log_entry.py --category <algorithm|language|tooling> --kind <spec|tuning|added|updated|fix|tooling> --title … --summary … --highlight …`
+(commit hash and timestamp default to HEAD).

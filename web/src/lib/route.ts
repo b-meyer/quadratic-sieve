@@ -1,9 +1,10 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 
-export type Page = "metrics" | "algorithm";
+export type Page = "metrics" | "algorithm" | "log";
 export const PAGES: { id: Page; label: string }[] = [
   { id: "metrics", label: "Metrics" },
   { id: "algorithm", label: "Algorithm" },
+  { id: "log", label: "Log" },
 ];
 
 /**
@@ -21,7 +22,7 @@ function parse(): RouteState {
   const raw = window.location.hash.replace(/^#/, "");
   const [path, query = ""] = raw.split("?");
   const [p, sub = ""] = path.split("/");
-  const page: Page = p === "algorithm" ? "algorithm" : "metrics";
+  const page: Page = p === "algorithm" || p === "log" ? (p as Page) : "metrics";
   const params: Record<string, string> = {};
   new URLSearchParams(query).forEach((v, k) => {
     params[k] = v;

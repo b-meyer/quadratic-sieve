@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "description": "Hand-maintained changelog of algorithm (spec/math) and language (langs/) milestones, seeded from git history. Append with core/log_entry.py. Newest first.",
+  "generated_from": "git log",
+  "entries": [
+    {
+      "id": "algorithm-page-traces",
+      "timestamp": "2026-12-16T22:09:43-06:00",
+      "category": "tooling",
+      "kind": "tooling",
+      "title": "Algorithm page: spec walkthrough, scaling explorer, trace replay",
+      "summary": "Added a top-level Algorithm page that lays out the seven QS stages and replays real runs. A new core/trace.py emits metrics/traces.json from the Python implementation; the browser never factors anything.",
+      "commit": "f57e01b",
+      "spec_version": 1,
+      "language": null,
+      "highlights": [
+        "Metrics | Algorithm top-level switcher with hash routing",
+        "Formula-only B(N)/M(N) scaling explorer (spec v1 vs L(N)^alpha, margin, QR filter)",
+        "core/trace.py replays 4 semiprimes: grid fill, GF(2) null space, (X,Y) square pairs",
+        "vite.config.ts serves/emits /data/traces.json"
+      ],
+      "metrics_commit": null
+    },
+    {
+      "id": "metrics-dashboard",
+      "timestamp": "2026-12-16T21:42:12-06:00",
+      "category": "tooling",
+      "kind": "tooling",
+      "title": "Metrics dashboard and run recording",
+      "summary": "core/verify.py gained --record/--note to append versioned run snapshots to metrics/runs.json, and a Vite+ Vue 3 dashboard visualizes conformance, timings and the pipeline.",
+      "commit": "b134a6d",
+      "spec_version": 1,
+      "language": null,
+      "highlights": [
+        "metrics/runs.json schema_version 1: commit, spec version, machine, per-language counts and per-vector timings",
+        "Baseline recorded: Python spec v1, tier all, 42 PASS / 2 XFAIL",
+        "Hand-rolled SVG charts, dark/light theme, scales to N languages and N runs",
+        "vite.config.ts serves /data/runs.json in dev and emits it on build"
+      ],
+      "metrics_commit": null
+    },
+    {
+      "id": "python-implementation",
+      "timestamp": "2026-12-16T21:23:03-06:00",
+      "category": "language",
+      "kind": "added",
+      "title": "Python implementation added under langs/python",
+      "summary": "A full Python port of the seven-stage spec: arbitrary-precision QuadraticSieveFactorizer, prime sources, GF(2) linear algebra and a conformance CLI.",
+      "commit": "7f8b26f",
+      "spec_version": 1,
+      "language": "python",
+      "highlights": [
+        "48 unit tests (langs/python/tests/test_qsp.py)",
+        "42 / 44 shared vectors PASS, 2 documented XFAIL (semiprime-69, semiprime-2743)",
+        "Python 3.13.5; arbitrary-precision int covers both C# factorizers",
+        "CLI per core/spec/cli.md so core/verify.py can test it"
+      ],
+      "metrics_commit": "7f8b26f"
+    },
+    {
+      "id": "spec-refinement",
+      "timestamp": "2026-12-16T21:22:48-06:00",
+      "category": "algorithm",
+      "kind": "spec",
+      "title": "Abstracted spec refined to seven stages + conformance vectors",
+      "summary": "core/spec/algorithm.md was expanded into the language-agnostic seven-stage specification with guards and invariants, and the shared cross-language test vectors and verifier were added.",
+      "commit": "e94bf5c",
+      "spec_version": 1,
+      "language": null,
+      "highlights": [
+        "Seven stages (B, factor base, sieve, parity matrix, GF(2), congruence, extract) + stage-0 guards",
+        "44 semiprime vectors and 14 isqrt vectors as decimal strings",
+        "core/langs.json registry and core/spec/cli.md CLI contract",
+        "core/verify.py cross-language conformance + timing runner"
+      ],
+      "metrics_commit": null
+    },
+    {
+      "id": "spec-v1-initial",
+      "timestamp": "2026-12-16T21:06:52-06:00",
+      "category": "algorithm",
+      "kind": "spec",
+      "title": "Initial abstracted Quadratic Sieve spec (spec_version 1)",
+      "summary": "Created the shared core/ layout with the first language-agnostic Quadratic Sieve specification and the initial shared semiprime vectors.",
+      "commit": "8cf3833",
+      "spec_version": 1,
+      "language": null,
+      "highlights": [
+        "core/spec/algorithm.md: abstracted specification shared by every langs/ implementation",
+        "core/vectors/semiprimes.json: initial shared cross-language test vectors",
+        "Root README describes the core/ + langs/<lang>/ layout"
+      ],
+      "metrics_commit": null
+    },
+    {
+      "id": "csharp-import",
+      "timestamp": "2026-12-16T21:06:52-06:00",
+      "category": "language",
+      "kind": "added",
+      "title": "C# Quadratic Sieve imported as the reference implementation",
+      "summary": "Imported the original C# QSP project into langs/csharp as the reference the spec is abstracted from (source only; build artifacts excluded).",
+      "commit": "8cf3833",
+      "spec_version": 1,
+      "language": "csharp",
+      "highlights": [
+        "UInt64Factorizer (N < 2^64, ~650 ms on a 16-digit semiprime) and BigIntegerFactorizer",
+        "IPrimeSource with in-memory, Sieve of Eratosthenes and optional SQL Server sources",
+        "Known reference deviations documented in the spec (32-bit nullity shift, r=0 loops, even/square hangs)",
+        "Reference behaviour, not spec-conformant on guards: ports fix these"
+      ],
+      "metrics_commit": null
+    }
+  ]
+}
