@@ -1,30 +1,37 @@
 #!/usr/bin/env python3
 """Warm N-digit sweep: every registered language factors the same balanced semiprimes, digit count by digit count.
 
-For every digit count from --min-digits (3) to --max-digits (45) it generates balanced semiprimes
+For every digit count from --min-digits (3) to --max-digits (48) it generates balanced semiprimes
 N = p*q (distinct odd primes, p < q <= 2p — RSA-like balance), tiered by size:
 
   3d-20d   10 per digit; bucket statistics TRIM the single fastest and single slowest vector (middle 8), so
            lucky/unlucky smoothness outliers do not distort the curve (all 10 raw results are kept)
   21d-35d   5 per digit, no trimming
-  36d-45d   3 per digit, no trimming
+  36d-48d   5 per digit, no trimming (the wide top end exposes run-to-run variance and separates the ceilings)
 
-Everything comes from one shared, deterministic seed, so all languages see byte-identical inputs and reruns
-reproduce the ladder.
+Seeds: every run draws DEFAULT_SEED_COUNT (5) fresh rotated seeds (secrets.randbelow(10**8), distinct from each
+other and from the seeds of the previous metrics/sweep.json). Each digit bucket is generated round-robin across the
+seeds (3d-20d x10 = 2 vectors per seed, 21d-48d x5 = 1 vector per seed; N de-duplicated across all seeds), so the
+ladder averages several seeds. All languages still see the exact same combined vector set (strictly apples to
+apples), and the recorded `seeds` list replays it exactly (--seeds a,b,c,d,e).
 Each language's CLI is started ONCE in warm batch mode (core/spec/cli.md, `--batch`), warmed up with a
 throw-away pass of other semiprimes (discarded), and then timed with no per-vector process or JIT start-up.
 
-A vector that takes longer than --timeout seconds (20) is marked `timeout`: its process is killed and discarded,
-and a fresh one is started and re-warmed for the rest of that digit bucket. The language's ladder stops (higher
-buckets `skipped`) only when a **majority** of a bucket times out (timeouts > bucket_size / 2). Max digits solved
-is the highest bucket where a majority of vectors passed under the timeout.
+A vector that takes longer than --timeout seconds (40) is marked `timeout`: its process is killed and discarded,
+and a fresh one is started and re-warmed for the rest of that digit bucket. As soon as a **majority** of a bucket
+has timed out (timeouts > per_digit // 2, e.g. the 3rd of 5) the bucket stops immediately: its remaining vectors and
+all higher buckets are `skipped`. Max digits solved is the highest bucket where a majority of vectors passed under
+the timeout. Languages run strictly one after another (never two runtimes in parallel on the same CPU).
 
 Vectors finishing in under STABLE_MS (5 ms) are re-run twice more in the same warm process; the median of the
 three runs (by elapsed_ms) is recorded so tiny-N timings are free of single-shot GC / scheduler jitter.
 
 Examples:
-  python3 core/sweep.py                         # default seed, print a summary
-  python3 core/sweep.py --record --note "..."   # also write metrics/sweep.json
+  python3 core/sweep.py                         # 5 fresh rotated seeds, print a summary
+  python3 core/sweep.py --record --note "..."   # also write metrics/sweep.json + core/vectors/sweep.json
+  python3 core/sweep.py --seeds 111,222,333     # exact replay of a recorded run
+  python3 core/sweep.py --seed-count 3          # 3 rotated seeds
+  python3 core/sweep.py --seed 20261217         # one fixed seed (the legacy ladder)
   python3 core/sweep.py --seed random --lang python-pypy3 --max-digits 20
 """
 
@@ -53,13 +60,15 @@ ROOT = CORE.parent
 SWEEP_OUT = ROOT / "metrics" / "sweep.json"
 VECTORS_OUT = CORE / "vectors" / "sweep.json"
 SCHEMA_VERSION = 1
-DEFAULT_SEED = 20261217
+DEFAULT_SEED = 20261217  # the legacy single-seed ladder (--seed 20261217)
+DEFAULT_SEED_COUNT = 5
+SEED_SPACE = 10**8
 STAGES = ("guards", "factor_base", "sieve", "gf2", "extract")
 COUNTERS = ("B", "fb_size", "relations", "deps_tried")
 DEFAULT_TIERS = [
     {"from": 3, "to": 20, "per_digit": 10, "trim": 1},
     {"from": 21, "to": 35, "per_digit": 5, "trim": 0},
-    {"from": 36, "to": 45, "per_digit": 3, "trim": 0},
+    {"from": 36, "to": 48, "per_digit": 5, "trim": 0},
 ]
 BALANCE = 2  # q / p <= BALANCE (RSA-like)
 STABLE_MS = 5.0  # re-run tiny vectors this many times and take the median
@@ -137,17 +146,43 @@ def tier_of(tiers: list[dict], d: int) -> dict:
     return next((t for t in tiers if t["from"] <= d <= t["to"]), {"per_digit": 0, "trim": 0})
 
 
-def generate(seed: int, tiers: list[dict]):
-    """(measured vectors, warm-up vectors) - deterministic in (seed, digits, index)."""
+def previous_seeds() -> set[int]:
+    """Seeds of the previously recorded sweep (so a rotation never repeats them)."""
+    try:
+        doc = json.loads(SWEEP_OUT.read_text())
+    except (OSError, ValueError):
+        return set()
+    seeds = doc.get("seeds") or ([doc["seed"]] if "seed" in doc else [])
+    return {int(x) for x in seeds if isinstance(x, int)}
+
+
+def rotate_seeds(count: int, avoid: set[int]) -> list[int]:
+    """`count` fresh seeds: distinct from each other and from `avoid`."""
+    seeds: list[int] = []
+    while len(seeds) < count:
+        s = secrets.randbelow(SEED_SPACE)
+        if s not in seeds and s not in avoid:
+            seeds.append(s)
+    return seeds
+
+
+def generate(seeds: list[int], tiers: list[dict]):
+    """(measured vectors, warm-up vectors) - deterministic in (seeds, digits, index).
+
+    Each digit bucket is drawn round-robin across `seeds` (vector i comes from seeds[i % len(seeds)]); every
+    (seed, digits) pair has its own RNG stream and N is de-duplicated across all seeds. With one seed this is
+    exactly the legacy single-seed ladder.
+    """
     taken: set[int] = set()
     vectors, warmup = [], []
     for d in range(tiers[0]["from"], tiers[-1]["to"] + 1):
-        rng = random.Random(f"qsp-sweep:{seed}:{d}")
+        rngs = {s: random.Random(f"qsp-sweep:{s}:{d}") for s in seeds}
         for i in range(tier_of(tiers, d)["per_digit"]):
-            n, p, q = balanced_semiprime(rng, d, taken)
-            vectors.append({"id": f"sweep-{d}d-{i + 1}", "digits": d, "n": str(n), "p": str(p), "q": str(q)})
+            seed = seeds[i % len(seeds)]
+            n, p, q = balanced_semiprime(rngs[seed], d, taken)
+            vectors.append({"id": f"sweep-{d}d-{i + 1}", "digits": d, "seed": seed, "n": str(n), "p": str(p), "q": str(q)})
     for d in WARMUP_DIGITS:
-        rng = random.Random(f"qsp-warmup:{seed}:{d}")
+        rng = random.Random(f"qsp-warmup:{seeds[0]}:{d}")
         for i in range(WARMUP_PER_DIGIT):
             n, p, q = balanced_semiprime(rng, d, taken)
             warmup.append({"id": f"warmup-{d}d-{i + 1}", "digits": d, "n": str(n), "p": str(p), "q": str(q)})
@@ -259,8 +294,8 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
     """Warm up, then time every vector in order.
 
     A vector over the timeout (or a crash) kills and discards the process and restarts + re-warms it for the rest of
-    that digit bucket. Higher buckets are `skipped` only once a majority of the current bucket has timed out
-    (timeouts > bucket_size / 2). Tiny vectors (< STABLE_MS) are median-of-STABLE_REPEATS in the same warm process.
+    that digit bucket. As soon as a majority of the current bucket has timed out (timeouts > per_digit // 2) the rest
+    of that bucket and all higher buckets are `skipped`. Tiny vectors (< STABLE_MS) are median-of-STABLE_REPEATS in the same warm process.
     """
     print(f"== {name}: warm-up ({args.warmup_passes} x {len(warmup)} vectors) then {len(vectors)} timed vectors ==", flush=True)
     version = _runtime_version(lang)
@@ -275,8 +310,8 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
         for vec in vectors:
             d = vec["digits"]
             bucket_totals[d] = bucket_totals.get(d, 0) + 1
-            row = {"id": vec["id"], "digits": d, "n": vec["n"]}
-            if cutoff_digits is not None and d > cutoff_digits:
+            row = {"id": vec["id"], "digits": d, "seed": vec.get("seed"), "n": vec["n"]}
+            if cutoff_digits is not None and d >= cutoff_digits:  # rest of the cutoff bucket and everything above it
                 row.update(status="skipped", reason=f"cutoff at {cutoff_digits}d")
                 results.append(row)
                 continue
@@ -287,12 +322,14 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
                 bucket_timeouts[d] = bucket_timeouts.get(d, 0) + 1
                 row.update(status="timeout" if failure == "timeout" else "crash", wall_ms=round(wall_ms, 1))
                 size = tier_of(tiers, d)["per_digit"]
-                # Majority of the full bucket timed out (or we've already seen more than half).
-                if bucket_timeouts[d] > size / 2:
+                # Early stop: the moment timeouts > per_digit // 2 the bucket is lost (majority rule unchanged).
+                if bucket_timeouts[d] > size // 2:
                     cutoff_digits = d
-                    print(f"  {d:>2}d {vec['id']:<14} {failure.upper()} (> {args.timeout:g}s) - majority timeout ({bucket_timeouts[d]}/{size}), higher buckets skipped", flush=True)
-                else:
-                    print(f"  {d:>2}d {vec['id']:<14} {failure.upper()} (> {args.timeout:g}s) - continuing bucket ({bucket_timeouts[d]}/{size} timeouts)", flush=True)
+                    print(f"  {d:>2}d {vec['id']:<14} {failure.upper()} (> {args.timeout:g}s) - majority timeout ({bucket_timeouts[d]}/{size}), rest of bucket and higher buckets skipped", flush=True)
+                    proc.close()
+                    results.append(row)
+                    continue
+                print(f"  {d:>2}d {vec['id']:<14} {failure.upper()} (> {args.timeout:g}s) - continuing bucket ({bucket_timeouts[d]}/{size} timeouts)", flush=True)
                 proc.close()
                 proc = _start_warm(lang, warmup, args)
             else:
@@ -384,34 +421,46 @@ def summarize(results: list[dict], tiers: list[dict]) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--seed", default=str(DEFAULT_SEED), help=f"integer seed or 'random' (default {DEFAULT_SEED})")
+    ap.add_argument("--seed", default="rotate", help="'rotate' (default: --seed-count fresh rotated seeds), 'random' (--seed-count random seeds) or one integer (single fixed seed)")
+    ap.add_argument("--seeds", metavar="A,B,C", help="explicit comma-separated seeds (exact replay of a recorded run); overrides --seed")
+    ap.add_argument("--seed-count", type=int, default=DEFAULT_SEED_COUNT, help=f"seeds per run for rotate / random (default {DEFAULT_SEED_COUNT})")
     ap.add_argument("--lang", action="append", help="language to sweep (repeatable; default: all with a CLI)")
     ap.add_argument("--min-digits", type=int, default=3)
-    ap.add_argument("--max-digits", type=int, default=45)
+    ap.add_argument("--max-digits", type=int, default=48)
     ap.add_argument("--low-until", type=int, default=20, help="last digit of the trimmed low tier (default 20)")
     ap.add_argument("--low-per-bucket", type=int, default=10, help="vectors per digit in the low tier (default 10)")
     ap.add_argument("--trim", type=int, default=1, help="fastest AND slowest vectors dropped from low-tier bucket statistics (default 1)")
     ap.add_argument("--mid-until", type=int, default=35, help="last digit of the mid tier (default 35)")
     ap.add_argument("--mid-per-bucket", type=int, default=5, help="vectors per digit in the mid tier (default 5)")
-    ap.add_argument("--per-bucket", type=int, default=3, help="vectors per digit above the mid tier (default 3)")
-    ap.add_argument("--timeout", type=float, default=20.0, help="seconds per vector (default 20)")
+    ap.add_argument("--per-bucket", type=int, default=5, help="vectors per digit above the mid tier (default 5)")
+    ap.add_argument("--timeout", type=float, default=40.0, help="seconds per vector (default 40)")
     ap.add_argument("--warmup-passes", type=int, default=2)
     ap.add_argument("--record", action="store_true", help="write metrics/sweep.json")
     ap.add_argument("--note", metavar="TEXT")
     args = ap.parse_args()
 
-    seed_mode = "random" if args.seed == "random" else "fixed"
-    seed = secrets.randbelow(2**31) if args.seed == "random" else int(args.seed)
+    if args.seeds:
+        seeds = [int(x) for x in args.seeds.split(",") if x.strip()]
+        if not seeds or len(set(seeds)) != len(seeds):
+            ap.error("--seeds needs distinct integers, e.g. --seeds 111,222,333")
+        seed_mode = "multi-fixed" if len(seeds) > 1 else "fixed"
+    elif args.seed == "rotate":
+        seeds, seed_mode = rotate_seeds(max(1, args.seed_count), previous_seeds()), "multi-rotated"
+    elif args.seed == "random":
+        seeds, seed_mode = rotate_seeds(max(1, args.seed_count), set()), "random"
+    else:
+        seeds, seed_mode = [int(args.seed)], "fixed"
+    seed = seeds[0]
     tiers = make_tiers(args.min_digits, args.max_digits, args.low_until, args.low_per_bucket, args.mid_until, args.mid_per_bucket, args.per_bucket, args.trim)
-    vectors, warmup = generate(seed, tiers)
-    default_ladder = (seed, tiers) == (DEFAULT_SEED, DEFAULT_TIERS)
-    print(f"seed {seed} ({seed_mode}): {len(vectors)} vectors, {args.min_digits}d..{args.max_digits}d " + ", ".join(f"{t['from']}-{t['to']}d x{t['per_digit']}" + (f" (trim {t['trim']}+{t['trim']})" if t["trim"] else "") for t in tiers), flush=True)
+    vectors, warmup = generate(seeds, tiers)
+    default_ladder = (args.min_digits, args.max_digits, tiers) == (3, 48, DEFAULT_TIERS)
+    print(f"seeds {seeds} ({seed_mode}): {len(vectors)} vectors, {args.min_digits}d..{args.max_digits}d " + ", ".join(f"{t['from']}-{t['to']}d x{t['per_digit']}" + (f" (trim {t['trim']}+{t['trim']})" if t["trim"] else "") for t in tiers), flush=True)
 
-    if default_ladder:  # the checked-in canonical ladder every language is held to
+    if default_ladder and args.record:  # the checked-in ladder of the latest recorded sweep (replay: --seeds ...)
         VECTORS_OUT.write_text(json.dumps({
-            "schema_version": SCHEMA_VERSION, "seed": seed, "balance": BALANCE, "tiers": tiers,
+            "schema_version": SCHEMA_VERSION, "seed": seed, "seeds": seeds, "seed_mode": seed_mode, "balance": BALANCE, "tiers": tiers,
             "min_digits": args.min_digits, "max_digits": args.max_digits,
-            "description": "Deterministic N-digit sweep ladder (core/sweep.py): balanced semiprimes p*q, distinct odd primes, p < q <= 2p. Regenerate with 'python3 core/sweep.py'.",
+            "description": "N-digit sweep ladder of the latest recorded run (core/sweep.py): balanced semiprimes p*q, distinct odd primes, p < q <= 2p, drawn round-robin across 'seeds'. Replay with 'python3 core/sweep.py --seeds <seeds>'.",
             "vectors": vectors,
         }, indent=1) + "\n")
 
@@ -444,11 +493,11 @@ def main() -> int:
             "spec_version": _spec_version(),
             "note": args.note,
             "machine": _machine_info(),
-            "seed": seed, "seed_mode": seed_mode, "default_seed": seed == DEFAULT_SEED,
+            "seed": seed, "seeds": seeds, "seed_mode": seed_mode, "default_seed": seeds == [DEFAULT_SEED],
             "timeout_s": args.timeout, "min_digits": args.min_digits, "max_digits": args.max_digits,
             "tiers": tiers, "balance": BALANCE,
             "warmup": {"passes": args.warmup_passes, "digits": list(WARMUP_DIGITS), "per_digit": WARMUP_PER_DIGIT},
-            "vectors": [{k: v[k] for k in ("id", "digits", "n", "p", "q")} for v in vectors],
+            "vectors": [{k: v[k] for k in ("id", "digits", "seed", "n", "p", "q")} for v in vectors],
             "languages": per_lang,
         }
         tmp = SWEEP_OUT.with_suffix(".json.tmp")
