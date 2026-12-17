@@ -1,335 +1,498 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { scaleAt, fmtCount, fmtBytes, lnNFromDigits, bigL, nthPrime } from "../../lib/scaling";
+import { computed, onMounted, onUpdated, ref, watch } from "vue";
+import { scaleAt, fmtCount, lnNFromDigits } from "../../lib/scaling";
 
-const props = defineProps<{ digits: number; progress: number; ref11: { fb: number; M: number } }>();
+// Abstract / schematic assembly line for the general-N tab: same stage + sidebar + six beats as the numbered
+// examples (AssemblyStage), but the matrix is symbolic (p1..pB, r1..rM) and the spotlight is on the algorithms.
+const props = defineProps<{ digits: number; progress: number; th: number[] }>();
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
-const seg = (a: number, b: number) => clamp01((props.progress - a) / (b - a));
-const win = (a: number, b: number) => seg(a, a + 0.025) * (1 - seg(b - 0.025, b));
-
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const sg = (v: number, a: number, b: number) => clamp01((v - a) / (b - a));
+const reduced = ref(false);
+const ease = (t: number) => (reduced.value ? (t < 0.5 ? 0 : 1) : t * t * (3 - 2 * t));
+const wb = (k: number, f0: number, f1: number) => {
+  const a = props.th[k], b = props.th[k + 1];
+  return clamp01((props.progress - (a + f0 * (b - a))) / ((f1 - f0) * (b - a)));
+};
+const hash = (a: number, b: number): number => {
+  let x = Math.imul(a * 374761393 + b * 668265263 + 12345, 1274126177);
+  x ^= x >>> 13; x = Math.imul(x, 1103515245);
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+};
 const SUP = "⁰¹²³⁴⁵⁶⁷⁸⁹";
-const sup = (n: number) => String(n).split("").map((c) => (c === "-" ? "⁻" : SUP[Number(c)])).join("");
 const sci = (x: number): string => {
   if (!isFinite(x) || x <= 0) return "—";
   if (x < 1e4) return Math.round(x).toLocaleString();
   const e = Math.floor(Math.log10(x));
-  return (x / Math.pow(10, e)).toFixed(1) + "×10" + sup(e);
+  return (x / Math.pow(10, e)).toFixed(1) + "×10" + String(e).split("").map((c) => SUP[Number(c)]).join("");
 };
-const LN10 = Math.LN10;
-const K = 10; // extra relations beyond |FB|: guarantees nullity >= K
 
-// ---- every number below is a closed form of d (no factoring happens here) ----
+// ---------- closed-form sizes (no factoring happens here) ----------
+const K = 10;
 const m = computed(() => {
   const d = props.digits;
   const at = scaleAt(d, true);
   const lnN = lnNFromDigits(d);
   const lnlnN = Math.log(lnN);
   const root = Math.sqrt(lnN * lnlnN);
-  const L = bigL(lnN);
   const bits = Math.ceil(d * Math.log2(10));
   const words = Math.ceil(bits / 64);
-  const B = at.B;
-  const BHalf = Math.trunc(1.25 * Math.pow(L, 0.5));
-  const fb = at.fb;
-  const pmax = at.maxPrime;
-  const pmaxEst = B * Math.log(B);
-  const pmaxFull = nthPrime(2 * fb);
-  const R = fb + K;
-  // Dickman: u = ln(2M√N)/ln(pmax), rho(u) ~ u^-u. Solve M = (R/2)/rho(u(M)) by bisection on ln M.
-  const lnP = Math.log(pmax);
+  const R = at.fb + K;
+  const lnP = Math.log(at.maxPrime);
   const uOf = (x: number) => (lnN / 2 + Math.LN2 + x) / lnP;
   const lnRho = (u: number) => (u <= 1 ? 0 : -u * Math.log(u));
-  const h = (x: number) => x - (Math.log(R / 2) - lnRho(uOf(x)));
   let lo = 0, hi = 120;
   for (let i = 0; i < 60; i++) {
     const mid = (lo + hi) / 2;
-    if (h(mid) < 0) lo = mid; else hi = mid;
+    if (mid - (Math.log(R / 2) - lnRho(uOf(mid))) < 0) lo = mid; else hi = mid;
   }
-  const lnM = (lo + hi) / 2;
-  const u = uOf(lnM);
-  const rho = Math.exp(lnRho(u));
-  const Mw = Math.exp(lnM);
-  const W64 = Math.ceil(fb / 64);
-  const ram = R * W64 * 8;
-  const dense = (fb * fb * R) / 64;
-  const wgt = lnlnN * 2;
-  const sparse = fb * fb * wgt;
-  const blockW = 32768;
-  const blocks = (2 * Mw) / blockW;
-  const qDigits = Math.round((lnN / 2 + Math.log(2 * Mw)) / LN10);
-  const gcdSteps = 0.843 * lnN;
-  return { d, at, lnN, lnlnN, root, L, log10L: root / LN10, bits, words, B, BHalf, fb, pmax, pmaxEst, pmaxFull, R, u, rho, Mw, W64, ram, dense, sparse, wgt, blockW, blocks, qDigits, gcdSteps, sqrtDigits: Math.ceil(d / 2) };
+  const Mw = Math.exp((lo + hi) / 2);
+  const dense = (at.fb * at.fb * R) / 64;
+  const sparse = at.fb * at.fb * lnlnN * 2;
+  return { d, bits, words, B: at.B, fb: at.fb, R, pmax: at.maxPrime, log10L: root / Math.LN10, Mw, blocks: (2 * Mw) / 32768, dense, sparse, gcdSteps: 0.843 * lnN };
 });
 
-// ---- scroll phases ----
-const o0 = computed(() => 1 - seg(0.125, 0.15));
-const o1 = computed(() => win(0.13, 0.31));
-const o2 = computed(() => win(0.29, 0.45));
-const o3 = computed(() => win(0.43, 0.69));
-const o4 = computed(() => win(0.67, 0.85));
-const o5 = computed(() => seg(0.83, 0.86) * (1 - seg(0.92, 0.95)));
-const fin = computed(() => seg(0.93, 0.97));
-const s0 = computed(() => seg(0, 0.12));
-const s1 = computed(() => seg(0.14, 0.28));
-const s2 = computed(() => seg(0.3, 0.43));
-const s3 = computed(() => seg(0.45, 0.67));
-const s4 = computed(() => seg(0.69, 0.83));
-const s5 = computed(() => seg(0.86, 0.92));
-const pe = (o: number) => (o > 0.04 ? "auto" : "none");
+// ---------- stage measure ----------
+const root = ref<HTMLElement | null>(null);
+const sw = ref(1000), sh = ref(700);
+onMounted(() => {
+  const el = root.value;
+  if (el) {
+    const mm = () => { sw.value = el.clientWidth || 1000; sh.value = el.clientHeight || 700; };
+    mm();
+    new ResizeObserver(mm).observe(el);
+  }
+  reduced.value = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+});
+const wide = computed(() => sw.value >= 860);
+const SIDE = computed(() => (wide.value ? Math.round(Math.max(290, Math.min(400, sw.value * 0.31))) : 0));
+const PNH = computed(() => (wide.value ? 0 : 210));
+const regW = computed(() => sw.value - SIDE.value);
+const regH = computed(() => sh.value - PNH.value);
+const VW = 650, VH = 640;
+const sc0 = computed(() => Math.min(regW.value / VW, regH.value / VH));
+const ox = computed(() => (regW.value - VW * sc0.value) / 2);
+const oy = computed(() => (regH.value - VH * sc0.value) / 2);
 
-// ---- beat 0: L_N curve vs sqrt(N) ----
-const CW = 300, CH = 190, cl = 28, cb = 18;
-const DS = Array.from({ length: 31 }, (_, i) => 20 + i);
-const yL = (d: number) => { const lnN = lnNFromDigits(d); return Math.sqrt(lnN * Math.log(lnN)) / LN10; };
-const cx = (d: number) => cl + ((d - 20) / 30) * (CW - cl - 14);
-const cy = (v: number) => 6 + (1 - v / 26) * (CH - 6 - cb);
-const pathL = DS.map((d, i) => (i ? "L" : "M") + cx(d).toFixed(1) + " " + cy(yL(d)).toFixed(1)).join(" ");
-const pathS = DS.map((d, i) => (i ? "L" : "M") + cx(d).toFixed(1) + " " + cy(d / 2).toFixed(1)).join(" ");
-const checks = ["N even? → (2, N/2)", "trial-divide tiny primes", "s = ⌈√N⌉ by Newton, O(M(b))", "s² == N ? → (s, s)"];
+const beat = computed(() => { let a = 0; for (let i = 0; i < 6; i++) if (props.progress >= props.th[i] - 0.001) a = i; return a; });
 
-// ---- beat 1: prime band ----
-const BW = 460;
-// ---- beat 2: macro matrix ----
-const BOX = 190;
-const inset = computed(() => Math.max(3, (props.ref11.fb / m.value.fb) * BOX));
-const rowsH = computed(() => Math.min(BOX * 1.25, (BOX * m.value.R) / m.value.fb));
-// ---- beat 3: stride schematic ----
-const SP = [3, 5, 7, 11, 13];
-const NPOS = 66;
-const acc = Array.from({ length: NPOS }, (_, i) => SP.reduce((a, p) => a + (i % p === 1 % p || i % p === (p - 1) % p ? Math.log2(p) : 0), 0));
-const maxAcc = Math.max(...acc);
-const thr = maxAcc * 0.72;
-const head = computed(() => Math.floor(s3.value * (NPOS + 4)));
-const hitIdx = acc.map((a, i) => (a >= thr ? i : -1)).filter((i) => i >= 0);
-const hitsSeen = computed(() => hitIdx.filter((i) => i <= head.value).length);
-const dropRows = computed(() => Math.round(s3.value * 12));
-const batchNo = computed(() => Math.min(4, 1 + Math.floor(s3.value * 4)));
-// ---- beat 4: staircase + lanes ----
-const stair = Array.from({ length: 8 }, (_, i) => i);
-const SB = 200;
-const lanes = computed(() => Math.min(8, m.value.W64));
-const laneOn = computed(() => Math.min(lanes.value - 1, Math.floor(s4.value * lanes.value * 1.3)));
-// ---- beat 5: recipes ----
-const stepIdx = computed(() => (s5.value < 0.5 ? 0 : 1));
-const meter = computed(() => (stepIdx.value === 0 ? 0.5 : 0.75));
-const cells = computed(() => Math.min(m.value.d, 50));
+// ---------- schematic geometry ----------
+const KEEP = [1, 1, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0];
+const NT = KEEP.length;
+let kc = 0;
+const tiles = KEEP.map((k, i) => ({ i, k: k === 1, r: k === 1 ? kc++ : -1 }));
+const NK = kc, NR = NK + 1;
+const GX = 118, GY = 236, GW = 408, GH = 352;
+const cw = GW / NK, ch = GH / NR, tw = GW / NT;
+const PIV = [0, 1, 2, 3, 4, 6, 7, 8, 10];
+const pivRank = Array.from({ length: NK }, (_, j) => PIV.indexOf(j));
+const NF = NK - PIV.length;
+const EX = Array.from({ length: NR }, (_, i) => Array.from({ length: NK }, (_, j) => (hash(i * 31 + 7, j) < 0.3 ? 1 + Math.floor(hash(j * 17 + 3, i) * 3) : 0)));
+const FIN = Array.from({ length: NR }, (_, i) => Array.from({ length: NK }, (_, j) => {
+  if (i >= PIV.length) return 0;
+  if (pivRank[j] >= 0) return pivRank[j] === i ? 1 : 0;
+  return PIV[i] < j && hash(i + 5, j * 3) < 0.55 ? 1 : 0;
+}));
+
+// ---------- beat clocks ----------
+const closeP = computed(() => ease(wb(2, 0, 0.3)));
+const revealP = computed(() => NR * ease(wb(2, 0.08, 0.62)));
+const fillF = computed(() => wb(3, 0.04, 0.96) * NR);
+const flipP = computed(() => ease(wb(4, 0, 0.14)));
+const sweepC = computed(() => wb(4, 0.16, 0.78) * NK);
+const nullP = computed(() => wb(4, 0.82, 1));
+const NV = 5, WIN = 3;
+const stepF = computed(() => wb(5, 0.08, 0.66) * NV);
+const curT = computed(() => Math.min(WIN, Math.floor(stepF.value)));
+const matched = computed(() => sg(stepF.value, WIN + 0.5, WIN + 0.9) > 0.5);
+const ckVars = computed(() => (matched.value
+  ? { "--ck": "var(--pass)", "--ck-bg": "var(--pass-bg)", "--ck-fg": "#fff" }
+  : { "--ck": "var(--xfail)", "--ck-bg": "var(--xfail-bg)", "--ck-fg": "var(--text)" }));
+const finaleP = computed(() => wb(5, 0.84, 0.975));
+const o0 = computed(() => 1 - ease(wb(1, 0, 0.25)));
+
+// ---------- header tiles (p1..pB) ----------
+const tilesV = computed(() => tiles.map((t) => {
+  const cl = closeP.value;
+  const intro = ease(sg(wb(1, 0.02, 0.4) * NT, t.i, t.i + 1.5));
+  const cutP = ease(wb(1, 0.42, 0.74));
+  const dropped = !t.k;
+  const x = t.k ? lerp(GX + t.i * tw, GX + t.r * cw, cl) : GX + t.i * tw;
+  const w = (t.k ? lerp(tw, cw, cl) : tw) - 2;
+  const k = t.k ? tileState(t.r) : "";
+  return { i: t.i, j: t.r, x, w, y: GY - 50 + (dropped ? 26 * cl : 0), op: intro * (dropped ? (1 - 0.65 * cutP) * (1 - cl) : 1), cut: dropped && cutP > 0.5, st: k, kept: t.k && cutP > 0.5 };
+}));
+function tileState(j: number): string {
+  const k = Math.floor(sweepC.value);
+  if (props.progress < props.th[4]) return "";
+  if (j < k) return pivRank[j] >= 0 ? "piv" : "free";
+  if (j === k && sweepC.value < NK) return "cur";
+  return sweepC.value >= NK ? (pivRank[j] >= 0 ? "piv" : "free") : "";
+}
+const colLabOp = computed(() => ease(wb(2, 0.1, 0.5)));
+const rowRev = (i: number) => clamp01(revealRows.value - i);
+const revealRows = computed(() => revealP.value);
+
+// ---------- matrix cells ----------
+const ir = computed(() => Math.min(NR - 1, Math.floor(fillF.value)));
+const fr = computed(() => (fillF.value >= NR ? 1 : fillF.value - Math.floor(fillF.value)));
+const cells = computed(() => {
+  const out: { k: number; x: number; y: number; v: number; op: number; a: boolean }[] = [];
+  const c = sweepC.value, f = fillF.value, fl = flipP.value;
+  for (let i = 0; i < NR; i++) {
+    const op = rowRev(i);
+    if (op <= 0) continue;
+    const rp = sg(f - i, 0.7, 0.95);
+    for (let j = 0; j < NK; j++) {
+      const e = EX[i][j];
+      let v = e > 0 ? (0.2 + 0.2 * e) * rp : 0;
+      v = lerp(v, e % 2 === 1 ? 0.95 : 0, fl);
+      v = lerp(v, FIN[i][j] ? 0.95 : 0, ease(clamp01(c - j)));
+      out.push({ k: i * NK + j, x: GX + j * cw, y: GY + i * ch, v, op, a: j === Math.floor(c) && c < NK && beat.value === 4 });
+    }
+  }
+  return out;
+});
+const landRow = computed(() => (beat.value === 3 && fillF.value < NR ? { y: GY + ir.value * ch, op: sg(fr.value, 0.7, 0.85) * (1 - sg(fr.value, 0.92, 1)) } : null));
+const kindOf = (i: number) => (i % 5 === 3 ? "1LP" : i % 7 === 5 ? "2LP" : "smooth");
+const partialRows = computed(() => { const o: { y: number; k: string }[] = []; for (let i = 0; i < NR; i++) { const k = kindOf(i); if (k !== "smooth" && sg(fillF.value - i, 0.7, 0.95) > 0.5) o.push({ y: GY + i * ch, k }); } return o; });
+const rowLabs = computed(() => [0, 1, 2, NR - 1].map((i) => ({ i, y: GY + (i + 0.5) * ch + 4, txt: i === NR - 1 ? "r_M" : "r" + "₁₂₃"[i], op: rowRev(i) })));
+
+// ---------- elimination overlays ----------
+const elim = computed(() => {
+  const c = sweepC.value;
+  if (beat.value !== 4 || c <= 0 || c >= NK) return null;
+  const k = Math.floor(c), u = c - k;
+  const op = sg(u, 0.05, 0.22) * (1 - sg(u, 0.84, 1));
+  const r = pivRank[k];
+  const isPiv = r >= 0;
+  const swapTo = isPiv && k % 3 === 1 ? Math.min(NR - 1, r + 2 + (k % 2)) : -1;
+  const xs = isPiv ? [(r + 3) % NR, (r + 6) % NR, (r + 9) % NR].filter((t) => t !== r && t !== swapTo).slice(0, 2 + (k % 2)) : [];
+  const yc = (i: number) => GY + (i + 0.5) * ch;
+  const xr = GX + GW + 16;
+  return { k, op, isPiv, r, colX: GX + k * cw, band: isPiv ? GY + r * ch : 0, swap: swapTo >= 0 ? { a: yc(r), b: yc(swapTo), yb: GY + swapTo * ch } : null,
+    xors: xs.map((t) => ({ y: yc(t), yt: GY + t * ch, d: "M" + (GX + GW) + " " + yc(r) + " C" + (xr + 30) + " " + yc(r) + " " + (xr + 30) + " " + yc(t) + " " + (GX + GW) + " " + yc(t) })) };
+});
+const vChips = computed(() => Array.from({ length: NF }, (_, k) => ({ k, x: GX + 36 + k * ((GW - 72) / Math.max(1, NF - 1)), op: ease(clamp01(nullP.value * (NF + 1) - k)) })));
+
+// ---------- beat 5 center panel ----------
+const mat5 = computed(() => 1 - 0.82 * ease(wb(5, 0, 0.1)));
+const verdict = computed(() => (curT.value >= WIN && matched.value ? "gcd(X − Y, N) = p  → non-trivial" : curT.value % 2 === 0 ? "X ≡ Y (mod N)  → gcd = N, trivial" : "X ≡ −Y (mod N)  → gcd = 1, trivial"));
+
+// ---------- beat 3 scanner (sidebar) → flight into the matrix ----------
+const NSC = 26;
+const kindNow = computed(() => kindOf(ir.value));
+const scan = computed(() => {
+  const i = ir.value, f = fr.value;
+  const head = sg(f, 0, 0.4) * (NSC + 2);
+  const hitC = 3 + Math.floor(hash(i, 99) * (NSC - 6));
+  const bars = Array.from({ length: NSC }, (_, c) => {
+    const reach = clamp01(head - c);
+    const base = 0.1 + 0.48 * hash(i * 13 + 1, c);
+    const hit = c === hitC;
+    return { c, h: (hit ? lerp(base, 1, ease(reach)) : base * reach) * 62, hit, dim: !hit && head - c > 1.5 };
+  });
+  return { bars, hitC, head, done: head > hitC + 1 };
+});
+const hitEl = ref<SVGRectElement | null>(null);
+const hitPos = ref({ x: 0, y: 0 });
+function measureHit() {
+  const e = hitEl.value, r = root.value;
+  if (!e || !r) return;
+  const a = e.getBoundingClientRect(), b = r.getBoundingClientRect();
+  const x = Math.round(a.left - b.left + a.width / 2), y = Math.round(a.top - b.top + a.height / 2);
+  if (x !== hitPos.value.x || y !== hitPos.value.y) hitPos.value = { x, y };
+}
+onUpdated(measureHit);
+const bez = (a: number, b: number, c: number, d: number, t: number) => { const mm = 1 - t; return mm * mm * mm * a + 3 * mm * mm * t * b + 3 * mm * t * t * c + t * t * t * d; };
+const flight = computed(() => {
+  if (beat.value !== 3 || fillF.value >= NR || !scan.value.done) return null;
+  const f = fr.value;
+  const t = ease(sg(f, 0.42, 0.8));
+  const on = sg(f, 0.4, 0.46) * (1 - sg(f, 0.8, 0.86));
+  if (on <= 0.01) return null;
+  const P0 = hitPos.value;
+  const P3 = { x: ox.value + (GX + GW + 6) * sc0.value, y: oy.value + (GY + (ir.value + 0.5) * ch) * sc0.value };
+  const dx = Math.max(70, P0.x - P3.x) * 0.5;
+  const P1 = { x: P0.x - dx, y: P0.y }, P2 = { x: P3.x + dx, y: P3.y };
+  const at = (tt: number) => ({ x: bez(P0.x, P1.x, P2.x, P3.x, tt), y: bez(P0.y, P1.y, P2.y, P3.y, tt) });
+  const head = at(t);
+  const trail = [0.07, 0.14, 0.21].map((lag, k) => ({ k, ...at(Math.max(0, t - lag)) }));
+  return { d: "M" + P0.x + " " + P0.y + " C" + P1.x + " " + P1.y + " " + P2.x + " " + P2.y + " " + P3.x + " " + P3.y, on, head, trail, kind: kindNow.value };
+});
+watch(beat, () => setTimeout(measureHit, 260));
+
+// ---------- sidebar ----------
+const guards = computed(() => [
+  { t: "Miller–Rabin", s: "is N prime? then stop — nothing to factor" },
+  { t: "Trial division", s: "tiny primes, then a perfect-square test s² = N" },
+  { t: "⌈√N⌉ by Newton", s: "the start: Q(x) = x² − N is smallest here" },
+  { t: "Pick the method", s: "QS for balanced N of ~20–110 digits" },
+].map((g, i) => ({ ...g, on: wb(0, 0.12 + i * 0.2, 0.3 + i * 0.2) > 0.5 })));
+const word = (s: number, off: number) => Array.from({ length: 8 }, (_, b) => (hash(s, off * 8 + b) < 0.45 ? 1 : 0));
+const xa = [0, 1, 2].map((w) => word(11, w)), xb = [0, 1, 2].map((w) => word(23, w));
+const xorP = computed(() => ease(wb(4, 0.1, 0.5)));
+const sparseP = computed(() => ease(wb(4, 0.55, 0.9)));
+const denseLog = computed(() => Math.log10(m.value.dense));
+const sparseLog = computed(() => Math.log10(m.value.sparse));
+const barW = (lg: number) => Math.round(260 * clamp01((lg - 2) / (Math.max(denseLog.value, sparseLog.value) + 0.5 - 2)));
+const NVL = Array.from({ length: NV }, (_, t) => t);
+const saw = "M10 86 " + Array.from({ length: 7 }, (_, k) => "L" + (10 + k * 40 + 38) + " " + (50 + (k % 2) * 6) + " L" + (10 + k * 40 + 40) + " 88").join(" ");
+const rising = "M10 90 L290 12";
+const methods = computed(() => [
+  { n: "Trial · ρ", s: "≲ 20 digits", hl: m.value.d < 20 },
+  { n: "ECM", s: "a factor ≲ 40 digits", hl: false },
+  { n: "QS", s: "balanced, 20–110 digits", hl: m.value.d >= 20 && m.value.d <= 110 },
+  { n: "NFS", s: "&gt; 110 digits", hl: m.value.d > 110 },
+]);
+const MX = (dg: number) => 70 + (dg / 130) * 510;
+const polyOp = computed(() => ease(wb(2, 0.3, 0.9)));
+const nvStat = (t: number): string => (t < curT.value ? "triv" : t === curT.value ? (matched.value ? "win" : "cur") : "");
+const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
 </script>
 
 <template>
-  <div class="stage">
-    <!-- BEAT 0: input, bit-width, complexity -->
-    <div class="layer" :style="{ opacity: o0, pointerEvents: pe(o0) }">
-      <div class="hd"><b>Input N</b><span class="sub">d = {{ m.d }} digits · semiprime N = p·q</span></div>
-      <div class="bitbar">
-        <div class="bitlab mono">b = ⌈d·log₂10⌉ = <b>{{ m.bits }} bits</b> = {{ m.words }} × 64-bit words</div>
-        <div class="words"><i v-for="w in m.words" :key="w" :style="{ width: 100 / m.words + '%', background: 'linear-gradient(90deg,var(--accent) ' + (w < m.words ? 100 : ((m.bits % 64) || 64) / 64 * 100) * s0 + '%, var(--accent-soft) 0)' }"></i></div>
-      </div>
-      <div class="cards c3">
-        <div class="cd"><span>ln N</span><b class="mono">{{ m.lnN.toFixed(1) }}</b></div>
-        <div class="cd"><span>ln ln N</span><b class="mono">{{ m.lnlnN.toFixed(3) }}</b></div>
-        <div class="cd"><span>√(ln N · ln ln N)</span><b class="mono">{{ m.root.toFixed(2) }}</b></div>
-        <div class="cd hl"><span>L<sub>N</sub>[½,1] = exp(√(lnN·lnlnN))</span><b class="mono">{{ sci(m.L) }}</b></div>
-        <div class="cd"><span>trial division ≈ √N</span><b class="mono">10<sup>{{ m.sqrtDigits }}</sup></b></div>
-        <div class="cd ok"><span>speed-up vs √N</span><b class="mono">10<sup>{{ Math.round(m.sqrtDigits - m.log10L) }}</sup>×</b></div>
-      </div>
-      <div class="cards c3">
-        <div class="cd"><span>Newton ⌈√N⌉ iterations ≈ log₂ b</span><b class="mono">{{ Math.ceil(Math.log2(m.bits)) }}</b></div>
-        <div class="cd"><span>s = ⌈√N⌉ size</span><b class="mono">{{ Math.ceil(m.bits / 2) }} bits · {{ m.sqrtDigits }} d</b></div>
-        <div class="cd"><span>total work vs d = 20</span><b class="mono">×{{ sci(m.L / Math.exp(Math.sqrt(lnNFromDigits(20) * Math.log(lnNFromDigits(20))))) }}</b></div>
-      </div>
-      <div class="row2">
-        <svg :viewBox="'0 0 ' + CW + ' ' + CH" class="curve">
-          <text :x="cl" y="9" class="ax">log₁₀ work</text>
-          <path :d="pathS" fill="none" stroke="var(--fail)" stroke-width="1.6" stroke-dasharray="4 3" />
-          <path :d="pathL" fill="none" stroke="var(--accent)" stroke-width="2.2" />
-          <line :x1="cx(m.d)" :x2="cx(m.d)" y1="6" :y2="CH - cb" stroke="var(--c3)" stroke-opacity=".6" />
-          <circle :cx="cx(m.d)" :cy="cy(m.log10L)" r="4" fill="var(--accent)" :opacity="s0" />
-          <circle :cx="cx(m.d)" :cy="cy(m.d / 2)" r="4" fill="var(--fail)" :opacity="s0" />
-          <text v-for="t in [20, 30, 40, 50]" :key="t" :x="cx(t)" :y="CH - 4" text-anchor="middle" class="ax">{{ t }}d</text>
-          <text :x="CW - 8" :y="cy(24)" text-anchor="end" class="lg" style="fill:var(--fail)">√N trial division</text>
-          <text :x="CW - 8" :y="cy(11.5)" text-anchor="end" class="lg" style="fill:var(--accent)">L<tspan font-size="8" dy="2">N</tspan><tspan dy="-2">[½,1]</tspan></text>
-        </svg>
-        <div class="checks">
-          <div class="chk-t">pre-checks (spec §2)</div>
-          <div v-for="(c, i) in checks" :key="c" class="chk mono" :class="{ on: s0 * 5 > i + 0.5 }"><i>{{ s0 * 5 > i + 0.5 ? "✓" : "·" }}</i>{{ c }}</div>
-          <div class="lock mono" :style="{ opacity: seg(0.07, 0.13) }">s = ⌈√N⌉ ≈ 10<sup>{{ m.sqrtDigits - 1 }}</sup> ({{ m.sqrtDigits }} digits) ← search starts</div>
-        </div>
-      </div>
-    </div>
+  <div ref="root" class="stage" :style="ckVars">
+    <svg class="reg" :width="regW" :height="regH" viewBox="0 0 650 640" preserveAspectRatio="xMidYMid meet">
+      <!-- scale header: light, unobtrusive -->
+      <text x="325" y="30" text-anchor="middle" class="t b1">N = p × q · {{ m.d }} digits · {{ m.bits }} bits</text>
+      <text x="325" y="52" text-anchor="middle" class="t b2">B ≈ L(N)^(1/√2) ≈ {{ fmtCount(m.B) }} · |FB| ≈ {{ fmtCount(m.fb) }} · M = |FB| + k = {{ fmtCount(m.R) }}</text>
 
-    <!-- BEAT 1: factor base B(N) + Legendre -->
-    <div class="layer" :style="{ opacity: o1, pointerEvents: pe(o1) }">
-      <div class="hd"><b>Factor base B(N)</b><span class="sub">B = ⌊c · L<sub>N</sub>[½,α]⌋ · c = 1.25 · α = √2/4 ≈ 0.3536</span></div>
-      <div class="cards c3">
-        <div class="cd hl"><span>B (α = √2/4)</span><b class="mono">{{ m.B.toLocaleString() }}</b></div>
-        <div class="cd"><span>B if α = ½ (bigger base)</span><b class="mono">{{ m.BHalf.toLocaleString() }}</b></div>
-        <div class="cd ok"><span>|FB| after (N/p)=+1</span><b class="mono">{{ m.fb.toLocaleString() }}</b></div>
-      </div>
-      <svg :viewBox="'0 0 ' + BW + ' 102'" class="band">
-        <rect x="2" y="4" :width="(BW - 4) * s1" height="26" rx="4" fill="var(--accent-soft)" stroke="var(--accent)" stroke-opacity=".5" />
-        <text x="8" y="21" class="t">2 3 5 7 11 13 …</text>
-        <text :x="(BW - 4) * s1 - 4" y="21" text-anchor="end" class="t">p<tspan font-size="8" dy="2">max</tspan><tspan dy="-2"> = {{ fmtCount(m.pmax) }}</tspan></text>
-        <rect x="2" y="38" :width="(BW - 4) * s1 * 0.5" height="22" rx="4" fill="var(--pass-bg)" stroke="var(--pass)" />
-        <text x="8" y="53" class="t keep">(N/p) = +1 → keep</text>
-        <rect :x="2 + (BW - 4) * s1 * 0.5 + 2" y="38" :width="(BW - 4) * s1 * 0.5 - 2" height="22" rx="4" fill="var(--bg-elev-2)" opacity=".7" />
-        <text :x="BW - 8" y="53" text-anchor="end" class="t dim" :opacity="s1">(N/p) = −1 → drop</text>
-        <text x="2" y="80" class="cap">PNT: p<tspan font-size="8" dy="2">max</tspan><tspan dy="-2"> ≈ B·ln B = {{ fmtCount(m.pmaxEst) }} (exact {{ fmtCount(m.pmax) }})</tspan></text>
-        <text x="2" y="96" class="cap">keep |FB| = B primes instead → scan 2B: p<tspan font-size="8" dy="2">max</tspan><tspan dy="-2"> ≈ 2B·ln 2B ≈ {{ fmtCount(m.pmaxFull) }}</tspan></text>
-      </svg>
-      <div class="rowf">
-        <div class="flow">
-          <div class="fb">prime p</div><i>→</i>
-          <div class="fb mono">(N/p) ≡ N<sup>(p−1)/2</sup> mod p</div><i>→</i>
-          <div class="fcol"><div class="fo keep mono">+1 → 2 roots ±r</div><div class="fo drop mono">−1 → no root</div><div class="fo dim mono"> 0 → p | N</div></div>
-        </div>
-        <table class="tb mono">
-          <tr><td>B</td><td>{{ m.B.toLocaleString() }}</td></tr>
-          <tr><td>|FB| ≈ B/2 + 1 (2 always kept)</td><td>{{ m.fb.toLocaleString() }}</td></tr>
-          <tr><td>p<sub>max</sub> (B-th prime)</td><td>{{ m.pmax.toLocaleString() }}</td></tr>
-          <tr><td>QR retention</td><td>≈ 50 %</td></tr>
-          <tr><td>roots per kept prime</td><td>2 (±r mod p)</td></tr>
-          <tr><td>x² ≡ N (mod p) solvable iff</td><td>(N/p) = +1</td></tr>
-        </table>
-      </div>
-    </div>
-
-    <!-- BEAT 2: matrix shape + window -->
-    <div class="layer" :style="{ opacity: o2, pointerEvents: pe(o2) }">
-      <div class="hd"><b>Matrix B × M &amp; window sizing</b><span class="sub">columns |FB| · rows R = |FB| + k · Q(x) = (s+i)² − N ≈ 2i√N</span></div>
-      <div class="row2 top">
-        <svg :viewBox="'0 0 ' + (BOX + 4) + ' ' + (BOX * 1.25 + 14)" class="macro">
-          <rect x="2" y="2" :width="BOX" :height="Math.max(2, rowsH * s2)" rx="4" fill="var(--panel)" stroke="var(--accent)" stroke-width="1.5" />
-          <g :opacity="s2"><rect x="5" y="5" :width="inset" :height="inset" fill="var(--c3)" /><text x="8" :y="Math.max(16, inset + 14)" class="ins">11-digit {{ ref11.M }}×{{ ref11.fb }}</text></g>
-          <text x="2" :y="rowsH * s2 + 12" class="cap" :opacity="s2">{{ m.fb.toLocaleString() }} cols × {{ m.R.toLocaleString() }} rows</text>
-        </svg>
-        <div class="cards c2 g1">
-          <div class="cd"><span>columns |FB|</span><b class="mono">{{ m.fb.toLocaleString() }}</b></div>
-          <div class="cd"><span>rows R = |FB| + k, k = {{ K }}</span><b class="mono">{{ m.R.toLocaleString() }}</b></div>
-          <div class="cd ok"><span>nullity ≥ k</span><b class="mono">≥ {{ K }} recipes</b></div>
-          <div class="cd"><span>bit-packed RAM</span><b class="mono">{{ fmtBytes(m.ram) }}</b></div>
-          <div class="cd hl"><span>window half-width M</span><b class="mono">{{ sci(m.Mw) }}</b></div>
-          <div class="cd"><span>|Q(x)| at i = M</span><b class="mono">~10<sup>{{ m.qDigits }}</sup></b></div>
-        </div>
-      </div>
-      <div class="cards c3">
-        <div class="cd"><span>sieve cells 2M</span><b class="mono">{{ sci(2 * m.Mw) }}</b></div>
-        <div class="cd"><span>expected smooth hits 2M·ρ</span><b class="mono">≈ {{ m.R.toLocaleString() }}</b></div>
-        <div class="cd"><span>L1 blocks of W = 32 KiB</span><b class="mono">{{ sci(m.blocks) }}</b></div>
-      </div>
-      <div class="dick">
-        <div class="dl mono">u = ln(2M√N) / ln p<sub>max</sub> = <b>{{ m.u.toFixed(2) }}</b> &nbsp;·&nbsp; ρ(u) ≈ u<sup>−u</sup> = <b>{{ m.rho.toExponential(1) }}</b> &nbsp;·&nbsp; hits ≈ 2M·ρ = R</div>
-        <div class="trade">
-          <div class="tr"><span>larger B</span><i>→ smaller u → higher ρ</i><em>but bigger matrix (∝ B²)</em></div>
-          <div class="tr"><span>larger M</span><i>→ more candidates (2M)</i><em>but Q(x) grows ≈ 2M√N → u rises</em></div>
-          <div class="tr"><span>start at s = ⌈√N⌉</span><i>→ Q(x) ≈ 2i√N is minimal</i><em>below √N: x² &lt; N → X = Y trivial</em></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- BEAT 3: Tonelli–Shanks + block log-sieve -->
-    <div class="layer" :style="{ opacity: o3, pointerEvents: pe(o3) }">
-      <div class="hd"><b>Tonelli–Shanks roots &amp; block log-sieve</b><span class="sub">per p ∈ FB: solve x² ≡ N (mod p) once → r₁, r₂ = p − r₁</span></div>
-      <div class="steps4 mono">
-        <div><i>1</i> r₁,r₂ ← TS(N, p)</div>
-        <div><i>2</i> sieve[·] ← ⌊log₂ p⌉ strided <b>+p</b></div>
-        <div><i>3</i> flag sieve[i] ≥ log₂Q(x) − slack</div>
-        <div><i>4</i> trial-divide <b>only hits</b></div>
-      </div>
-      <svg viewBox="0 0 460 112" class="stride">
-        <g v-for="(p, r) in SP" :key="p">
-          <text x="2" :y="14 + r * 12" class="ax">p={{ p }}</text>
-          <circle v-for="i in NPOS" :key="i" :cx="26 + (i - 1) * 6.55" :cy="11 + r * 12" r="2.1" :fill="(i - 1) % p === 1 % p || (i - 1) % p === (p - 1) % p ? (i - 1 <= head ? 'var(--c3)' : 'var(--border)') : 'var(--bg-elev-2)'" />
+      <!-- BEAT 0: the target, the guards, the method choice -->
+      <g v-if="o0 > 0.01" :opacity="o0">
+        <rect x="70" y="84" width="510" height="104" rx="16" class="card" />
+        <text x="325" y="108" text-anchor="middle" class="t lab">THE TARGET</text>
+        <text x="325" y="152" text-anchor="middle" class="t huge mono">N = p × q</text>
+        <text x="325" y="176" text-anchor="middle" class="t sub">a {{ m.d }}-digit semiprime — only ever sieved, never divided</text>
+        <g v-for="w in m.words" :key="w">
+          <rect :x="170 + (w - 1) * (310 / m.words)" y="202" :width="310 / m.words - 4" height="14" rx="3" class="wd" />
+          <rect :x="170 + (w - 1) * (310 / m.words)" y="202" :width="(310 / m.words - 4) * ease(wb(0, 0.05, 0.4))" height="14" rx="3" class="wd on" />
         </g>
-        <g>
-          <rect v-for="(a, i) in acc" :key="i" :x="24 + i * 6.55" :y="108 - (a / maxAcc) * 40 * (i <= head ? 1 : 0)" width="5.2" :height="(a / maxAcc) * 40 * (i <= head ? 1 : 0)" :fill="a >= thr ? 'var(--pass)' : 'var(--accent)'" :opacity="a >= thr ? 1 : 0.45" />
-          <line x1="24" x2="456" :y1="108 - (thr / maxAcc) * 40" :y2="108 - (thr / maxAcc) * 40" stroke="var(--fail)" stroke-dasharray="3 3" />
-          <text x="458" :y="106 - (thr / maxAcc) * 40" text-anchor="end" class="lg" style="fill:var(--fail)">log₂Q − slack</text>
-          <line :x1="26 + head * 6.55" :x2="26 + head * 6.55" y1="2" y2="110" stroke="var(--accent)" stroke-opacity=".7" />
+        <text x="325" y="238" text-anchor="middle" class="t sub mono">{{ m.bits }} bits = {{ m.words }} × 64-bit words</text>
+        <g v-for="(g, i) in guards" :key="g.t">
+          <rect :x="70 + i * 131" y="262" width="118" height="52" rx="12" class="chip" :class="{ on: g.on }" />
+          <text :x="70 + i * 131 + 59" y="284" text-anchor="middle" class="t cb mono" :class="{ dim: !g.on }">{{ g.t }}</text>
+          <text :x="70 + i * 131 + 59" y="302" text-anchor="middle" class="t cs">{{ ["prime? → stop", "tiny primes", "s² = N ?", "x₀ = ⌈√N⌉"][i] }}</text>
+          <text v-if="i < 3" :x="70 + i * 131 + 125" y="293" text-anchor="middle" class="t arr">›</text>
         </g>
-      </svg>
-      <div class="row2">
-        <div class="cards c2 g1">
-          <div class="cd"><span>sieve cell</span><b class="mono">uint8 / int16</b></div>
-          <div class="cd"><span>L1 block width W</span><b class="mono">{{ (m.blockW / 1024).toFixed(0) }} KiB</b></div>
-          <div class="cd"><span>blocks ≈ 2M / W</span><b class="mono">{{ sci(m.blocks) }}</b></div>
-          <div class="cd ok"><span>hit rate ρ(u)</span><b class="mono">{{ m.rho.toExponential(1) }}</b></div>
-        </div>
-        <div class="fillbox">
-          <div class="chip mono">Batch {{ batchNo }}/4 · hits so far {{ hitsSeen }}</div>
-          <div class="mrows"><i v-for="r in 12" :key="r" :class="{ on: r <= dropRows }"><b v-for="c in 14" :key="c" :class="{ o: (r * 7 + c * 3) % 5 === 0 }"></b></i></div>
-          <div class="cap2 mono">{{ Math.min(dropRows, 12) }} / R = {{ m.R.toLocaleString() }} rows (schematic)</div>
-        </div>
-      </div>
-    </div>
+        <g :opacity="ease(wb(0, 0.55, 0.95))">
+          <text x="70" y="372" class="t lab">WHICH ALGORITHM?</text>
+          <rect :x="MX(0)" y="384" :width="MX(20) - MX(0) - 2" height="30" rx="8" class="seg" />
+          <rect :x="MX(20)" y="384" :width="MX(110) - MX(20) - 2" height="30" rx="8" class="seg qs" />
+          <rect :x="MX(110)" y="384" :width="MX(130) - MX(110)" height="30" rx="8" class="seg" />
+          <text :x="(MX(0) + MX(20)) / 2" y="404" text-anchor="middle" class="t cs">ρ · trial</text>
+          <text :x="(MX(20) + MX(110)) / 2" y="404" text-anchor="middle" class="t cb">Quadratic Sieve · 20–110 digits</text>
+          <text :x="(MX(110) + MX(130)) / 2" y="404" text-anchor="middle" class="t cs">NFS</text>
+          <rect :x="MX(0)" y="424" :width="MX(40) - MX(0)" height="12" rx="6" class="ecm" />
+          <text :x="MX(40) + 8" y="434" class="t cs">ECM — only wins when one factor is ≲ 40 digits</text>
+          <line :x1="MX(m.d)" x2="MX(m.d)" y1="372" y2="446" class="mk" />
+          <circle :cx="MX(m.d)" cy="372" r="5" class="mkc" />
+          <text :x="MX(m.d)" y="468" text-anchor="middle" class="t cb mono">d = {{ m.d }} → QS</text>
+        </g>
+      </g>
 
-    <!-- BEAT 4: bit-packed GF(2) -->
-    <div class="layer" :style="{ opacity: o4, pointerEvents: pe(o4) }">
-      <div class="hd"><b>Bit-packed GF(2) elimination</b><span class="sub">row = W₆₄ = ⌈|FB| / 64⌉ uint64 words · row[w] ^= pivot[w]</span></div>
-      <div class="row2 top row4">
-        <svg :viewBox="'0 0 ' + (SB + 4) + ' ' + (SB + 4)" class="macro">
-          <rect x="2" y="2" :width="SB" :height="SB" rx="4" fill="var(--panel)" stroke="var(--border)" />
-          <path :d="'M2 2 L' + (SB - 10) + ' 2 L2 ' + (SB) + ' Z'" fill="var(--accent-soft)" opacity=".55" />
-          <rect v-for="s in stair" :key="s" :x="2 + s * ((SB - 14) / 8)" :y="2 + s * (SB / 8)" :width="(SB - 14) / 8 - 2" :height="SB / 8 - 2" rx="2" fill="var(--accent)" :opacity="clamp01(s4 * 9 - s)" />
-          <rect :x="SB - 12" y="2" width="12" :height="SB" fill="var(--pass-bg)" stroke="var(--pass)" />
-          <text :x="SB - 6" y="12" text-anchor="middle" class="kt">k</text>
-          <text x="40" y="20" class="lg" style="fill:var(--text)">I<tspan font-size="8" dy="2">r</tspan></text>
-        </svg>
-        <div class="lanes">
-          <div class="ln-t mono">one row = {{ m.W64.toLocaleString() }} word{{ m.W64 === 1 ? "" : "s" }}{{ m.W64 > lanes ? " (first " + lanes + " shown)" : "" }}</div>
-          <div v-for="(lab, r) in ['pivot', 'row', 'row ⊕ pivot']" :key="lab" class="lane">
-            <span class="mono ll">{{ lab }}</span>
-            <i v-for="w in lanes" :key="w" class="wd" :class="{ on: w - 1 === laneOn, x: r === 2 }"><b v-for="b in 8" :key="b" :class="{ o: ((w * 5 + b * 3 + r * 2) % 4) === 0 }"></b></i>
-          </div>
-          <div class="cap2 mono">64 bit-flips per XOR instruction · active lane w{{ laneOn }}</div>
+      <!-- BEAT 1+: candidate primes → Legendre filter → matrix header -->
+      <g :opacity="ease(wb(1, 0, 0.3)) * (1 - closeP)">
+        <text :x="GX" y="161" class="t cs">candidates 2, 3, 5, 7, … p_max</text>
+        <rect :x="GX + GW - 190" y="152" width="9" height="9" rx="2" class="tl kept" />
+        <text :x="GX + GW - 176" y="161" class="t cs">(N/p) = +1 keep</text>
+        <rect :x="GX + GW - 86" y="152" width="9" height="9" rx="2" class="tl cut" />
+        <text :x="GX + GW - 72" y="161" class="t cs">−1 drop</text>
+      </g>
+      <g v-for="t in tilesV" :key="'t' + t.i" :opacity="t.op">
+        <rect :x="t.x" :y="t.y" :width="t.w" height="34" rx="4" class="tl" :class="[t.cut ? 'cut' : 'kept', t.st]" />
+        <text v-if="t.cut" :x="t.x + t.w / 2" :y="t.y + 21" text-anchor="middle" class="t cs">−</text>
+        <text v-else-if="t.kept && closeP < 0.5" :x="t.x + t.w / 2" :y="t.y + 21" text-anchor="middle" class="t cs kp">+</text>
+      </g>
+      <g :opacity="ease(wb(1, 0.74, 1)) * (1 - ease(wb(2, 0, 0.2)))">
+        <rect :x="GX" y="292" :width="GW" height="152" rx="14" class="card" />
+        <text :x="GX + 16" y="318" class="t cb">for every kept prime p — Tonelli–Shanks, once:</text>
+        <text :x="GX + 16" y="340" class="t cs mono">x² ≡ N (mod p)  →  x ≡ ±r  (mod p)</text>
+        <g v-for="s in 20" :key="'sq' + s">
+          <rect :x="GX + 4 + (s - 1) * 20" y="356" width="16" height="16" rx="3" class="sq" :class="{ r1: (s - 1) % 5 === 1, r2: (s - 1) % 5 === 3 }" />
+        </g>
+        <text :x="GX + 16" y="396" class="t cs r1t">r₁, r₁ + p, r₁ + 2p, …</text>
+        <text :x="GX + 16" y="414" class="t cs r2t">r₂ = p − r₁, r₂ + p, …</text>
+        <text :x="GX + GW - 16" y="414" text-anchor="end" class="t cs">the sieve only visits these</text>
+      </g>
+
+      <!-- column / row names -->
+      <g :opacity="colLabOp">
+        <text :x="GX + cw * 0.5" y="164" text-anchor="middle" class="t cn">p₁</text>
+        <text :x="GX + cw * 1.5" y="164" text-anchor="middle" class="t cn">p₂</text>
+        <text :x="GX + cw * 2.5" y="164" text-anchor="middle" class="t cn">p₃</text>
+        <text :x="GX + GW / 2" y="164" text-anchor="middle" class="t cn">…</text>
+        <text :x="GX + GW - cw * 0.5" y="164" text-anchor="middle" class="t cn">p_B</text>
+        <text v-for="r in rowLabs" :key="'rl' + r.i" :x="GX - 12" :y="r.y" text-anchor="end" class="t cn" :opacity="r.op">{{ r.txt }}</text>
+        <text :x="GX - 12" :y="GY + GH / 2 + 4" text-anchor="end" class="t cn" :opacity="rowRev(Math.floor(NR / 2))">⋮</text>
+      </g>
+
+      <!-- matrix -->
+      <g :opacity="mat5">
+        <rect v-if="revealRows > 0.05" :x="GX - 4" :y="GY - 4" :width="GW + 8" :height="(GH + 8) * clamp01(revealRows / NR)" rx="8" class="frame" />
+        <g v-for="c in cells" :key="c.k" :opacity="c.op">
+          <rect :x="c.x + 1" :y="c.y + 1" :width="cw - 2" :height="ch - 2" rx="3" class="gc" :class="{ cur: c.a }" />
+          <rect v-if="c.v > 0.02" :x="c.x + 1" :y="c.y + 1" :width="cw - 2" :height="ch - 2" rx="3" class="gv" :opacity="c.v" />
+        </g>
+        <g v-for="p in partialRows" :key="'pr' + p.y">
+          <circle :cx="GX - 4" :cy="p.y + ch / 2" r="3.5" class="lp" />
+        </g>
+        <rect v-if="landRow && landRow.op > 0.01" :x="GX - 2" :y="landRow.y" :width="GW + 4" :height="ch" rx="5" class="land" :opacity="landRow.op" />
+        <!-- GF(2) elimination cues -->
+        <g v-if="elim" :opacity="elim.op">
+          <rect :x="elim.colX" :y="GY - 4" :width="cw" :height="GH + 8" rx="4" class="ecol" />
+          <rect v-if="elim.isPiv" :x="GX - 2" :y="elim.band" :width="GW + 4" :height="ch" rx="4" class="piv" />
+          <g v-if="elim.swap">
+            <rect :x="GX - 2" :y="elim.swap.yb" :width="GW + 4" :height="ch" rx="4" class="swp" />
+            <path :d="'M' + (GX + GW) + ' ' + elim.swap.a + ' C' + (GX + GW + 34) + ' ' + elim.swap.a + ' ' + (GX + GW + 34) + ' ' + elim.swap.b + ' ' + (GX + GW) + ' ' + elim.swap.b" class="swpl" />
+            <text :x="GX + GW + 30" :y="(elim.swap.a + elim.swap.b) / 2 + 5" class="t cb swc">⇅</text>
+          </g>
+          <g v-for="x in elim.xors" :key="'x' + x.y">
+            <rect :x="GX - 2" :y="x.yt" :width="GW + 4" :height="ch" rx="4" class="xr" />
+            <path :d="x.d" class="xl" />
+            <text :x="GX + GW + 24" :y="x.y + 5" class="t cb xc">⊕</text>
+          </g>
+          <text :x="elim.colX + cw / 2" :y="GY - 56" text-anchor="middle" class="t cs" :class="elim.isPiv ? 'pv' : 'fr'">{{ elim.isPiv ? "pivot" : "free" }}</text>
+        </g>
+      </g>
+      <g :opacity="ease(wb(2, 0.55, 0.85)) * (1 - ease(wb(3, 0, 0.1)))">
+        <path :d="'M' + (GX + GW + 12) + ' ' + GY + ' h8 v' + GH + ' h-8'" class="brace" />
+        <text :x="GX + GW + 40" :y="GY + GH / 2" text-anchor="middle" class="t cs" :transform="'rotate(90 ' + (GX + GW + 40) + ' ' + (GY + GH / 2) + ')'">M = |FB| + k rows</text>
+        <text :x="GX + GW / 2" :y="GY + GH + 26" text-anchor="middle" class="t cs">|FB| columns — one per kept prime</text>
+        <text :x="GX + GW / 2" :y="GY + GH + 46" text-anchor="middle" class="t cs mono">{{ fmtCount(m.fb) }} × {{ fmtCount(m.R) }} cells · 1 bit each</text>
+      </g>
+      <g v-if="nullP > 0" :opacity="mat5">
+        <g v-for="v in vChips" :key="'v' + v.k" :opacity="v.op">
+          <rect :x="v.x - 28" :y="GY + GH + 14" width="56" height="26" rx="13" class="vch" />
+          <text :x="v.x" :y="GY + GH + 32" text-anchor="middle" class="t cb vt">v{{ "₁₂₃₄₅₆₇₈"[v.k] }}</text>
+        </g>
+      </g>
+
+      <!-- BEAT 5: recipe check, amber until a non-trivial split -->
+      <g v-if="beat === 5" :opacity="ease(wb(5, 0.03, 0.12)) * (1 - 0.5 * finaleP)">
+        <rect x="60" y="120" width="530" height="380" rx="18" class="card big" />
+        <text x="84" y="158" class="t cb ac">recipe v{{ "₁₂₃₄₅"[curT] }} of k — null-space vector → rows XOR to zero</text>
+        <text x="84" y="206" class="t ln mono">X = ∏ xᵢ            (mod N)</text>
+        <text x="84" y="240" class="t ln mono">Y = ∏ pⱼ^(eⱼ / 2)   (mod N)</text>
+        <text x="84" y="274" class="t ln mono">X² ≡ Y²              (mod N)</text>
+        <text x="84" y="300" class="t cs">products via Montgomery modular multiplication — never larger than N</text>
+        <rect x="84" y="322" width="482" height="54" rx="14" class="verd" />
+        <text x="325" y="356" text-anchor="middle" class="t vtxt mono">{{ verdict }}</text>
+        <g v-for="t in NVL" :key="'nv' + t">
+          <rect :x="84 + t * 98" y="408" width="88" height="34" rx="17" class="nv" :class="nvStat(t)" />
+          <text :x="84 + t * 98 + 44" y="430" text-anchor="middle" class="t cb nvt" :class="nvStat(t)">v{{ "₁₂₃₄₅"[t] }}</text>
+        </g>
+        <text x="84" y="470" class="t cs">amber = trivial split (gcd is 1 or N) · green = first non-trivial gcd(X − Y, N)</text>
+      </g>
+    </svg>
+
+    <!-- hit flight: sidebar scanner → matrix row -->
+    <svg v-if="flight" class="ov2" :width="sw" :height="sh">
+      <path :d="flight.d" fill="none" class="fl" :class="flight.kind" :opacity="flight.on * 0.5" />
+      <g :opacity="flight.on">
+        <rect v-for="tr in flight.trail" :key="'tr' + tr.k" :x="tr.x - 8" :y="tr.y - 8" width="16" height="16" rx="4" class="fch" :class="flight.kind" :opacity="0.85 - tr.k * 0.22" />
+        <rect :x="flight.head.x - 30" :y="flight.head.y - 12" width="60" height="24" rx="12" class="fpill" :class="flight.kind" />
+        <text :x="flight.head.x" :y="flight.head.y + 4.5" text-anchor="middle" class="t cb fpt">{{ flight.kind === "smooth" ? "x · exps" : flight.kind }}</text>
+      </g>
+    </svg>
+
+    <!-- SIDEBAR -->
+    <aside class="side" :class="{ narrow: !wide }" :style="wide ? { left: regW + 'px', width: SIDE + 'px' } : { height: PNH + 'px' }">
+      <Transition name="pf" mode="out-in">
+        <div :key="beat" class="pbody">
+          <template v-if="beat === 0">
+            <div class="pt">Guards &amp; method</div>
+            <ul class="gl">
+              <li v-for="g in guards" :key="g.t" :class="{ on: g.on }"><i>{{ g.on ? "✓" : "·" }}</i><div><b>{{ g.t }}</b><span>{{ g.s }}</span></div></li>
+            </ul>
+            <div class="alg"><b>Method by size</b>
+              <div v-for="x in methods" :key="x.n" class="mrow" :class="{ hl: x.hl }"><em>{{ x.n }}</em><span v-html="x.s"></span></div>
+            </div>
+          </template>
+
+          <template v-else-if="beat === 1">
+            <div class="pt">Factor base</div>
+            <div class="pcards">
+              <div class="pc hl"><span>B = L(N)^(1/√2)</span><b class="mono">{{ fmtCount(m.B) }}</b></div>
+              <div class="pc ok"><span>kept: (N/p) = +1</span><b class="mono">{{ fmtCount(m.fb) }}</b></div>
+            </div>
+            <div class="pp mono">L(N) = e^√(ln N · ln ln N) ≈ 10<sup>{{ m.log10L.toFixed(1) }}</sup></div>
+            <div class="alg"><b>Legendre / Euler</b><span>(N/p) ≡ N^((p−1)/2) mod p. +1 keep, −1 drop — half the primes can never divide x² − N.</span></div>
+            <div class="alg"><b>Tonelli–Shanks</b><span>solves r² ≡ N (mod p) once per prime: roots r₁, r₂ = p − r₁ in O(log² p). Sieving then strides, never divides.</span></div>
+          </template>
+
+          <template v-else-if="beat === 2">
+            <div class="pt">Interval &amp; polynomials</div>
+            <svg class="plot" viewBox="0 0 300 112">
+              <line x1="10" y1="92" x2="292" y2="92" class="ax" /><line x1="10" y1="8" x2="10" y2="92" class="ax" />
+              <path :d="rising" class="pl1" :opacity="polyOp" />
+              <path :d="saw" class="pl2" :opacity="polyOp" />
+              <text x="16" y="20" class="t cs">x² − N: grows with x</text>
+              <text x="14" y="107" class="t cs ac">(ax + b)² − N: switch per block → stays small</text>
+            </svg>
+            <div class="pcards">
+              <div class="pc"><span>window M ≈</span><b class="mono">{{ sci(m.Mw) }}</b></div>
+              <div class="pc"><span>32 KiB L1 blocks</span><b class="mono">{{ sci(m.blocks) }}</b></div>
+            </div>
+            <div class="alg"><b>MPQS / SIQS</b><span>many polynomials Q(x) = (ax + b)² − N, a built from factor-base primes: each block gets small residuals and an independent sieve.</span></div>
+          </template>
+
+          <template v-else-if="beat === 3">
+            <div class="pt">Sieve scanner</div>
+            <div class="pcards">
+              <div class="pc hl"><span>rows filled</span><b class="mono">{{ found }} / {{ NR }}</b></div>
+              <div class="pc"><span>relation kind</span><b class="mono" :class="'k' + kindNow">{{ kindNow }}</b></div>
+            </div>
+            <div class="scan">
+              <div class="scan-h"><b>Block · log p added</b><span>threshold ≈ log Q(x)</span></div>
+              <svg class="sbars" viewBox="0 0 300 84">
+                <line x1="2" x2="298" y1="26" y2="26" class="thr" />
+                <g v-for="b in scan.bars" :key="'b' + b.c">
+                  <rect :x="3 + b.c * 11.3" :y="80 - b.h" width="9.2" :height="b.h" rx="1.5" class="sb" :class="[b.hit && scan.done ? 'hit ' + kindNow : '', { dim: b.dim }]" />
+                </g>
+                <rect ref="hitEl" :x="3 + scan.hitC * 11.3" y="36" width="9.2" height="44" fill="none" />
+              </svg>
+              <div class="srow mono"><span>{{ scan.done ? "hit → r" + (ir + 1) : "scanning…" }}</span><em :class="'k' + kindNow">{{ scan.done ? kindNow : "" }}</em></div>
+            </div>
+            <div class="alg"><b>Log-sieve</b><span>byte additions of ≈ log p in an L1-sized block; only positions near the threshold are verified exactly.</span></div>
+            <div class="alg"><b>Large-prime variations</b><span><i class="d k1LP"></i> 1LP: two partials sharing a large prime merge into one row · <i class="d k2LP"></i> 2LP: cycles in the partial graph.</span></div>
+          </template>
+
+          <template v-else-if="beat === 4">
+            <div class="pt">GF(2) elimination</div>
+            <div class="alg" :style="{ opacity: 0.55 + 0.45 * (1 - sparseP) }"><b>Bit-packed rows</b>
+              <div class="xw mono"><em>a</em><span v-for="(w, wi) in xa" :key="'a' + wi" class="wdw"><i v-for="(bit, bi) in w" :key="bi" :class="{ on: bit }"></i></span></div>
+              <div class="xw mono"><em>b</em><span v-for="(w, wi) in xb" :key="'b' + wi" class="wdw"><i v-for="(bit, bi) in w" :key="bi" :class="{ on: bit }"></i></span></div>
+              <div class="xw mono res" :style="{ opacity: xorP }"><em>a⊕b</em><span v-for="(w, wi) in xa" :key="'c' + wi" class="wdw"><i v-for="(bit, bi) in w" :key="bi" :class="{ on: bit !== xb[wi][bi] }"></i></span></div>
+              <span>ulong[] rows: one XOR (or SIMD lane) clears 64+ columns at once.</span>
+            </div>
+            <div class="alg" :style="{ opacity: 0.45 + 0.55 * sparseP }"><b>Dense vs sparse</b>
+              <div class="cmp"><em>Gauss  B³/64</em><i class="bar d" :style="{ width: barW(denseLog) + 'px' }"></i><span class="mono">{{ sci(m.dense) }}</span></div>
+              <div class="cmp"><em>Lanczos  w·B²</em><i class="bar s" :style="{ width: Math.max(6, barW(sparseLog)) + 'px' }"></i><span class="mono">{{ sci(m.sparse) }}</span></div>
+              <span>Structured Gauss first drops singleton columns &amp; cliques; Block Lanczos / Wiedemann then work on the sparse core.</span>
+            </div>
+            <div class="pcards"><div class="pc ok"><span>pivot columns</span><b class="mono">rank</b></div><div class="pc warn"><span>free columns</span><b class="mono">≥ k</b></div></div>
+          </template>
+
+          <template v-else>
+            <div class="pt">Dependency checks</div>
+            <div class="chks">
+              <div v-for="t in NVL" :key="'c' + t" class="tk" :class="nvStat(t)">
+                <b class="mono">v{{ "₁₂₃₄₅"[t] }}</b><em>{{ t < curT ? "X ≡ ±Y · trivial" : t === curT ? (matched ? "non-trivial ✓" : "checking…") : "queued" }}</em>
+              </div>
+            </div>
+            <div class="alg"><b>Montgomery / BigInteger</b><span>X and Y are accumulated with Montgomery modular squaring (REDC on 64-bit limbs), so values never exceed N.</span></div>
+            <div class="alg"><b>gcd(X − Y, N)</b><span>Euclid / Lehmer ≈ {{ sci(m.gcdSteps) }} steps — microseconds. Odds all k recipes are trivial ≈ 2<sup>−k</sup>.</span></div>
+          </template>
         </div>
-      </div>
-      <div class="dl mono">RREF sweeps columns left → right: <b>pivot</b> columns form I<sub>r</sub>; each <b>free</b> column f gives a null vector v<sub>f</sub> (bit 0 = last free column). Each v<sub>f</sub> is a <b>recipe</b>: a subset of rows whose parities XOR to 0.</div>
-      <div class="cards c3">
-        <div class="cd"><span>W₆₄ words / row</span><b class="mono">{{ m.W64.toLocaleString() }}</b></div>
-        <div class="cd hl"><span>matrix RAM R·W₆₄·8 B</span><b class="mono">{{ fmtBytes(m.ram) }}</b></div>
-        <div class="cd"><span>rank r ≈ |FB| · nullity k = R − r</span><b class="mono">≥ {{ K }}</b></div>
-        <div class="cd"><span>dense O(|FB|³/64)</span><b class="mono">{{ fmtCount(m.dense) }} ops</b></div>
-        <div class="cd"><span>sparse O(|FB|²·w), w≈2 ln ln N</span><b class="mono">{{ fmtCount(m.sparse) }}</b></div>
-        <div class="cd ok"><span>Block Lanczos / Wiedemann</span><b class="mono">only past ~10⁵ cols</b></div>
-      </div>
-    </div>
+      </Transition>
+    </aside>
 
-    <!-- BEAT 5: X, Y, gcd, odds -->
-    <div class="layer" :style="{ opacity: o5, pointerEvents: pe(o5) }">
-      <div class="hd"><b>Modular (X, Y) &amp; gcd extraction</b><span class="sub">v·A ≡ 0 (mod 2) ⇒ every E<sub>p</sub> = Σ e<sub>i,p</sub> is even</span></div>
-      <div class="fx mono">
-        <div>X = (∏<sub>i∈S</sub> x<sub>i</sub>) mod N</div>
-        <div>Y = (∏<sub>p∈FB</sub> pow(p, E<sub>p</sub> // 2, N)) mod N</div>
-        <div class="pf">X² ≡ ∏ Q(x<sub>i</sub>) = ∏ p<sup>E<sub>p</sub></sup> ≡ Y² (mod N) ⇒ N | (X−Y)(X+Y)</div>
-      </div>
-      <div class="ticker">
-        <div class="tk mono" :class="{ cur: stepIdx === 0, done: stepIdx > 0 }"><b>recipe 1</b><span>gcd = 1 or N</span><em class="triv">TRIVIAL → next</em></div>
-        <i class="ar">→</i>
-        <div class="tk mono" :class="{ cur: stepIdx === 1 }"><b>recipe 2</b><span>gcd(X−Y, N) = p</span><em class="win">SPLIT — halt</em></div>
-        <div class="tk dim mono"><b>recipe 3…</b><span>never run</span><em>stopped</em></div>
-      </div>
-      <div class="xy">
-        <div class="xr"><span class="mono">X</span><div class="bar"><i v-for="c in cells" :key="'x' + c"></i></div><em class="mono">{{ m.d }} digits</em></div>
-        <div class="xr"><span class="mono">Y</span><div class="bar"><i v-for="c in cells" :key="'y' + c"></i></div><em class="mono">{{ m.d }} digits</em></div>
-      </div>
-      <div class="meter">
-        <div class="ml mono">Pr[split] after j recipes = 1 − 2<sup>−j</sup> (each vector: Pr[X ≡ ±Y] ≤ ½)</div>
-        <div class="mb"><i :style="{ width: meter * 100 + '%' }"></i><b class="mono">j = {{ stepIdx + 1 }} → {{ (meter * 100).toFixed(0) }}%</b></div>
-        <div class="ml mono">all k = {{ K }} tried: 1 − 2<sup>−{{ K }}</sup> = {{ ((1 - Math.pow(2, -K)) * 100).toFixed(2) }}% · 2<sup>k</sup> − 1 = {{ (Math.pow(2, K) - 1).toLocaleString() }} recipes</div>
-      </div>
-      <div class="cards c3">
-        <div class="cd"><span>gcd steps ≈ 0.843·ln N</span><b class="mono">~{{ Math.round(m.gcdSteps) }}</b></div>
-        <div class="cd ok"><span>gcd cost</span><b class="mono">O(log N) · µs</b></div>
-        <div class="cd"><span>mod-pow cost per prime</span><b class="mono">O(log E · M(b))</b></div>
-      </div>
-    </div>
-
-    <!-- FINALE -->
-    <div class="finale" :style="{ opacity: fin, pointerEvents: pe(fin) }">
-      <div class="flab">first non-trivial split → halt</div>
-      <div class="feq mono">p × q = N</div>
-      <div class="fsub mono">p, q ≈ 10<sup>{{ m.sqrtDigits - 1 }}</sup> · {{ m.d }}-digit N · {{ Math.round(m.gcdSteps) }} Euclid steps</div>
+    <div class="finale" :style="{ opacity: finaleP, transform: 'scale(' + lerp(0.94, 1, finaleP) + ')', pointerEvents: finaleP > 0.6 ? 'auto' : 'none' }">
+      <div class="flab">first non-trivial split · stop</div>
+      <div class="feq mono"><b>p</b> × <b>q</b> = N</div>
+      <div class="fsub mono">gcd(X − Y, N) = p  ·  q = N / p  ·  {{ m.d }}-digit N</div>
     </div>
   </div>
 </template>
@@ -337,35 +500,67 @@ const cells = computed(() => Math.min(m.value.d, 50));
 <style scoped>
 .stage { position: relative; width: 100%; height: 100%; overflow: hidden; }
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.layer { position: absolute; inset: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; justify-content: space-between; }
-.hd { display: flex; flex-direction: column; gap: 1px; } .hd b { font-size: 18px; letter-spacing: -.01em; } .sub { font-size: 12.5px; color: var(--text-dim); font-family: var(--font-mono); }
-.cards { display: grid; gap: 6px; } .c3 { grid-template-columns: repeat(3, 1fr); } .c2 { grid-template-columns: repeat(2, 1fr); } .g1 { gap: 5px; }
-.cd { border: 1px solid var(--border-soft); border-radius: 10px; padding: 8px 11px; background: var(--panel); display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.cd span { font-size: 11.5px; color: var(--text-dim); line-height: 1.25; } .cd b { font-size: 19px; }
-.cd.hl { border-color: var(--accent); background: var(--accent-soft); } .cd.ok b { color: var(--pass); }
-.row2 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px; align-items: stretch; } .row2.top { grid-template-columns: 210px minmax(0, 1fr); align-items: start; min-height: 262px; } .row4 { min-height: 238px; align-items: center; }
-.ax { font-size: 9px; fill: var(--text-faint); font-family: var(--font-mono); } .lg { font-size: 10px; font-family: var(--font-mono); } .curve, .band, .stride, .macro { width: 100%; height: auto; }
-.t { font-family: var(--font-mono); font-size: 12px; fill: var(--accent); } .t.keep { fill: var(--pass); } .t.dim { fill: var(--text-faint); } .cap { font-size: 11px; fill: var(--text-dim); font-family: var(--font-mono); } .ins, .kt { font-size: 8px; fill: var(--c3); font-family: var(--font-mono); } .kt { fill: var(--pass); }
-.bitlab { font-size: 14px; color: var(--text-dim); margin-bottom: 3px; } .bitlab b { color: var(--text); }
-.words { display: flex; gap: 3px; height: 24px; } .words i { display: block; border-radius: 3px; border: 1px solid var(--accent); }
-.checks { display: flex; flex-direction: column; gap: 7px; justify-content: center; } .chk-t { font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-faint); font-weight: 700; }
-.chk { font-size: 12.5px; color: var(--text-faint); display: flex; gap: 6px; } .chk.on { color: var(--text); } .chk i { color: var(--pass); font-style: normal; width: 10px; }
-.lock { margin-top: 4px; font-size: 12px; color: var(--accent); border: 1px dashed var(--accent); border-radius: 7px; padding: 3px 7px; }
-.rowf { display: flex; flex-direction: column; gap: 10px; } .flow { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap; font-size: 12.5px; } .flow i { color: var(--text-faint); font-style: normal; }
-.fb { border: 1px solid var(--border); border-radius: 8px; padding: 5px 9px; background: var(--panel); } .fcol { display: flex; flex-direction: column; gap: 3px; } .fo { font-size: 12px; border-radius: 6px; padding: 4px 8px; } .fo.keep { background: var(--pass-bg); color: var(--pass); } .fo.drop { background: var(--fail-bg); color: var(--fail); } .fo.dim { background: var(--bg-elev-2); color: var(--text-faint); }
-.tb { width: 100%; font-size: 12px; border-collapse: collapse; } .tb td { padding: 5px 7px; border-bottom: 1px solid var(--border-soft); color: var(--text-dim); } .tb td:nth-child(2n) { text-align: right; color: var(--text); font-weight: 650; } .tb td:last-child { text-align: right; color: var(--text); font-weight: 650; }
-.dick { display: flex; flex-direction: column; gap: 6px; } .dl { font-size: 13px; color: var(--text-dim); border: 1px solid var(--border-soft); border-radius: 9px; padding: 8px 11px; background: var(--panel); } .dl b { color: var(--accent); }
-.trade { display: grid; gap: 4px; } .tr { display: grid; grid-template-columns: 130px 1fr 1.2fr; gap: 8px; font-size: 12px; align-items: baseline; border-bottom: 1px solid var(--border-soft); padding: 5px 0; } .tr span { font-weight: 700; color: var(--text); font-family: var(--font-mono); } .tr i { font-style: normal; color: var(--pass); } .tr em { font-style: normal; color: var(--text-faint); }
-.steps4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; font-size: 12.5px; color: var(--text-dim); } .steps4 div { border: 1px solid var(--border-soft); border-radius: 8px; padding: 6px 9px; background: var(--panel); } .steps4 i { font-style: normal; color: #fff; background: var(--accent); border-radius: 999px; padding: 0 5px; margin-right: 5px; font-size: 9px; } .steps4 b { color: var(--accent); }
-.fillbox { border: 1px solid var(--border-soft); border-radius: 9px; background: var(--panel); padding: 6px; display: flex; flex-direction: column; gap: 4px; } .chip { font-size: 12px; color: var(--accent); }
-.mrows { display: grid; gap: 1.5px; } .mrows i { display: grid; grid-template-columns: repeat(14, 1fr); gap: 1.5px; opacity: .25; } .mrows i.on { opacity: 1; } .mrows b { height: 9px; border-radius: 1.5px; background: var(--bg-elev-2); } .mrows i.on b.o { background: var(--accent); } .mrows i.on b { background: var(--accent-soft); } .cap2 { font-size: 11px; color: var(--text-faint); }
-.lanes { display: flex; flex-direction: column; gap: 8px; justify-content: center; min-width: 0; } .ln-t { font-size: 12.5px; color: var(--text-dim); } .lane { display: flex; gap: 4px; align-items: center; } .ll { font-size: 11px; width: 74px; color: var(--text-faint); flex: 0 0 auto; }
-.wd { flex: 1; display: grid; grid-template-columns: repeat(8, 1fr); gap: 1px; padding: 2px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-elev-2); min-width: 0; } .wd b { height: 9px; background: var(--bg-elev); border-radius: 1px; } .wd b.o { background: var(--accent); } .wd.x b.o { background: var(--pass); } .wd.on { border-color: var(--c3); box-shadow: 0 0 0 1.5px var(--c3); }
-.fx { border: 1px solid var(--border-soft); border-radius: 10px; padding: 10px 13px; background: var(--panel); font-size: 13.5px; color: var(--text); display: flex; flex-direction: column; gap: 4px; } .fx .pf { color: var(--accent); margin-top: 3px; }
-.ticker { display: flex; align-items: stretch; gap: 6px; } .ar { color: var(--text-faint); align-self: center; font-style: normal; }
-.tk { flex: 1; border: 1px solid var(--border); border-radius: 10px; padding: 9px 10px; background: var(--panel); display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--text-dim); opacity: .55; } .tk b { font-size: 16px; color: var(--text); } .tk em { font-style: normal; font-weight: 750; letter-spacing: .03em; }
-.tk.cur { opacity: 1; border-color: var(--accent); } .tk.done { opacity: .6; } .tk .triv { color: var(--xfail); } .tk .win { color: var(--pass); } .tk.cur:nth-of-type(2) { border-color: var(--pass); background: var(--pass-bg); } .tk.dim { opacity: .3; text-decoration: line-through; }
-.xy { display: flex; flex-direction: column; gap: 8px; } .xr { display: flex; align-items: center; gap: 8px; } .xr span { width: 14px; color: var(--text-dim); font-size: 15px; } .xr em { font-style: normal; font-size: 11px; color: var(--text-faint); width: 58px; } .bar { display: flex; gap: 1px; flex: 1; flex-wrap: wrap; } .bar i { width: 9px; height: 16px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 1px; }
-.meter { display: flex; flex-direction: column; gap: 3px; } .ml { font-size: 12.5px; color: var(--text-dim); } .mb { position: relative; height: 26px; border-radius: 13px; background: var(--bg-elev-2); overflow: hidden; display: flex; align-items: center; } .mb i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--pass); opacity: .35; } .mb b { position: relative; margin: 0 auto; font-size: 13px; }
-.finale { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: color-mix(in srgb, var(--bg-elev) 86%, transparent); backdrop-filter: blur(2px); } .flab { font-size: 11px; text-transform: uppercase; letter-spacing: .14em; color: var(--pass); font-weight: 700; } .feq { font-size: clamp(28px, 4.4vw, 52px); font-weight: 750; color: var(--pass); } .fsub { font-size: 12px; color: var(--text-dim); }
+.reg { position: absolute; left: 0; top: 0; }
+.ov2 { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 8; overflow: visible; }
+.t { font-family: var(--font-sans, inherit); fill: var(--text); }
+.t.mono, .t.cb.mono { font-family: var(--font-mono); }
+.t.b1 { font-size: 15px; font-weight: 750; font-family: var(--font-mono); } .t.b2 { font-size: 12.5px; fill: var(--text-dim); }
+.t.lab { font-size: 11px; letter-spacing: .14em; font-weight: 800; fill: var(--text-faint); }
+.t.huge { font-size: 38px; font-weight: 800; letter-spacing: -.02em; } .t.sub { font-size: 12.5px; fill: var(--text-dim); }
+.t.cb { font-size: 12.5px; font-weight: 750; } .t.cs { font-size: 11.5px; fill: var(--text-dim); } .t.cn { font-size: 12.5px; fill: var(--text-dim); font-weight: 650; } .t.dim { fill: var(--text-faint); }
+.t.ac { fill: var(--accent); } .t.arr { font-size: 20px; fill: var(--text-faint); } .t.ln { font-size: 17px; } .t.kp { fill: var(--accent); font-weight: 800; }
+.t.pv { fill: var(--pass); font-weight: 800; } .t.fr { fill: var(--xfail); font-weight: 800; } .t.r1t { fill: var(--accent); } .t.r2t { fill: var(--c3); }
+.card { fill: var(--panel); stroke: var(--border); stroke-width: 1.2; } .card.big { fill: var(--bg-elev); stroke-width: 1.5; }
+.wd { fill: var(--bg-elev-2); } .wd.on { fill: var(--accent); }
+.chip { fill: var(--bg-elev-2); stroke: var(--border); transition: fill .3s, stroke .3s; } .chip.on { fill: var(--accent-soft); stroke: var(--accent); }
+.seg { fill: var(--bg-elev-2); stroke: var(--border); } .seg.qs { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+.ecm { fill: none; stroke: var(--text-faint); stroke-dasharray: 4 4; } .mk { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; } .mkc { fill: var(--accent); }
+.tl { stroke-width: 1.2; } .tl.kept { fill: var(--accent-soft); stroke: var(--accent); } .tl.cut { fill: var(--bg-elev-2); stroke: var(--border); }
+.tl.piv { fill: var(--pass-bg); stroke: var(--pass); stroke-width: 2; } .tl.free { fill: var(--xfail-bg); stroke: var(--xfail); stroke-width: 2; } .tl.cur { fill: var(--accent); stroke: var(--accent); }
+.sq { fill: var(--bg-elev-2); stroke: var(--border-soft); } .sq.r1 { fill: var(--accent); stroke: var(--accent); } .sq.r2 { fill: var(--c3); stroke: var(--c3); }
+.frame { fill: none; stroke: var(--accent); stroke-width: 2; }
+.gc { fill: var(--bg-elev-2); stroke: var(--border-soft); stroke-width: 1; } .gc.cur { stroke: var(--accent); } .gv { fill: var(--accent); }
+.lp { fill: var(--xfail); } .land { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+.ecol { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: 2; }
+.piv { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2.5; } .swp { fill: var(--xfail-bg); stroke: var(--c3); stroke-width: 2.5; } .xr { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 3; }
+.swpl { fill: none; stroke: var(--c3); stroke-width: 3; } .xl { fill: none; stroke: var(--accent); stroke-width: 2.2; } .swc { fill: var(--c3); font-size: 16px; } .xc { fill: var(--accent); font-size: 15px; }
+.brace { fill: none; stroke: var(--text-faint); stroke-width: 1.5; }
+.vch { fill: var(--pass-bg); stroke: var(--pass); stroke-width: 1.5; } .t.vt { fill: var(--pass); }
+.verd { fill: var(--ck-bg); stroke: var(--ck); stroke-width: 2; transition: fill .25s, stroke .25s; } .t.vtxt { font-size: 15px; font-weight: 750; fill: var(--ck-fg); text-anchor: middle; }
+.nv { fill: var(--bg-elev-2); stroke: var(--border); } .nv.cur { fill: var(--xfail-bg); stroke: var(--xfail); stroke-width: 2; } .nv.triv { fill: var(--xfail-bg); stroke: var(--xfail); opacity: .6; } .nv.win { fill: var(--pass); stroke: var(--pass); }
+.t.nvt.win { fill: #fff; }
+.fl { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 3 6; } .fl.k1LP { stroke: var(--xfail); } .fl.k2LP { stroke: var(--c3); }
+.fch { fill: var(--accent); } .fch.k1LP { fill: var(--xfail); } .fch.k2LP { fill: var(--c3); }
+.fpill { fill: var(--bg-elev); stroke: var(--accent); stroke-width: 2; } .fpill.k1LP { stroke: var(--xfail); } .fpill.k2LP { stroke: var(--c3); } .t.fpt { font-size: 11px; }
+/* sidebar (same language as the numbered stage) */
+.side { position: absolute; top: 0; bottom: 0; padding: 18px 18px 16px; border-left: 1px solid var(--border-soft); background: color-mix(in srgb, var(--bg-elev-2) 55%, transparent); overflow: hidden; z-index: 5; }
+.side.narrow { top: auto; left: 0; right: 0; width: auto; bottom: 0; border-left: none; border-top: 1px solid var(--border-soft); padding: 10px 14px; }
+.pbody { display: flex; flex-direction: column; gap: 11px; }
+.pt { font-size: 12.5px; text-transform: uppercase; letter-spacing: .12em; color: var(--text-faint); font-weight: 800; }
+.pp { font-size: 12.5px; line-height: 1.5; color: var(--text-dim); margin: 0; }
+.pcards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pc { border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; background: var(--panel); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pc span { font-size: 12px; color: var(--text-dim); line-height: 1.25; } .pc b { font-size: 21px; color: var(--text); }
+.pc.hl { border-color: var(--accent); background: var(--accent-soft); } .pc.ok b { color: var(--pass); } .pc.warn b { color: var(--xfail); }
+.alg { border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; background: var(--panel); display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; line-height: 1.5; color: var(--text-dim); }
+.alg > b { color: var(--text); font-size: 13px; } .alg .mrow { display: flex; gap: 8px; align-items: baseline; padding: 1px 6px; border-radius: 7px; } .alg .mrow em { font-style: normal; font-weight: 700; width: 66px; color: var(--text); } .alg .mrow.hl { background: var(--accent-soft); outline: 1px solid var(--accent); }
+.gl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; } .gl li { display: flex; gap: 9px; align-items: flex-start; opacity: .5; transition: opacity .25s; } .gl li.on { opacity: 1; }
+.gl i { font-style: normal; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-elev-2); color: var(--text-faint); font-size: 12px; flex: none; } .gl li.on i { background: var(--pass); color: #fff; }
+.gl b { display: block; font-size: 13px; color: var(--text); } .gl span { font-size: 12px; color: var(--text-dim); line-height: 1.4; }
+.plot { width: 100%; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); } .plot .ax { stroke: var(--border); stroke-width: 1.5; } .plot .pl1 { fill: none; stroke: var(--text-faint); stroke-width: 2; stroke-dasharray: 5 4; } .plot .pl2 { fill: none; stroke: var(--accent); stroke-width: 2.4; }
+.scan { border: 1px solid var(--border); border-radius: 12px; padding: 9px 10px 10px; background: var(--panel); display: flex; flex-direction: column; gap: 5px; }
+.scan-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--text-dim); } .scan-h b { color: var(--text); }
+.sbars { width: 100%; } .sbars .thr { stroke: var(--xfail); stroke-dasharray: 4 3; stroke-width: 1.2; } .sb { fill: var(--accent); opacity: .55; } .sb.dim { fill: var(--text-faint); opacity: .3; } .sb.hit { opacity: 1; } .sb.hit.k1LP { fill: var(--xfail); } .sb.hit.k2LP { fill: var(--c3); }
+.srow { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--text-dim); } .srow em { font-style: normal; font-weight: 800; }
+.kmooth, .ksmooth { color: var(--accent); } .k1LP { color: var(--xfail); } .k2LP { color: var(--c3); } .d { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 3px; background: var(--xfail); } .d.k2LP { background: var(--c3); }
+.xw { display: flex; align-items: center; gap: 6px; font-size: 11px; } .xw em { width: 30px; font-style: normal; color: var(--text-faint); } .wdw { display: flex; gap: 1px; padding: 2px; border: 1px solid var(--border); border-radius: 5px; } .wdw i { width: 7px; height: 11px; background: var(--bg-elev-2); border-radius: 1px; } .wdw i.on { background: var(--accent); } .xw.res .wdw i.on { background: var(--c3); }
+.cmp { display: flex; align-items: center; gap: 6px; font-size: 11.5px; } .cmp em { width: 84px; font-style: normal; flex: none; } .cmp .bar { height: 11px; border-radius: 5px; display: inline-block; } .cmp .bar.d { background: var(--text-faint); } .cmp .bar.s { background: var(--pass); }
+.chks { display: flex; flex-direction: column; gap: 6px; } .tk { display: flex; justify-content: space-between; align-items: baseline; border: 1px solid var(--border); border-radius: 10px; padding: 6px 12px; background: var(--panel); opacity: .55; font-size: 12.5px; } .tk b { font-size: 15px; } .tk em { font-style: normal; color: var(--text-dim); }
+.tk.triv { opacity: .8; border-color: var(--xfail); background: var(--xfail-bg); } .tk.cur { opacity: 1; border-color: var(--xfail); } .tk.win { opacity: 1; border-color: var(--pass); background: var(--pass-bg); } .tk.win em, .tk.win b { color: var(--pass); }
+.finale { position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: color-mix(in srgb, var(--bg-elev) 88%, transparent); backdrop-filter: blur(3px); }
+.flab { font-size: 14px; text-transform: uppercase; letter-spacing: .16em; color: var(--pass); font-weight: 800; }
+.feq { font-size: clamp(30px, 5vw, 62px); font-weight: 800; letter-spacing: -.02em; color: var(--text); } .feq b { color: var(--pass); }
+.fsub { font-size: 16px; color: var(--text-dim); text-align: center; padding: 0 20px; }
+.pf-enter-active, .pf-leave-active { transition: opacity .16s ease; } .pf-enter-from, .pf-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .pf-enter-active, .pf-leave-active { transition: none; } }
 </style>

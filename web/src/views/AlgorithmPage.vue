@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import AssemblyStage from "../components/algo/AssemblyStage.vue";
 import AssemblyN from "../components/algo/AssemblyN.vue";
 import { useRoute } from "../lib/route";
@@ -13,7 +13,6 @@ const traces = computed(() => doc.value?.traces ?? []);
 const symbolic = ref(p0.s === "1");
 const traceId = ref<string | null>(p0.t ?? null);
 const selected = computed(() => traces.value.find((t) => t.id === traceId.value) ?? traces.value[0] ?? null);
-const refTrace = computed(() => traces.value[traces.value.length - 1] ?? null);
 const digits = ref(Number(p0.d) >= 20 && Number(p0.d) <= 50 ? Number(p0.d) : 30);
 
 function pickExact(id: string) { symbolic.value = false; traceId.value = id; sync(); scrollTop(); }
@@ -48,9 +47,7 @@ onMounted(() => {
   onScroll();
 });
 // numbered examples end exactly where the stage ends: hide the global footer so there is no scroll past the finale
-const syncBody = () => document.body.classList.toggle("algo-numbered", !symbolic.value);
-watch(symbolic, syncBody);
-onMounted(syncBody);
+onMounted(() => document.body.classList.add("algo-numbered"));
 onBeforeUnmount(() => {
   document.body.classList.remove("algo-numbered");
   window.removeEventListener("scroll", onScroll);
@@ -59,12 +56,11 @@ onBeforeUnmount(() => {
 
 const STATIONS = ["N", "B", "B×M", "Fill", "GF(2)", "p×q"];
 // N tab keeps its original fixed beat thresholds.
-const TH_N = [0, 0.14, 0.3, 0.44, 0.68, 0.84];
-const MID_N = [0.05, 0.22, 0.37, 0.56, 0.76, 0.93];
 // Numbered examples: each beat's scroll runway (in vh) follows how much there is to watch —
 // rows to fill in beat 3, elimination steps in beat 4, recipes tried in beat 5.
 const beatVh = computed<number[]>(() => {
   const t = selected.value;
+  if (symbolic.value) return [95, 115, 115, 215, 230, 150]; // compact runway: the N tab is a schematic, not a trace replay
   if (!t) return [120, 150, 150, 300, 400, 260];
   const units = t.elimination.steps.reduce((a, s) => a + (s.pivot_row >= 0 ? 1 : 0.35), 0);
   const recipes = t.square_pairs.filter((q) => q.basis.length === 1);
@@ -82,9 +78,8 @@ const thNum = computed<number[]>(() => {
   let cum = 0;
   return h.map((x) => { const v = Math.max(0, Math.min(1, (cum - 50) / D)); cum += x; return v; });
 });
-const TH = computed(() => (symbolic.value ? TH_N : thNum.value));
+const TH = computed(() => thNum.value);
 const MID = computed(() => {
-  if (symbolic.value) return MID_N;
   const t = thNum.value;
   return t.map((a, i) => { const b = i < 5 ? t[i + 1] : 1; return i === 0 ? 0.02 : a + (b - a) * (i === 5 ? 0.35 : 0.55); });
 });
@@ -99,7 +94,7 @@ function goStation(i: number) {
   window.scrollTo({ top: top + MID.value[i] * dist, behavior: reduce ? "auto" : "smooth" });
 }
 
-interface Beat { station: string; eyebrow: string; title: string; body: string; callout?: { k: string; t: string }; scale: string }
+interface Beat { station: string; eyebrow: string; title: string; body: string; callout?: { k: string; t: string }; callouts?: { k: string; t: string }[]; scale?: string }
 const beats: Beat[] = [
   { station: "N", eyebrow: "The target", title: "A number enters the line",
     body: "We are handed a semiprime <b>N = p × q</b> and want its two prime factors. Trial division would take about √N steps — hopeless past a handful of digits. The Quadratic Sieve never divides N. Instead it manufactures a <b>difference of squares</b> X² ≡ Y² (mod N), because then gcd(X − Y, N) is very likely a real factor.",
@@ -127,73 +122,41 @@ const beats: Beat[] = [
     scale: "Same four moves at every size: smooth squares → parity matrix → null space → difference of squares → gcd." },
 ];
 
-interface NBeat { station: string; eyebrow: string; title: string; paras: string[]; bubbles: { icon: string; title: string; text: string }[] }
-const nBeats: NBeat[] = [
-  { station: "N", eyebrow: "The input", title: "Start with a big semiprime",
-    paras: [
-      "Pick any size between 20 and 50 digits — the slider in the bar above. Everything on the right is computed from that one number of digits, using closed-form formulas. Nothing is factored here; this tab is the <b>specification</b> of what the algorithm does at any size.",
-      "The target is a <b>semiprime</b> N = p × q. Brute force would try about √N divisors, which at 50 digits is 10²⁵ — hopeless. The Quadratic Sieve instead runs in <b>sub-exponential</b> time: slower than polynomial, far faster than √N. The curve on the right shows the gap opening up as digits grow.",
-    ],
-    bubbles: [
-      { icon: "🧮", title: "Why bit length matters", text: "A d-digit number needs about 3.32·d bits. Everything later — matrix rows, sieve cells, gcd — is sized in 64-bit machine words." },
-      { icon: "🛡️", title: "Cheap guards first", text: "Before any sieving: is N even, does a tiny prime divide it, is it a perfect square? Each is a one-line check that can finish the job instantly." },
-      { icon: "📍", title: "Where the search starts", text: "s = ⌈√N⌉ is the smallest integer whose square exceeds N. Starting there keeps x² − N as small as it can possibly be, and small numbers are the ones that factor easily." },
-    ] },
-  { station: "B", eyebrow: "Step 1 · factor base", title: "Choose the small primes that matter",
-    paras: [
-      "We never try to factor N directly. We factor <i>lots of other numbers</i>, and keep the ones that break completely into small primes. The list of allowed primes is the <b>factor base</b>; how many it holds is called B.",
-      "B follows a formula in N — it grows slowly, in the same sub-exponential way as the running time. Then comes the cleverest saving: a prime p can only ever divide x² − N if N is a <b>square modulo p</b>. Half of all primes fail that test, so we drop them before doing any work.",
-    ],
-    bubbles: [
-      { icon: "⚖️", title: "The B trade-off", text: "Too few primes and almost nothing is smooth, so the search drags on. Too many and the matrix balloons. The formula picks the sweet spot; the right panel compares two exponents." },
-      { icon: "✂️", title: "The Legendre test in plain words", text: "(N/p) = +1 means some number squared lands on N modulo p. If it is −1, no square ever can, so p could never appear in any candidate. Dropping it costs nothing." },
-      { icon: "2️⃣", title: "Why 2 is special", text: "2 is always kept: it needs its own rule (N mod 8), and it is cheap and frequent, so it earns its column." },
-    ] },
-  { station: "B×M", eyebrow: "Step 2 · matrix & window", title: "Size the matrix and the search window",
-    paras: [
-      "Each smooth number we find becomes one <b>row</b> of a matrix; each prime in the base is one <b>column</b>. We want slightly more rows than columns — the small extra margin k guarantees that several dependencies exist, which gives us several chances to split N.",
-      "How far must we search? That is decided by <b>smoothness probability</b>. The chance that a number of size Q is built only from primes below p<sub>max</sub> depends on the ratio u = ln Q / ln p<sub>max</sub>, and falls like u<sup>−u</sup> (Dickman's ρ). The window M is whatever makes the expected number of hits equal to the rows we need.",
-    ],
-    bubbles: [
-      { icon: "🔁", title: "B versus M", text: "A bigger factor base lowers u, so more candidates are smooth — but the matrix grows with B². A bigger window gives more candidates but larger values, which are harder to factor. The two are balanced against each other." },
-      { icon: "🎯", title: "Why Q(x) is small near √N", text: "Q(x) = (s+i)² − N ≈ 2i√N grows only linearly in i. Below √N the square is smaller than N and gives a useless trivial pair (X = Y)." },
-      { icon: "📦", title: "Honest sizes", text: "The inset shows the 11-digit matrix from the numbered examples at true scale — a speck inside the rectangle you would need at this size." },
-    ] },
-  { station: "Fill", eyebrow: "Step 3 · the sieve", title: "Find smooth numbers without dividing",
-    paras: [
-      "Dividing every candidate by every prime is wasteful. A <b>sieve</b> flips it around: for each prime p, work out once <i>where</i> in the window p divides x² − N, then jump along the window in steps of p.",
-      "Finding those starting positions means solving x² ≡ N (mod p) — a square root modulo a prime, done fast by <b>Tonelli–Shanks</b>. Each prime has exactly two roots. Instead of multiplying, the sieve <i>adds</i> log p into an array; a position whose total reaches log Q(x) has been hit by enough primes to be smooth. Only those few positions are verified by real division.",
-    ],
-    bubbles: [
-      { icon: "➕", title: "Adding logs instead of dividing", text: "Multiplying primes becomes adding their logs, and an addition into a byte array is far cheaper than a big-integer division." },
-      { icon: "🧠", title: "Cache-sized blocks", text: "The window is cut into blocks that fit in the processor's L1 cache, so each prime's stride stays in fast memory instead of thrashing RAM." },
-      { icon: "🔎", title: "Verify only winners", text: "Rounding means the sieve is approximate, so a small slack is allowed. Every flagged position is double-checked exactly — nothing wrong ever reaches the matrix." },
-    ] },
-  { station: "GF(2)", eyebrow: "Step 4 · linear algebra", title: "Turn parity into a null space",
-    paras: [
-      "A product of numbers is a perfect square exactly when every prime appears an <b>even</b> number of times. So only each exponent's parity matters, and the matrix becomes zeros and ones where addition is XOR — arithmetic over the two-element field GF(2).",
-      "Because bits pack 64 to a machine word, one XOR instruction updates 64 columns at once. Gaussian elimination sorts the columns into <b>pivot</b> columns and <b>free</b> columns; every free column yields a null-space vector — a recipe of rows whose parities cancel to zero.",
-    ],
-    bubbles: [
-      { icon: "🧱", title: "Why more rows than columns", text: "Rank is at most the number of primes. With R = |FB| + k rows, nullity is at least k — so at least k independent recipes are guaranteed to exist." },
-      { icon: "⚡", title: "Dense now, sparse later", text: "Elimination costs about |FB|³/64 word operations — trivial at these sizes. Only at hundreds of thousands of columns do real implementations switch to sparse methods (Block Lanczos, Wiedemann)." },
-      { icon: "🪶", title: "Rows are light", text: "Each row has only a handful of ones (roughly ln ln N), which is exactly the structure sparse solvers exploit." },
-    ] },
-  { station: "p×q", eyebrow: "Step 5 · the payoff", title: "Turn a recipe into a factor",
-    paras: [
-      "Each recipe multiplies its chosen rows together. The x values give <b>X</b>; the even exponent totals, halved, give <b>Y</b>. Both are reduced modulo N as we go, so numbers never grow beyond the size of N. By construction, X² ≡ Y² (mod N).",
-      "That means N divides (X − Y)(X + Y), without necessarily dividing either one. A single <b>gcd</b> then pulls out a factor — unless the pair is trivial. For a semiprime a random recipe is trivial about half the time, so the algorithm tries recipes in order and <b>stops at the very first non-trivial split</b>.",
-    ],
-    bubbles: [
-      { icon: "🎲", title: "Odds improve exponentially", text: "With k independent recipes, the chance every one is trivial is at most 2⁻ᵏ. A margin of 10 extra rows already gives over 99.9% success." },
-      { icon: "⏱️", title: "The finish is instant", text: "The gcd uses Euclid's algorithm, whose cost grows with the number of digits, not the size of the matrix. It takes microseconds even at 50 digits." },
-      { icon: "🛑", title: "Halt on the answer", text: "As soon as gcd(X − Y, N) is neither 1 nor N, we have p and q = N/p. No further recipes are examined." },
-    ] },
+const nBeats: Beat[] = [
+  { station: "N", eyebrow: "The target", title: "Guard, then choose QS",
+    body: "Short-circuit the easy cases, then pick the tool for the digit count. A balanced <b>N = p × q</b> of 20–110 digits is Quadratic Sieve territory.",
+    callouts: [
+      { k: "v2", t: "Miller–Rabin first (prime ⇒ stop), trial-divide tiny primes, test s² = N, then start at ⌈√N⌉ with a Newton isqrt." },
+      { k: "why", t: "ECM wins only when a factor is small (≲ 40 digits); NFS overtakes QS beyond ~110 digits." } ] },
+  { station: "B", eyebrow: "Step 1 · factor base", title: "N ⇒ B primes, filtered",
+    body: "Pick the smoothness bound <b>B ≈ L(N)^(1/√2)</b> and keep only primes where N is a square mod p.",
+    callouts: [
+      { k: "why", t: "Legendre symbol (N/p) = +1 (Euler criterion): the other half can never divide x² − N — half the columns." },
+      { k: "v2", t: "Tonelli–Shanks gives both roots r₁, r₂ of x² ≡ N (mod p) once per prime, so sieving never divides." } ] },
+  { station: "B×M", eyebrow: "Step 2 · interval & polynomials", title: "Open the B × M matrix",
+    body: "One column per prime, one row per relation: aim for <b>M = |FB| + k</b> rows so a dependency must exist. The sieve interval is cut into cache-sized blocks.",
+    callouts: [
+      { k: "v2", t: "MPQS / SIQS: switch Q(x) = (ax + b)² − N per block so values stay small instead of growing with x." } ] },
+  { station: "Fill", eyebrow: "Step 3 · the sieve", title: "Sieve, then flow into rows",
+    body: "Each prime strides a block <i>adding log p</i> — no division. Positions that reach log Q(x) are smooth and flow from the scanner into the next row.",
+    callouts: [
+      { k: "v2", t: "Approximate logs in bytes inside an L1-sized block; only flagged positions are verified exactly." },
+      { k: "v2", t: "Large-prime variations: 1LP pairs and 2LP cycles of partial relations merge into extra full rows." } ] },
+  { station: "GF(2)", eyebrow: "Step 4 · linear algebra", title: "Reduce over GF(2)",
+    body: "Only exponent parity matters. Rows are bit-packed and combined by XOR; <b>pivot</b> columns settle and each <b>free</b> column is a null-space recipe.",
+    callouts: [
+      { k: "v2", t: "ulong[] rows: one XOR / SIMD lane updates 64+ columns at once." },
+      { k: "v2", t: "Structured Gauss drops singletons &amp; cliques, then Block Lanczos / Wiedemann: ~O(B²) sparse vs O(B³/64) dense." } ] },
+  { station: "p×q", eyebrow: "Step 5 · the payoff", title: "Dependency → p × q",
+    body: "Each recipe gives X² ≡ Y² (mod N). Trivial <b>X ≡ ±Y</b> misses stay amber; the first non-trivial gcd(X − Y, N) turns green and locks <b>p × q = N</b>.",
+    callouts: [
+      { k: "v2", t: "Montgomery (or BigInteger) modular squaring keeps products below N; gcd is O(log N)." },
+      { k: "why", t: "With k recipes all-trivial odds are ≈ 2⁻ᵏ, so we stop at the first split." } ] },
 ];
 </script>
 
 <template>
-  <div class="algo" :class="{ wide: !symbolic }">
+  <div class="algo wide">
     <div class="topbar">
       <div class="bar-row">
         <span class="brand">Quadratic Sieve <span class="brand-sub">· assembly line</span></span>
@@ -221,46 +184,29 @@ const nBeats: NBeat[] = [
       <div class="mono">{{ error ?? "no traces" }} — generate with <code>python3 core/trace.py</code></div>
     </div>
 
-    <div v-else class="scrolly" :class="{ numbered: !symbolic }" ref="scrolly">
+    <div v-else class="scrolly numbered" ref="scrolly">
       <div class="left">
-        <template v-if="symbolic">
-          <section v-for="(b, i) in nBeats" :key="'n' + b.station" class="beat n" :class="{ active: activeBeat === i }">
-            <div class="beat-in">
-              <div class="eyebrow">{{ b.eyebrow }}</div>
-              <h2>{{ b.title }}</h2>
-              <p v-for="(t, k) in b.paras" :key="k" class="body" v-html="t"></p>
-              <div class="bubbles">
-                <div v-for="bb in b.bubbles" :key="bb.title" class="bubble"><span class="bi">{{ bb.icon }}</span><div><b>{{ bb.title }}</b><span>{{ bb.text }}</span></div></div>
-              </div>
-            </div>
-          </section>
-        </template>
-        <template v-else>
-        <section v-for="(b, i) in beats" :key="b.station" class="beat numbered" :class="{ active: activeBeat === i }" :style="{ minHeight: beatVh[i] + 'vh' }">
+        <section v-for="(b, i) in (symbolic ? nBeats : beats)" :key="(symbolic ? 'n' : 'x') + b.station" class="beat numbered" :class="{ active: activeBeat === i }" :style="{ minHeight: beatVh[i] + 'vh' }">
           <div class="beat-in">
             <div class="eyebrow">{{ b.eyebrow }}</div>
             <h2>{{ b.title }}</h2>
             <p class="body" v-html="b.body"></p>
-            <div v-if="b.callout" class="callout" :class="b.callout.k">
-              <span class="ctag">{{ b.callout.k === "why" ? "why it works" : "optimization" }}</span>
-              <span>{{ b.callout.t }}</span>
+            <div v-for="(c, ci) in (b.callouts ?? (b.callout ? [b.callout] : []))" :key="ci" class="callout" :class="c.k">
+              <span class="ctag">{{ c.k === "why" ? "why it works" : "optimization" }}</span>
+              <span v-html="c.t"></span>
             </div>
-            <div class="scale"><span class="sdot">↗</span> {{ b.scale }}</div>
+            <div v-if="b.scale" class="scale"><span class="sdot">↗</span> {{ b.scale }}</div>
           </div>
         </section>
-        </template>
       </div>
       <div class="right">
         <div class="stagebox">
-          <AssemblyN v-if="symbolic" :digits="digits" :progress="progress" :ref11="{ fb: refTrace?.B ?? 25, M: refTrace?.M ?? 26 }" />
+          <AssemblyN v-if="symbolic" :digits="digits" :progress="progress" :th="stageTh" />
           <AssemblyStage v-else-if="selected" :trace="selected" :progress="progress" :th="stageTh" />
         </div>
       </div>
     </div>
 
-    <footer v-if="symbolic" class="end">
-      Driven entirely by <code>metrics/traces.json</code> (real runs of <code>core/trace.py</code>) and formula-only <code>scaling.ts</code> — no solver runs in your browser.
-    </footer>
   </div>
 </template>
 
@@ -300,10 +246,6 @@ const nBeats: NBeat[] = [
 .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--accent); font-weight: 700; }
 h2 { font-size: clamp(22px, 2.4vw, 30px); letter-spacing: -.02em; margin: 6px 0 12px; line-height: 1.15; }
 .body { font-size: 15px; line-height: 1.7; color: var(--text-dim); margin: 0; } .body :deep(b) { color: var(--text); }
-.beat.n { min-height: 78vh; padding: 14px 4px; } .beat.n .body { margin-bottom: 10px; }
-.bubbles { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
-.bubble { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--border-soft); border-radius: 14px; padding: 10px 13px; background: var(--bg-elev); box-shadow: 0 1px 2px rgba(0,0,0,.03); }
-.bubble .bi { font-size: 17px; line-height: 1.3; } .bubble b { display: block; font-size: 13px; color: var(--text); margin-bottom: 1px; } .bubble span:not(.bi) { font-size: 12.5px; line-height: 1.55; color: var(--text-dim); }
 .callout { margin-top: 16px; border-radius: 12px; padding: 11px 14px; font-size: 13px; line-height: 1.55; color: var(--text-dim); display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--border-soft); }
 .callout.why { border-left: 3px solid var(--pass); } .callout.v2 { border-left: 3px solid var(--c3); }
 .ctag { font-size: 10px; text-transform: uppercase; letter-spacing: .09em; font-weight: 700; color: var(--text-faint); }
