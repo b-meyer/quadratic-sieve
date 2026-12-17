@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Append an entry to metrics/changelog.json (schema_version 1) cleanly.
 
-The changelog logs two kinds of project milestone for the web dashboard's Log tab:
+The changelog logs two kinds of project milestone for the web dashboard's Log tab (tooling is not logged):
 algorithm/spec/math changes, and language additions/updates under langs/. Commit hash
 and timestamp default to the current HEAD so entries stay tied to real git history.
 
@@ -23,8 +23,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CHANGELOG = ROOT / "metrics" / "changelog.json"
 SCHEMA_VERSION = 1
-CATEGORIES = ("algorithm", "language", "tooling")
-KINDS = ("spec", "tuning", "added", "updated", "fix", "tooling")
+CATEGORIES = ("algorithm", "language")  # tooling/dashboard work is deliberately not logged
+KINDS = ("spec", "tuning", "added", "updated", "fix")
 
 
 def git(*args: str) -> str:

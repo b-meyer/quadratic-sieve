@@ -1,8 +1,60 @@
 {
   "schema_version": 1,
-  "description": "Hand-maintained changelog of algorithm (spec/math) and language (langs/) milestones, seeded from git history. Append with core/log_entry.py. Newest first.",
+  "description": "Changelog of algorithm (spec/math) and language (langs/) milestones only, seeded from git history; tooling/dashboard/visualizer work is intentionally not logged. Append with core/log_entry.py. Newest first.",
   "generated_from": "git log",
   "entries": [
+    {
+      "id": "csharp-spec-v2",
+      "timestamp": "2026-12-17T08:38:53-06:00",
+      "category": "language",
+      "kind": "updated",
+      "title": "C#: spec v2 in UInt64Factorizer + BigIntegerFactorizer (44/44, 57 unit tests)",
+      "summary": "Both factorizers now run guards (UInt128 Miller-Rabin for ulong), then a shared generic SieveEngine (Tonelli-Shanks log-sieve) with a ulong[] bit-packed Gf2Basis. Public API unchanged; N < 2 now throws ArgumentOutOfRangeException.",
+      "commit": "d278b81",
+      "spec_version": 2,
+      "language": "csharp",
+      "highlights": [
+        "44 PASS / 0 FAIL / 0 XFAIL / 0 TIMEOUT (was 31 PASS, 1 FAIL, 4 XFAIL, 8 TIMEOUT)",
+        "57 unit tests per TFM on net8.0/net9.0/net10.0 (was 20); Release build 0 warnings, 0 errors",
+        "Full vector sweep 254.5 s wall -> 3.2 s; 7944981602881637 in 20 ms (was 1231 ms)"
+      ],
+      "metrics_commit": "d278b81"
+    },
+    {
+      "id": "spec-v2-guards-log-sieve",
+      "timestamp": "2026-12-17T08:38:32-06:00",
+      "category": "algorithm",
+      "kind": "spec",
+      "title": "Spec v2: guards, Legendre + Tonelli-Shanks log-sieve, bit-packed GF(2), overflow-free null space",
+      "summary": "Spec v2 replaces the brute-force Goedel scan with guards (N=2, evens, trial division, squares, Miller-Rabin), a Legendre-filtered factor base with Tonelli-Shanks roots, a real log-sieve, online bit-packed GF(2) elimination and overflow-free dependency search with an adaptive bound. Every vector is now a real PASS: 44/44 in both languages.",
+      "commit": "97650de",
+      "spec_version": 2,
+      "language": null,
+      "highlights": [
+        "44/44 vectors PASS in Python and C# (0 FAIL, 0 XFAIL, 0 TIMEOUT); v1: Python 42 PASS + 2 XFAIL, C# 31 PASS + 1 FAIL + 4 XFAIL + 8 TIMEOUT",
+        "Python suite inner time 9367 ms -> 62 ms; C# 11671 ms (+8 timeouts) -> 327 ms",
+        "21-digit semiprime 100010000300019000209: Python 4286 -> 21 ms, C# 7274 -> 40 ms",
+        "Fixes 69 and 2743 (trial division), N=2, evens, squares, the 27-digit prime, and the 1 << Nullity overflow on 3000001570000187 / 140739635773439"
+      ],
+      "metrics_commit": "d278b81"
+    },
+    {
+      "id": "python-spec-v2",
+      "timestamp": "2026-12-17T08:38:32-06:00",
+      "category": "language",
+      "kind": "updated",
+      "title": "Python: spec v2 implementation (44/44, 64 unit tests)",
+      "summary": "langs/python gains sieve.py (Legendre factor base, Tonelli-Shanks, log-sieve, adaptive bound) and gf2.IncrementalBasis; v1 stage functions stay for core/trace.py. Stdlib only.",
+      "commit": "b749998",
+      "spec_version": 2,
+      "language": "python",
+      "highlights": [
+        "44 PASS / 0 XFAIL (was 42 PASS / 2 XFAIL)",
+        "64 unit tests (was 48), all passing; metrics/traces.json unchanged",
+        "Full vector sweep 9367 ms -> 62 ms inner"
+      ],
+      "metrics_commit": "d278b81"
+    },
     {
       "id": "csharp-cli-baseline",
       "timestamp": "2026-12-16T23:34:37-06:00",
@@ -22,42 +74,6 @@
         "QSP.sln builds Release with 0 warnings/errors; 20/20 unit tests pass on net8.0/net9.0/net10.0"
       ],
       "metrics_commit": "1d46b94"
-    },
-    {
-      "id": "algorithm-page-traces",
-      "timestamp": "2026-12-16T22:09:43-06:00",
-      "category": "tooling",
-      "kind": "tooling",
-      "title": "Algorithm page: spec walkthrough, scaling explorer, trace replay",
-      "summary": "Added a top-level Algorithm page that lays out the seven QS stages and replays real runs. A new core/trace.py emits metrics/traces.json from the Python implementation; the browser never factors anything.",
-      "commit": "f57e01b",
-      "spec_version": 1,
-      "language": null,
-      "highlights": [
-        "Metrics | Algorithm top-level switcher with hash routing",
-        "Formula-only B(N)/M(N) scaling explorer (spec v1 vs L(N)^alpha, margin, QR filter)",
-        "core/trace.py replays 4 semiprimes: grid fill, GF(2) null space, (X,Y) square pairs",
-        "vite.config.ts serves/emits /data/traces.json"
-      ],
-      "metrics_commit": null
-    },
-    {
-      "id": "metrics-dashboard",
-      "timestamp": "2026-12-16T21:42:12-06:00",
-      "category": "tooling",
-      "kind": "tooling",
-      "title": "Metrics dashboard and run recording",
-      "summary": "core/verify.py gained --record/--note to append versioned run snapshots to metrics/runs.json, and a Vite+ Vue 3 dashboard visualizes conformance, timings and the pipeline.",
-      "commit": "b134a6d",
-      "spec_version": 1,
-      "language": null,
-      "highlights": [
-        "metrics/runs.json schema_version 1: commit, spec version, machine, per-language counts and per-vector timings",
-        "Baseline recorded: Python spec v1, tier all, 42 PASS / 2 XFAIL",
-        "Hand-rolled SVG charts, dark/light theme, scales to N languages and N runs",
-        "vite.config.ts serves /data/runs.json in dev and emits it on build"
-      ],
-      "metrics_commit": null
     },
     {
       "id": "python-implementation",

@@ -2,8 +2,8 @@
 
 QSP implements the [Quadratic Sieve](https://en.wikipedia.org/wiki/Quadratic_sieve) algorithm in C# — a classical method for factoring large semiprimes (numbers that are the product of exactly two primes). It provides two implementations side by side:
 
-- **`UInt64Factorizer`** — optimized for 64-bit integers, ~650 ms on a 16-digit semiprime
-- **`BigIntegerFactorizer`** — handles arbitrarily large numbers, ~2.6 s on the same input
+- **`UInt64Factorizer`** — optimized for 64-bit integers (spec v2: 128-bit Miller–Rabin guards + ulong log-sieve), ~20 ms on a 16-digit semiprime (one-shot CLI, includes JIT)
+- **`BigIntegerFactorizer`** — handles arbitrarily large numbers (same v2 algorithm over `BigInteger`), ~40 ms on a 21-digit semiprime
 
 The primary purpose of this project is **benchmarking those two implementations across .NET 8, 9, and 10** to measure runtime improvements to the BCL's numerics stack.
 

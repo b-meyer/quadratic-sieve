@@ -11,7 +11,7 @@ implementation** sits beside it, ready to grow to N languages.
 qsp/
 ├── core/                 # Language-agnostic, shared across every implementation
 │   ├── spec/
-│   │   ├── algorithm.md  # The abstracted algorithm (spec_version 1): contract, 7 stages, invariants, porting checklist
+│   │   ├── algorithm.md  # The abstracted algorithm (spec_version 2): contract, guards, 7 stages, invariants, porting checklist
 │   │   └── cli.md        # The one-line-JSON CLI every language exposes
 │   ├── vectors/          # Shared test vectors every language must pass
 │   │   ├── semiprimes.json   # factoring vectors (tiers: fast / standard)
@@ -83,22 +83,20 @@ pipeline. It scales automatically to N languages and N historical runs.
 
 | Language | Path | Status |
 |----------|------|--------|
-| C#       | `langs/csharp` | reference (UInt64 + BigInteger factorizers; .NET 8/9/10 benchmarks); no CLI yet, so not run by `verify.py` |
-| Python   | `langs/python` | spec_version 1; stdlib only; arbitrary precision; passes all vectors via `verify.py` |
+| C#       | `langs/csharp` | spec_version 2 (UInt64 + BigInteger factorizers; .NET 8/9/10 benchmarks); 44/44 vectors via `QSP.Cli` and `verify.py`; 57 unit tests per TFM |
+| Python   | `langs/python` | spec_version 2; stdlib only; arbitrary precision; 44/44 vectors via `verify.py`; 64 unit tests |
 
-### Baseline timings (this box, single run, inner time excludes interpreter start-up)
+### Timings (spec v2, this box, single run, inner time = in-process, includes .NET JIT warm-up for C#)
 
-| N | digits | Python 3.13 | C# UInt64 / BigInteger (.NET 10, throwaway harness) |
+| N | digits | Python 3.13 (v1 → v2) | C# (.NET 10) (v1 → v2) |
 |---|---|---|---|
-| `2000237000351` | 13 | 0.35 s | 0.16 s / 0.50 s |
-| `100010280019171` | 15 | 0.07 s | 0.05 s / 0.16 s |
-| `7944981602881637` | 16 | 3.3 s | 1.2 s / 4.7 s |
-| `3000001570000187` | 16 | 0.25 s | returns (1, N) — known C# bug (`1 << Nullity` overflow) |
-| `140739635773439` | 15 | 1.1 s | returns (1, N) — same bug |
-| `100010000300019000209` | 21 (> 2^64) | 4.3 s | – / 7.8 s |
+| `2000237000351` | 13 | 342 ms → 7.7 ms | 155 ms → 23.6 ms |
+| `7944981602881637` | 16 | 3235 ms → 8.8 ms | 1231 ms → 19.8 ms |
+| `3000001570000187` | 16 | 258 ms → 6.5 ms | XFAIL (`1 << Nullity`) → 18.5 ms |
+| `140739635773439` | 15 | 1.1 s → 14.1 ms | XFAIL (`1 << Nullity`) → 28.9 ms |
+| `100010000300019000209` | 21 (> 2^64) | 4286 ms → 21.5 ms | 7274 ms → 40.4 ms |
 
-The whole fast tier (37 vectors incl. edge cases) takes 1.8 s wall in Python via `verify.py`
-(≈0.5 s of it inside the factorizer, the rest is interpreter start-up per vector).
-Timings depend on how soon smooth relations appear, so they vary a lot between N of similar size.
+All 44 vectors: **Python 44/44 PASS** (v1: 42 PASS + 2 XFAIL), **C# 44/44 PASS** (v1: 31 PASS, 1 FAIL, 4 XFAIL, 8 TIMEOUT).
+Whole suite inner time: Python 9367 → 62 ms, C# 11671 ms (+ 8 timeouts) → 327 ms. Run `python3 core/verify.py --tier all --record` for current numbers.
 
 See [`langs/csharp/README.md`](langs/csharp/README.md) for the C# project details.
