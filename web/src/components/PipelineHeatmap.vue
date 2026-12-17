@@ -4,6 +4,7 @@ import type { Counters, Run, SweepDoc } from "../metrics";
 import { COUNTER_KEYS, COUNTER_LABELS, STAGES, STAGE_LABELS, fmtMs, langColors } from "../metrics";
 import type { Scope } from "../sweepData";
 import { HEAT_STOPS, heatColor, heatRows } from "../sweepData";
+import { langLabel } from "../runtimes";
 
 const props = defineProps<{ run: Run; sweep: SweepDoc | null; langs: string[] }>();
 
@@ -12,7 +13,7 @@ const colors = computed(() => langColors(props.langs));
 
 const ceilings = computed(() =>
   Object.entries(props.sweep?.languages ?? {})
-    .filter(([, l]) => l.max_digits_solved != null)
+    .filter(([name, l]) => props.langs.includes(name) && l.max_digits_solved != null)
     .map(([name, l]) => ({ name, top: l.max_digits_solved as number })),
 );
 
@@ -20,7 +21,7 @@ const ceilings = computed(() =>
 const shownPresets = computed<{ id: Scope; label: string; title: string }[]>(() => {
   const out: { id: Scope; label: string; title: string }[] = [];
   if (props.sweep) {
-    const who = ceilings.value.map((c) => `${c.name} ${c.top}d`).join(" · ") || "each language's ceiling";
+    const who = ceilings.value.map((c) => `${langLabel(c.name)} ${c.top}d`).join(" · ") || "each language's ceiling";
     out.push({ id: "ge12", label: "Sweep ≥ 12d", title: `every solved vector from 12 digits up to each language's ceiling (${who})` });
     out.push({ id: "max", label: "Max", title: `each language at its own max digits solved under ${props.sweep.timeout_s ?? 20} s: ${who}` });
   }
@@ -44,10 +45,10 @@ function passRatio(lang: string): { pass: number; total: number; ok: boolean } {
 const scopeText = computed(() => {
   if (scope.value === "conf") return `Validation: the ${confCount.value} timed conformance vectors, one cold process each (includes start-up / JIT)`;
   if (scope.value === "max") {
-    const who = ceilings.value.map((c) => `${c.name} ${c.top}d`).join(" · ");
+    const who = ceilings.value.map((c) => `${langLabel(c.name)} ${c.top}d`).join(" · ");
     return `Each language at its own max digits solved under ${props.sweep?.timeout_s ?? 20} s (${who}) · all solved vectors, no trimming · counters are per-ceiling, not compared across languages`;
   }
-  const who = ceilings.value.map((c) => `${c.name} ${c.top}d`).join(" · ");
+  const who = ceilings.value.map((c) => `${langLabel(c.name)} ${c.top}d`).join(" · ");
   return `12d → each language's max solved digit (${who}) · stage time summed over solved vectors · 12–20d buckets drop their fastest + slowest vector (middle 8 of 10)`;
 });
 
@@ -107,7 +108,7 @@ function legendPos(p: number): string {
           <div class="h-lang">
             <span class="dot" :style="{ background: colors[r.lang] }"></span>
             <div>
-              <div class="mono lname">{{ r.lang }}</div>
+              <div class="mono lname">{{ langLabel(r.lang) }}</div>
               <div class="lsub mono">{{ rangeLabel(r) }}</div>
             </div>
           </div>
@@ -118,7 +119,7 @@ function legendPos(p: number): string {
               class="h-cell"
               :class="{ top: bottleneck(r) === s }"
               :style="{ background: heatColor(r.stages[s].pct).bg, color: heatColor(r.stages[s].pct).fg }"
-              :title="`${r.lang} · ${STAGE_LABELS[s]}: ${r.stages[s].ms.toFixed(3)} ms = ${r.stages[s].pct.toFixed(2)} % of ${fmtMs(r.totalMs)}`"
+              :title="`${langLabel(r.lang)} · ${STAGE_LABELS[s]}: ${fmtMs(r.stages[s].ms)} = ${r.stages[s].pct.toFixed(2)} % of ${fmtMs(r.totalMs)}`"
             >
               <span class="c-pct">{{ pct(r.stages[s].pct) }}</span>
               <span class="c-ms">{{ fmtMs(r.stages[s].ms) }}</span>
@@ -128,11 +129,11 @@ function legendPos(p: number): string {
             <div class="h-sum h-sep mono">{{ fmtMs(r.totalMs) }}</div>
             <div class="h-meta mono">
               <template v-if="showMaxDigits">
-                <span v-if="r.to != null" class="digit-badge" :style="{ borderColor: colors[r.lang], color: colors[r.lang] }" :title="r.lang + ' max digits solved under ' + (sweep?.timeout_s ?? 20) + ' s'">{{ r.to }}d</span>
+                <span v-if="r.to != null" class="digit-badge" :style="{ borderColor: colors[r.lang], color: colors[r.lang] }" :title="langLabel(r.lang) + ' max digits solved under ' + (sweep?.timeout_s ?? 20) + ' s'">{{ r.to }}d</span>
                 <span v-else class="lsub">—</span>
               </template>
               <template v-else>
-                <span class="conf-badge" :class="passRatio(r.lang).ok ? 'ok' : 'bad'" :title="r.lang + ' conformance on the active run'">{{ passRatio(r.lang).pass }}/{{ passRatio(r.lang).total }}</span>
+                <span class="conf-badge" :class="passRatio(r.lang).ok ? 'ok' : 'bad'" :title="langLabel(r.lang) + ' conformance on the active run'">{{ passRatio(r.lang).pass }}/{{ passRatio(r.lang).total }}</span>
               </template>
             </div>
             <div
@@ -140,28 +141,28 @@ function legendPos(p: number): string {
               :key="k"
               class="h-ctr mono"
               :class="{ diff: !atOwnCeiling && r.divergent[k] }"
-              :title="atOwnCeiling ? `median at ${r.lang}'s own ${r.to}d ceiling` : r.divergent[k] ? `${r.divergent[k]} vector(s) differ from ${ref0} on ${COUNTER_LABELS[k]}` : (r.lang === ref0 ? 'reference language' : 'identical to ' + ref0)"
+              :title="atOwnCeiling ? `median at ${langLabel(r.lang)}'s own ${r.to}d ceiling` : r.divergent[k] ? `${r.divergent[k]} vector(s) differ from ${langLabel(ref0)} on ${COUNTER_LABELS[k]}` : (r.lang === ref0 ? 'reference language' : 'identical to ' + langLabel(ref0))"
             >
               {{ cval(r, k) }}
               <span v-if="!atOwnCeiling && r.divergent[k]" class="ne">≠{{ r.divergent[k] }}</span>
             </div>
           </template>
-          <div v-else class="h-none">No timed vectors in this scope: {{ r.lang }} timed out (&gt; {{ sweep?.timeout_s ?? 20 }} s per vector) at a lower digit count, so this bucket was skipped.</div>
+          <div v-else class="h-none">No timed vectors in this scope: {{ langLabel(r.lang) }} timed out (&gt; {{ sweep?.timeout_s ?? 20 }} s per vector) at a lower digit count, so this bucket was skipped.</div>
         </template>
       </div>
     </div>
 
     <div class="foot-row">
       <div class="parity">
-        <span class="label">{{ atOwnCeiling ? "Counters" : "Parity vs " + ref0 }}</span>
+        <span class="label">{{ atOwnCeiling ? "Counters" : "Parity vs " + langLabel(ref0) }}</span>
         <template v-if="atOwnCeiling">
           <span class="badge none wide">each row is at its own ceiling — counters not compared across languages</span>
         </template>
         <template v-else>
           <template v-for="r in rows.filter((x) => x.lang !== ref0)" :key="r.lang">
-            <span v-if="!r.vectors" class="badge none">{{ r.lang }} · n/a</span>
-            <span v-else-if="r.divergentVectors" class="badge XFAIL wide">{{ r.lang }} · diverges on {{ r.divergentVectors }} vector{{ r.divergentVectors > 1 ? "s" : "" }}: {{ Object.keys(r.divergent).map((k) => COUNTER_LABELS[k as keyof Counters]).join(", ") }}</span>
-            <span v-else class="badge PASS wide">{{ r.lang }} · exact match</span>
+            <span v-if="!r.vectors" class="badge none">{{ langLabel(r.lang) }} · n/a</span>
+            <span v-else-if="r.divergentVectors" class="badge XFAIL wide">{{ langLabel(r.lang) }} · diverges on {{ r.divergentVectors }} vector{{ r.divergentVectors > 1 ? "s" : "" }}: {{ Object.keys(r.divergent).map((k) => COUNTER_LABELS[k as keyof Counters]).join(", ") }}</span>
+            <span v-else class="badge PASS wide">{{ langLabel(r.lang) }} · exact match</span>
           </template>
           <span class="lsub mono">counters = median over vectors that reached the sieve</span>
         </template>

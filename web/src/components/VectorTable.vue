@@ -5,6 +5,8 @@ import { COUNTER_KEYS, fmtMs, fmtRatio } from "../metrics";
 import { sweepAsRun } from "../sweepData";
 import type { MergedRow } from "../tableData";
 import { mergeVectors } from "../tableData";
+import { langLabel } from "../runtimes";
+import { timeUnit } from "../units";
 
 const props = defineProps<{ run: Run; sweep: SweepDoc | null; langs: string[] }>();
 
@@ -29,7 +31,7 @@ function decorate(r: MergedRow): Decorated {
   let parityText = "no counters recorded (guard-only or older run)";
   if (withC.length > 1) {
     const base = r.cells[withC[0]].counters!;
-    const diffs = withC.slice(1).flatMap((l) => COUNTER_KEYS.filter((k) => r.cells[l].counters![k] !== base[k]).map((k) => `${k}: ${base[k]} (${withC[0]}) vs ${r.cells[l].counters![k]} (${l})`));
+    const diffs = withC.slice(1).flatMap((l) => COUNTER_KEYS.filter((k) => r.cells[l].counters![k] !== base[k]).map((k) => `${k}: ${base[k]} (${langLabel(withC[0])}) vs ${r.cells[l].counters![k]} (${langLabel(l)})`));
     parity = diffs.length ? "diff" : "match";
     parityText = diffs.length ? diffs.join("; ") : "B, |FB|, M and deps identical in every language";
   }
@@ -138,8 +140,8 @@ function arrow(k: SortKey) {
             <th class="sortable" @click="setSort('kind')">Kind{{ arrow("kind") }}</th>
             <th class="sortable" @click="setSort('tier')">Tier{{ arrow("tier") }}</th>
             <template v-for="l in langs" :key="l">
-              <th>{{ l }}</th>
-              <th class="sortable num" @click="setSort('ms:' + l)">{{ l }} ms{{ arrow("ms:" + l) }}</th>
+              <th>{{ langLabel(l) }}</th>
+              <th class="sortable num" @click="setSort('ms:' + l)">{{ langLabel(l) }} {{ timeUnit }}{{ arrow("ms:" + l) }}</th>
             </template>
             <th class="sortable num" title="slowest ÷ fastest inner time" @click="setSort('ratio')">Speedup{{ arrow("ratio") }}</th>
             <th title="B, |FB|, M, deps identical across languages?">Parity</th>
@@ -162,10 +164,10 @@ function arrow(k: SortKey) {
                 >{{ r.cells[l].status }}</span>
                 <span v-else class="badge none">—</span>
               </td>
-              <td class="num" :title="r.cells[l].factors ? r.cells[l].factors!.join(' × ') : ''">{{ fmtMs(r.cells[l].inner_ms) }}</td>
+              <td class="num time" :title="r.cells[l].inner_ms != null ? 'inner ' + fmtMs(r.cells[l].inner_ms) + ' · wall ' + fmtMs(r.cells[l].wall_ms) + (r.cells[l].factors ? ' · ' + r.cells[l].factors!.join(' × ') : '') : ''">{{ fmtMs(r.cells[l].inner_ms) }}</td>
             </template>
-            <td class="num" :title="r.lead ? r.lead + ' is fastest' : ''">
-              <template v-if="r.ratio != null"><span class="lead">{{ r.lead }}</span> {{ fmtRatio(r.ratio) }}</template><template v-else>—</template>
+            <td class="num time" :title="r.lead ? langLabel(r.lead) + ' is fastest' : ''">
+              <template v-if="r.ratio != null"><span class="lead">{{ langLabel(r.lead!) }}</span> {{ fmtRatio(r.ratio) }}</template><template v-else>—</template>
             </td>
             <td><span class="badge" :class="r.parity === 'match' ? 'PASS' : r.parity === 'diff' ? 'XFAIL' : 'none'" :title="r.parityText">{{ r.parity === "match" ? "=" : r.parity === "diff" ? "≠ diff" : "—" }}</span></td>
           </tr>
@@ -178,4 +180,5 @@ function arrow(k: SortKey) {
 
 <style scoped>
 .lead { color: var(--text-dim); font-size: 11px; margin-right: 4px; }
+td.time { white-space: nowrap; }
 </style>

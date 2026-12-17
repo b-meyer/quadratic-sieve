@@ -3,15 +3,17 @@ import { computed } from "vue";
 import type { Run, SweepDoc } from "../metrics";
 import { fmtMs, fmtRatio, langColors } from "../metrics";
 import { countedFromRun, countedFromSweep, fmtDiff, geomean, parity, samplesFor } from "../sweepData";
+import { langLabel } from "../runtimes";
 
-const props = defineProps<{ run: Run; sweep: SweepDoc | null }>();
+const props = defineProps<{ run: Run; sweep: SweepDoc | null; langs: string[] }>();
 
-const names = computed(() => Object.keys(props.run.languages));
+// Targets of the active runtime view (Latest per language / All runtimes / one family) present in the run or sweep.
+const names = computed(() => props.langs.filter((n) => props.run.languages[n] || props.sweep?.languages[n]));
 const colors = computed(() => langColors(names.value));
 
 // 1. Conformance per language.
 const conformance = computed(() =>
-  names.value.map((n) => {
+  names.value.filter((n) => props.run.languages[n]).map((n) => {
     const l = props.run.languages[n];
     return { name: n, pass: l.pass + l.xpass, total: l.total, bad: l.fail + l.timeout + l.xfail, version: l.version };
   }),
@@ -69,7 +71,7 @@ const parityInfo = computed(() => {
       <div class="kpi-lines">
         <div v-for="c in conformance" :key="c.name" class="kpi-line">
           <span class="dot" :style="{ background: colors[c.name] }"></span>
-          <span class="mono lname">{{ c.name }}</span>
+          <span class="mono lname">{{ langLabel(c.name) }}</span>
           <span class="kpi-num" :style="{ color: c.pass === c.total ? 'var(--pass)' : 'var(--fail)' }">{{ c.pass }}/{{ c.total }}</span>
           <span class="badge" :class="c.pass === c.total ? 'PASS' : 'FAIL'">{{ c.pass === c.total ? "PASS" : c.bad + " BAD" }}</span>
         </div>
@@ -81,10 +83,10 @@ const parityInfo = computed(() => {
       <div class="label">Warm sweep · geometric mean, ≥ 12 d</div>
       <template v-if="speed">
         <div class="kpi-big" :style="{ color: colors[speed.lead] }">{{ fmtRatio(speed.others[0].ratio) }}</div>
-        <div class="kpi-sub"><b class="mono" :style="{ color: colors[speed.lead] }">{{ speed.lead }}</b> is faster than
-          <template v-for="(o, i) in speed.others" :key="o.name"><span v-if="i">,&nbsp;</span><span class="mono">{{ o.name }}</span>&nbsp;({{ fmtRatio(o.ratio) }})</template>
+        <div class="kpi-sub"><b class="mono" :style="{ color: colors[speed.lead] }">{{ langLabel(speed.lead) }}</b> is faster than
+          <template v-for="(o, i) in speed.others" :key="o.name"><span v-if="i">,&nbsp;</span><span class="mono">{{ langLabel(o.name) }}</span>&nbsp;({{ fmtRatio(o.ratio) }})</template>
         </div>
-        <div class="kpi-sub mono">geomean per vector: {{ speed.lead }} {{ fmtMs(speed.leadGm) }}<template v-for="o in speed.others" :key="o.name"> · {{ o.name }} {{ fmtMs(o.gm) }}</template></div>
+        <div class="kpi-sub mono">geomean per vector: {{ langLabel(speed.lead) }} {{ fmtMs(speed.leadGm) }}<template v-for="o in speed.others" :key="o.name"> · {{ langLabel(o.name) }} {{ fmtMs(o.gm) }}</template></div>
         <div class="kpi-sub mono">{{ speed.vectors }} vectors · {{ speed.from }}–{{ speed.to }} digits · inner time · all vectors, untrimmed</div>
       </template>
       <div v-else class="kpi-big" style="color: var(--text-faint)">—</div>
@@ -92,7 +94,7 @@ const parityInfo = computed(() => {
         <div class="label" style="margin-top: 10px">Largest N solved ≤ {{ sweep?.timeout_s ?? 20 }} s</div>
         <div v-for="l in largest" :key="l.name" class="kpi-line" :title="l.n ?? ''">
           <span class="dot" :style="{ background: colors[l.name] }"></span>
-          <span class="mono lname">{{ l.name }}</span>
+          <span class="mono lname">{{ langLabel(l.name) }}</span>
           <span class="kpi-num sm">{{ l.digits ?? "—" }} digits</span>
           <span v-if="l.cutoff" class="badge TIMEOUT wide">timed out at {{ l.cutoff }}d</span>
           <span v-else class="badge PASS wide">no cutoff</span>
@@ -111,7 +113,7 @@ const parityInfo = computed(() => {
       </div>
       <div class="kpi-sub" v-if="!parityInfo.diffs.length && parityInfo.compared">every language ran the same algorithm: identical bound, factor base, relations and dependency tests</div>
       <div v-for="d in parityInfo.diffs.slice(0, 3)" :key="d.id + d.lang" class="diff mono">
-        <span class="badge XFAIL">≠</span> {{ d.id }} · {{ d.lang }} vs {{ d.ref }}: {{ fmtDiff(d) }}
+        <span class="badge XFAIL">≠</span> {{ d.id }} · {{ langLabel(d.lang) }} vs {{ langLabel(d.ref) }}: {{ fmtDiff(d) }}
       </div>
       <div v-if="parityInfo.diffs.length > 3" class="kpi-sub mono">+ {{ parityInfo.diffs.length - 3 }} more</div>
     </div>
@@ -125,7 +127,7 @@ const parityInfo = computed(() => {
 .kpi-sub { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: var(--text-dim); font-size: 12px; }
 .kpi-lines { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 6px; }
 .kpi-line { display: flex; align-items: center; gap: 8px; }
-.lname { min-width: 64px; font-size: 13px; }
+.lname { min-width: 64px; font-size: 13px; white-space: nowrap; }
 .kpi-num { font-size: 26px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; flex: 1; }
 .kpi-num.sm { font-size: 15px; font-weight: 650; letter-spacing: 0; }
 .kpi-lines.small { margin-top: 0; gap: 4px; }

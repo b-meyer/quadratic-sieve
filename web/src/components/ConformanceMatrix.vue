@@ -4,6 +4,7 @@ import type { Run } from "../metrics";
 import { STATUSES } from "../metrics";
 import type { MergedRow } from "../tableData";
 import { mergeVectors } from "../tableData";
+import { langLabel } from "../runtimes";
 
 const props = defineProps<{ run: Run; langs: string[] }>();
 
@@ -36,7 +37,7 @@ function cellTitle(name: string, r: MergedRow): string {
         </div>
 
         <template v-for="name in langs" :key="name">
-          <div class="m-rowhead mono">{{ name }}</div>
+          <div class="m-rowhead mono">{{ langLabel(name) }}</div>
           <div
             v-for="r in rows"
             :key="name + '-' + r.id"

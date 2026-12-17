@@ -2,7 +2,9 @@
 import { computed, ref } from "vue";
 import type { Run } from "../../metrics";
 import { fmtMs, langColors, shortCommit } from "../../metrics";
-import { fmtTick, linearScale, logScale, logTicks, niceTicks, polyline } from "../../chart";
+import { familyLabel, langLabel, langMeta, runtimeView, visibleLangs } from "../../runtimes";
+import { fmtTimeTick, timeUnit } from "../../units";
+import { linearScale, logScale, logTicks, niceTicks, polyline } from "../../chart";
 
 const props = defineProps<{ runs: Run[] }>();
 
@@ -13,13 +15,54 @@ const plotH = H - M.t - M.b;
 
 const yScaleMode = ref<"log" | "linear">("log");
 
-// Languages seen across all runs (so the history scales to N languages over time).
+// History series follow the runtime view switch (src/runtimes.ts):
+//  - latest: one series per language family, each run contributing its headline target (legacy "csharp" runs
+//    continue the C# line, so the v1 -> v2 timeline stays unbroken);
+//  - all / family:<f>: one series per runtime target. Legacy "csharp" runs ran .NET 10, so they extend the
+//    "csharp-net10" series instead of starting a separate one.
+const LEGACY_ALIAS: Record<string, string> = { csharp: "csharp-net10" };
+const familyMode = computed(() => runtimeView.value === "latest");
+
+function seriesOf(name: string): string {
+  return familyMode.value ? "family:" + langMeta(name).family : LEGACY_ALIAS[name] ?? name;
+}
+
+/** series key -> the run's target that feeds it (headline target per family in latest mode). */
+function targetsFor(run: Run): Record<string, string> {
+  const names = Object.keys(run.languages);
+  const pick = familyMode.value ? visibleLangs(names, "latest") : names;
+  const out: Record<string, string> = {};
+  for (const n of pick) out[seriesOf(n)] = n;
+  return out;
+}
+
 const langs = computed(() => {
-  const s = new Set<string>();
-  for (const r of props.runs) for (const n of Object.keys(r.languages)) s.add(n);
-  return Array.from(s);
+  const s: string[] = [];
+  for (const r of props.runs) for (const k of Object.keys(targetsFor(r))) if (!s.includes(k)) s.push(k);
+  // Family first-seen order, then runtime version (.NET 8 -> 11) within a family.
+  const fam = (k: string) => (k.startsWith("family:") ? k.slice(7) : langMeta(k).family);
+  const famOrder = [...new Set(s.map(fam))];
+  const ver = (k: string) => Number((k.startsWith("family:") ? null : langMeta(k).runtime)?.match(/(\d+)/)?.[1] ?? 0);
+  s.sort((p, q) => famOrder.indexOf(fam(p)) - famOrder.indexOf(fam(q)) || ver(p) - ver(q));
+  const view = runtimeView.value;
+  if (view.startsWith("family:")) return s.filter((k) => fam(k) === view.slice(7));
+  return s;
 });
-const colors = computed(() => langColors(langs.value));
+
+/** Colour / label of a series: a family series takes its newest headline target's colour. */
+const newestTarget = computed(() => {
+  const out: Record<string, string> = {};
+  for (const r of props.runs) for (const [k, n] of Object.entries(targetsFor(r))) out[k] = n;
+  return out;
+});
+const colors = computed(() => {
+  const targets = langs.value.map((k) => newestTarget.value[k] ?? k);
+  const c = langColors(targets);
+  return Object.fromEntries(langs.value.map((k) => [k, c[newestTarget.value[k] ?? k]]));
+});
+function seriesLabel(k: string): string {
+  return k.startsWith("family:") ? familyLabel(k.slice(7)) : langLabel(k);
+}
 
 // Semiprime vectors that have a timing in any run, for per-vector tracking.
 const vectorOptions = computed(() => {
@@ -31,8 +74,9 @@ const vectorOptions = computed(() => {
 
 const metric = ref<string>("total"); // "total" | vector id
 
-function value(run: Run, lang: string): number | null {
-  const l = run.languages[lang];
+function value(run: Run, series: string): number | null {
+  const target = targetsFor(run)[series];
+  const l = target ? run.languages[target] : undefined;
   if (!l) return null;
   if (metric.value === "total") return l.inner_ms ?? null;
   const v = l.vectors.find((x) => x.id === metric.value);
@@ -71,7 +115,8 @@ const y = computed(() =>
     ? logScale(yFloor.value, yMax.value, M.t + plotH, M.t)
     : linearScale(0, yMax.value, M.t + plotH, M.t),
 );
-const yTicks = computed(() => (yScaleMode.value === "log" ? logTicks(yFloor.value, yMax.value) : niceTicks(0, yMax.value, 5)));
+// Keep ticks inside the plotted range (out-of-range log ticks used to spill over the x labels / the card above).
+const yTicks = computed(() => (yScaleMode.value === "log" ? logTicks(yFloor.value, yMax.value).filter((t) => t >= yFloor.value * 0.999 && t <= yMax.value * 1.001) : niceTicks(0, yMax.value, 5)));
 
 function path(lang: string): string {
   const pts = points.value
@@ -86,13 +131,15 @@ function ptsFor(lang: string) {
 
 interface Tip { show: boolean; x: number; y: number; title: string; rows: string[]; }
 const tip = ref<Tip>({ show: false, x: 0, y: 0, title: "", rows: [] });
-function onEnter(e: MouseEvent, lang: string, label: string, v: number | null) {
-  tip.value = { show: true, x: e.clientX, y: e.clientY, title: lang + " · " + label, rows: [fmtMs(v)] };
+function onEnter(e: MouseEvent, lang: string, label: string, v: number | null, i: number) {
+  const target = targetsFor(props.runs[i])[lang];
+  const via = target && langLabel(target) !== seriesLabel(lang) ? " (" + langLabel(target) + (target === "csharp" ? ", legacy key" : "") + ")" : "";
+  tip.value = { show: true, x: e.clientX, y: e.clientY, title: seriesLabel(lang) + via + " · " + label, rows: [fmtMs(v)] };
 }
 function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.clientY; }
 function onLeave() { tip.value.show = false; }
 
-const metricLabel = computed(() => (metric.value === "total" ? "total inner_ms" : metric.value + " inner_ms"));
+const metricLabel = computed(() => (metric.value === "total" ? "total inner time" : metric.value + " inner time"));
 </script>
 
 <template>
@@ -105,7 +152,7 @@ const metricLabel = computed(() => (metric.value === "total" ? "total inner_ms" 
       <div class="spacer"></div>
       <div class="controls">
         <select v-model="metric">
-          <option value="total">Total inner_ms</option>
+          <option value="total">Total inner time</option>
           <option v-for="v in vectorOptions" :key="v" :value="v">{{ v }}</option>
         </select>
         <div class="control-group">
@@ -117,8 +164,8 @@ const metricLabel = computed(() => (metric.value === "total" ? "total inner_ms" 
 
     <svg class="chart-svg" :viewBox="`0 0 ${W} ${H}`" @mousemove="onMove" @mouseleave="onLeave">
       <line v-for="t in yTicks" :key="'g' + t" class="grid-line" :x1="M.l" :x2="W - M.r" :y1="y(t)" :y2="y(t)" />
-      <text v-for="t in yTicks" :key="'yt' + t" class="axis-text" :x="M.l - 8" :y="y(t) + 3" text-anchor="end">{{ fmtTick(t) }}</text>
-      <text class="axis-title" :x="-(M.t + plotH / 2)" :y="14" transform="rotate(-90)" text-anchor="middle">inner_ms</text>
+      <text v-for="t in yTicks" :key="'yt' + t" class="axis-text" :x="M.l - 8" :y="y(t) + 3" text-anchor="end">{{ fmtTimeTick(t) }}</text>
+      <text class="axis-title" :x="-(M.t + plotH / 2)" :y="14" transform="rotate(-90)" text-anchor="middle">inner time ({{ timeUnit }})</text>
       <line class="axis-line" :x1="M.l" :x2="M.l" :y1="M.t" :y2="M.t + plotH" />
       <line class="axis-line" :x1="M.l" :x2="W - M.r" :y1="M.t + plotH" :y2="M.t + plotH" />
 
@@ -143,13 +190,13 @@ const metricLabel = computed(() => (metric.value === "total" ? "total inner_ms" 
           :fill="colors[lang]"
           stroke="var(--panel)"
           stroke-width="1.2"
-          @mouseenter="onEnter($event, lang, p.label, p.vals[lang])"
+          @mouseenter="onEnter($event, lang, p.label, p.vals[lang], p.i)"
         />
       </template>
     </svg>
 
     <div class="legend">
-      <span v-for="l in langs" :key="l" class="legend-item"><span class="dot" :style="{ background: colors[l] }"></span> {{ l }}</span>
+      <span v-for="l in langs" :key="l" class="legend-item"><span class="dot" :style="{ background: colors[l] }"></span> {{ seriesLabel(l) }}</span>
     </div>
     <div v-if="runs.length === 1" class="card-sub" style="margin-top: 10px">
       Only one run recorded so far. Record more with <code>core/verify.py --record</code> to see the trend.

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watchEffect } from "vue";
 import RunSelector from "./components/RunSelector.vue";
 import KpiCards from "./components/KpiCards.vue";
 import ConformanceMatrix from "./components/ConformanceMatrix.vue";
@@ -17,6 +17,9 @@ import { describeTiers } from "./sweepData";
 import { fmtDate, langNames, shortCommit } from "./metrics";
 import { useMetrics } from "./useData";
 import { useTheme } from "./useTheme";
+import type { RuntimeView } from "./runtimes";
+import { familyLabel, multiRuntimeFamilies, registerMeta, runtimeView, setRuntimeView, visibleLangs } from "./runtimes";
+import { setTimeUnit, timeUnit } from "./units";
 
 const { runs, loading, error, loadMetrics, sweep, sweepError, loadSweep } = useMetrics();
 const { theme, toggle } = useTheme();
@@ -29,11 +32,26 @@ const metric = ref<Metric>("inner");
 const selectedId = ref<string | null>(null);
 
 const current = computed(() => runs.value.find((r) => r.id === selectedId.value) ?? null);
-// Language order = registration order in the run, extended by sweep-only languages.
-const langs = computed(() => {
+// Every runtime target: registration order in the run, extended by sweep-only targets.
+const allLangs = computed(() => {
   const names = langNames(current.value);
   for (const n of Object.keys(sweep.value?.languages ?? {})) if (!names.includes(n)) names.push(n);
   return names;
+});
+// family / label / runtime / headline from the recorded data (inferred for legacy "python" / "csharp" runs).
+watchEffect(() => registerMeta(runs.value, sweep.value));
+
+// Runtime view switch: Latest per language (headline target per family) / All runtimes / one family's runtimes.
+const families = computed(() => multiRuntimeFamilies(allLangs.value));
+const view = computed<RuntimeView>(() => {
+  const v = runtimeView.value;
+  return v.startsWith("family:") && !families.value.includes(v.slice(7)) ? "latest" : v;
+});
+const langs = computed(() => visibleLangs(allLangs.value, view.value));
+const viewTitle = computed(() => {
+  if (view.value === "all") return "Every registered runtime target";
+  if (view.value === "latest") return "One headline runtime per language family";
+  return familyLabel(view.value.slice(7)) + " runtimes side by side";
 });
 
 function pickLatest() {
@@ -90,7 +108,29 @@ onMounted(async () => {
         <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
 
         <div v-if="current" class="stack" style="margin-top: 16px">
-          <KpiCards :run="current" :sweep="sweep" />
+          <div class="view-bar">
+            <div class="controls">
+              <span class="label">View</span>
+              <div class="control-group" :title="viewTitle">
+                <button :class="{ active: view === 'latest' }" title="One headline runtime per language (core/langs.json headline: true)" @click="setRuntimeView('latest')">Latest per language</button>
+                <button :class="{ active: view === 'all' }" title="Every registered runtime target" @click="setRuntimeView('all')">All runtimes</button>
+                <button v-for="f in families" :key="f" :class="{ active: view === 'family:' + f }" :title="familyLabel(f) + ' runtimes only; speed-up baseline = oldest runtime'" @click="setRuntimeView(('family:' + f) as RuntimeView)">{{ familyLabel(f) }} only</button>
+              </div>
+              <div class="control-group" title="Warm: one batch process per language (no start-up / JIT in the timings). Cold: conformance run, a fresh process per vector.">
+                <button :class="{ active: source === 'warm' }" :disabled="!sweep" @click="source = 'warm'">Warm sweep</button>
+                <button :class="{ active: source === 'cold' }" @click="source = 'cold'">Cold conformance</button>
+              </div>
+              <div class="control-group" title="Inner: timed inside the process around parse + factor. Wall: seen by the caller (batch round trip / whole process).">
+                <button :class="{ active: metric === 'inner' }" @click="metric = 'inner'">Inner</button>
+                <button :class="{ active: metric === 'wall' }" @click="metric = 'wall'">Wall</button>
+              </div>
+              <div class="control-group" title="Time unit for every chart, heat-map cell, table column and tooltip">
+                <button :class="{ active: timeUnit === 'ms' }" @click="setTimeUnit('ms')">ms</button>
+                <button :class="{ active: timeUnit === 's' }" @click="setTimeUnit('s')">s</button>
+              </div>
+            </div>
+          </div>
+          <KpiCards :run="current" :sweep="sweep" :langs="langs" />
           <PipelineHeatmap :run="current" :sweep="sweep" :langs="langs" />
 
           <div class="section-head">
@@ -100,17 +140,6 @@ onMounted(async () => {
               {{ sweep.timeout_s }} s cutoff · {{ sweep.recorded_at ? fmtDate(sweep.recorded_at) : "" }} · {{ shortCommit(sweep.git_commit ?? null) }}
             </span>
             <span v-else class="mono sweep-meta">no sweep recorded: <code>python3 core/sweep.py --record</code> <template v-if="sweepError">({{ sweepError }})</template></span>
-            <div class="spacer"></div>
-            <div class="controls">
-              <div class="control-group" title="Warm: one batch process per language (no start-up / JIT in the timings). Cold: conformance run, a fresh process per vector.">
-                <button :class="{ active: source === 'warm' }" :disabled="!sweep" @click="source = 'warm'">Warm sweep</button>
-                <button :class="{ active: source === 'cold' }" @click="source = 'cold'">Cold conformance</button>
-              </div>
-              <div class="control-group" title="Inner: timed inside the process around parse + factor. Wall: seen by the caller (batch round trip / whole process).">
-                <button :class="{ active: metric === 'inner' }" @click="metric = 'inner'">Inner</button>
-                <button :class="{ active: metric === 'wall' }" @click="metric = 'wall'">Wall</button>
-              </div>
-            </div>
           </div>
           <ScalingChart :run="current" :sweep="sweep" :langs="langs" :source="source" :metric="metric" />
           <SpeedupRatioChart :run="current" :sweep="sweep" :langs="langs" :source="source" :metric="metric" />
@@ -147,6 +176,9 @@ onMounted(async () => {
 .section-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; padding-bottom: 4px; border-bottom: 1px solid var(--border-soft); }
 .section-head h2 { font-size: 17px; }
 .sweep-meta { font-size: 11.5px; color: var(--text-faint); }
+.view-bar { position: sticky; top: var(--nav-h, 0px); z-index: 30; padding: 8px 0; margin: -8px 0 -4px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border-soft); }
+.view-bar .controls { justify-content: flex-end; }
+.view-bar .label { margin-right: 2px; }
 .foot { color: var(--text-faint); font-size: 12px; text-align: center; margin-top: 40px; }
 .foot code { color: var(--text-dim); }
 </style>

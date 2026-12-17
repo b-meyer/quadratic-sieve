@@ -5,6 +5,7 @@ import { fmtRatio, langColors } from "../../metrics";
 import type { Metric, Source } from "../../sweepData";
 import { activeLangs, describeTiers, ratioSeries, samplesFor } from "../../sweepData";
 import { linearScale, logScale, polyline } from "../../chart";
+import { langLabel, preferredBaseline, runtimeView } from "../../runtimes";
 
 const props = defineProps<{ run: Run | null; sweep: SweepDoc | null; langs: string[]; source: Source; metric: Metric }>();
 
@@ -18,7 +19,10 @@ const data = computed(() => samplesFor(props.source, props.langs, props.run, pro
 const shown = computed(() => activeLangs(props.langs, data.value));
 
 const baseline = ref<string>("");
-watch(shown, (s) => { if (!s.includes(baseline.value)) baseline.value = s[0] ?? ""; }, { immediate: true });
+// Single-language drill-down (e.g. "C# only") starts on the oldest runtime (.NET 8) so the chart reads as the
+// .NET 8 -> 9 -> 10 -> 11 speed-up curve; otherwise keep the user's pick while it is still shown.
+watch(runtimeView, () => { const p = preferredBaseline(shown.value, runtimeView.value); if (p) baseline.value = p; });
+watch(shown, (s) => { if (!s.includes(baseline.value)) baseline.value = preferredBaseline(s, runtimeView.value) ?? s[0] ?? ""; }, { immediate: true });
 const others = computed(() => shown.value.filter((l) => l !== baseline.value));
 
 const tiers = computed(() => (props.source === "warm" ? props.sweep?.tiers : undefined));
@@ -57,6 +61,9 @@ function line(l: string): string {
 }
 
 // Crossover: a digit count where a language's median ratio passes through 1.0x.
+// Close siblings (e.g. .NET 8 vs 9 vs 10 vs 11) oscillate around 1.0x; only mark a handful of real crossovers.
+const MAX_MARKED = 3;
+const markedCrossovers = computed(() => (crossovers.value.length > MAX_MARKED ? [] : crossovers.value));
 const crossovers = computed(() => {
   const out: { lang: string; at: number }[] = [];
   for (const l of others.value) {
@@ -75,7 +82,7 @@ const summary = computed(() =>
     const meds = s.map((p) => p.med);
     const lo = Math.min(...meds), hi = Math.max(...meds);
     const rel = (r: number) => (Math.abs(r - 1) < 0.01 ? "about the same speed" : r < 1 ? fmtRatio(1 / r) + " faster" : fmtRatio(r) + " slower");
-    return { lang: l, text: `from ${rel(lo)} to ${rel(hi)} (than ${baseline.value}, median per digit bucket, ${s[0].digits}–${s[s.length - 1].digits}d)` };
+    return { lang: l, text: `from ${rel(lo)} to ${rel(hi)} (than ${langLabel(baseline.value)}, median per digit bucket, ${s[0].digits}–${s[s.length - 1].digits}d)` };
   }),
 );
 
@@ -83,7 +90,7 @@ interface Tip { show: boolean; x: number; y: number; title: string; rows: string
 const tip = ref<Tip>({ show: false, x: 0, y: 0, title: "", rows: [] });
 function onEnter(e: MouseEvent, l: string, p: { digits: number; med: number; min: number; max: number; count: number; raw: number }) {
   const runs = p.raw === p.count ? `${p.raw} paired vector${p.raw > 1 ? "s" : ""}` : `${p.raw} paired runs (trimmed ${p.count})`;
-  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${l} / ${baseline.value} · ${p.digits} digits`, rows: [`median ${fmtRatio(p.med)}`, `range ${fmtRatio(p.min)} – ${fmtRatio(p.max)}`, runs] };
+  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${langLabel(l)} / ${langLabel(baseline.value)} · ${p.digits} digits`, rows: [`median ${fmtRatio(p.med)}`, `range ${fmtRatio(p.min)} – ${fmtRatio(p.max)}`, runs] };
 }
 function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.clientY; }
 </script>
@@ -92,14 +99,14 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
   <div class="card">
     <div class="row" style="margin-bottom: 10px">
       <div>
-        <div class="card-title">Relative speed: time(language) ÷ time({{ baseline || "baseline" }})</div>
+        <div class="card-title">Relative speed: time(language) ÷ time({{ baseline ? langLabel(baseline) : "baseline" }})</div>
         <div class="card-sub" style="margin: 0">Paired per vector, median per digit count, shaded min–max · below 1.0× is faster than the baseline · crossovers show where a language overtakes</div>
         <div v-if="source === 'warm' && sweep?.tiers" class="card-sub" style="margin: 2px 0 0">Tiers: {{ describeTiers(sweep.tiers) }}. Trimmed buckets drop the fastest and slowest paired ratio.</div>
       </div>
       <div class="spacer"></div>
       <div class="controls">
         <span class="label">Baseline</span>
-        <select v-model="baseline"><option v-for="l in shown" :key="l" :value="l">{{ l }}</option></select>
+        <select v-model="baseline"><option v-for="l in shown" :key="l" :value="l">{{ langLabel(l) }}</option></select>
       </div>
     </div>
 
@@ -111,19 +118,19 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
       <text v-for="t in xTicks" :key="'xt' + t" class="axis-text" :x="x(t)" :y="M.t + plotH + 16" text-anchor="middle">{{ t }}</text>
       <text class="axis-title" :x="M.l + plotW / 2" :y="H - 6" text-anchor="middle">digits of N</text>
       <text class="axis-title" :x="-(M.t + plotH / 2)" :y="13" transform="rotate(-90)" text-anchor="middle">time ratio (log)</text>
-      <text class="axis-text" :x="W - M.r - 6" :y="M.t + 12" text-anchor="end">slower than {{ baseline }}</text>
-      <text class="axis-text" :x="W - M.r - 6" :y="M.t + plotH - 6" text-anchor="end">faster than {{ baseline }}</text>
+      <text class="axis-text" :x="W - M.r - 6" :y="M.t + 12" text-anchor="end">slower than {{ langLabel(baseline) }}</text>
+      <text class="axis-text" :x="W - M.r - 6" :y="M.t + plotH - 6" text-anchor="end">faster than {{ langLabel(baseline) }}</text>
       <line class="axis-line" :x1="M.l" :x2="M.l" :y1="M.t" :y2="M.t + plotH" />
       <line class="axis-line" :x1="M.l" :x2="W - M.r" :y1="M.t + plotH" :y2="M.t + plotH" />
       <line :x1="M.l" :x2="W - M.r" :y1="y(1)" :y2="y(1)" :stroke="colors[baseline]" stroke-width="2" stroke-dasharray="6 4" />
-      <text :x="W - M.r - 6" :y="y(1) - 6" text-anchor="end" class="axis-title" style="fill: var(--text)">1.0× = {{ baseline }}</text>
+      <text :x="W - M.r - 6" :y="y(1) - 6" text-anchor="end" class="axis-title" style="fill: var(--text)">1.0× = {{ langLabel(baseline) }}</text>
 
       <template v-for="l in others" :key="l">
         <polygon :points="band(l)" :fill="colors[l]" opacity="0.16" />
         <polyline :points="line(l)" fill="none" :stroke="colors[l]" stroke-width="2.2" stroke-linejoin="round" />
         <circle v-for="p in series[l]" :key="l + p.digits" :cx="x(p.digits)" :cy="y(p.med)" r="3.2" :fill="colors[l]" stroke="var(--panel)" stroke-width="1.2" @mouseenter="onEnter($event, l, p)" />
       </template>
-      <g v-for="c in crossovers" :key="c.lang + c.at">
+      <g v-for="c in markedCrossovers" :key="c.lang + c.at">
         <line :x1="x(c.at)" :x2="x(c.at)" :y1="M.t" :y2="M.t + plotH" stroke="var(--xfail)" stroke-dasharray="3 3" />
         <text :x="x(c.at) + 4" :y="M.t + 24" class="axis-title" style="fill: var(--xfail)">crossover ≈ {{ c.at.toFixed(1) }}d</text>
       </g>
@@ -131,10 +138,11 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
     <div v-else class="empty">Need at least two languages with overlapping vectors{{ source === "warm" ? " (python3 core/sweep.py --record)" : "" }}.</div>
 
     <div class="legend" style="flex-direction: column; gap: 4px">
-      <span v-for="s in summary" :key="s.lang" class="legend-item" style="cursor: default"><span class="dot" :style="{ background: colors[s.lang] }"></span><b class="mono">{{ s.lang }}</b> {{ s.text }}</span>
+      <span v-for="s in summary" :key="s.lang" class="legend-item" style="cursor: default"><span class="dot" :style="{ background: colors[s.lang] }"></span><b class="mono">{{ langLabel(s.lang) }}</b> {{ s.text }}</span>
       <span v-if="others.length && commonTop" class="legend-item" style="cursor: default; color: var(--text-faint)">
-        plotted up to {{ commonTop }}d, the highest digit count both languages solved<template v-if="source === 'warm'"> (ceilings: <template v-for="(c, i) in ceilings" :key="c.lang"><template v-if="i"> · </template>{{ c.lang }} {{ c.top }}d</template>)</template>
+        plotted up to {{ commonTop }}d, the highest digit count both languages solved<template v-if="source === 'warm'"> (ceilings: <template v-for="(c, i) in ceilings" :key="c.lang"><template v-if="i"> · </template>{{ langLabel(c.lang) }} {{ c.top }}d</template>)</template>
       </span>
+      <span v-if="crossovers.length > MAX_MARKED" class="legend-item" style="cursor: default; color: var(--text-faint)">{{ crossovers.length }} crossings of 1.0×: these runtimes trade places within run-to-run noise, so crossover markers are hidden</span>
       <span v-if="others.length && !crossovers.length" class="legend-item" style="cursor: default; color: var(--text-faint)">no crossover: the ordering never flips across the measured digit range</span>
     </div>
 

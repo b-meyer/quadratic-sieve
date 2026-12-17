@@ -1,3 +1,6 @@
+import { colorFor } from "./runtimes";
+import { fmtTime } from "./units";
+
 // Shared types and helpers for the QSP metrics schema (metrics/runs.json, schema_version 1).
 
 export type Status = "PASS" | "XPASS" | "XFAIL" | "FAIL" | "TIMEOUT";
@@ -50,6 +53,11 @@ export interface SweepVector {
 }
 
 export interface SweepLang {
+  /** core/langs.json metadata (absent on runs recorded before multi-runtime targets). */
+  family?: string;
+  label?: string;
+  runtime?: string | null;
+  headline?: boolean;
   version: string | null;
   max_digits_solved: number | null;
   cutoff_digits: number | null;
@@ -83,6 +91,11 @@ export interface SweepDoc {
 }
 
 export interface LangSummary {
+  /** core/langs.json metadata (absent on runs recorded before multi-runtime targets). */
+  family?: string;
+  label?: string;
+  runtime?: string | null;
+  headline?: boolean;
   version: string | null;
   pass: number;
   xpass: number;
@@ -120,14 +133,10 @@ export interface MetricsDoc {
 
 export const STATUSES: Status[] = ["PASS", "XPASS", "XFAIL", "FAIL", "TIMEOUT"];
 
-// Deterministic colour per language, by registration order within a run.
-const PALETTE = ["--c1", "--c2", "--c3", "--c4", "--c5", "--c6", "--c7", "--c8"];
-
+// Fixed colour per runtime target (src/runtimes.ts): Python amber, C# .NET 8 -> 11 a cool teal -> violet ramp.
 export function langColors(langNames: string[]): Record<string, string> {
   const out: Record<string, string> = {};
-  langNames.forEach((name, i) => {
-    out[name] = `var(${PALETTE[i % PALETTE.length]})`;
-  });
+  for (const name of langNames) out[name] = colorFor(langNames, name);
   return out;
 }
 
@@ -144,13 +153,9 @@ export function fmtRatio(r: number): string {
   return (r >= 100 ? r.toFixed(0) : r >= 10 ? r.toFixed(1) : r.toFixed(2)) + "×";
 }
 
+/** A duration in ms, rendered in the page's selected unit (ms / s, src/units.ts). */
 export function fmtMs(ms: number | null | undefined): string {
-  if (ms == null) return "—";
-  if (ms >= 10000) return (ms / 1000).toFixed(2) + " s";
-  if (ms >= 1000) return (ms / 1000).toFixed(2) + " s";
-  if (ms >= 100) return ms.toFixed(0) + " ms";
-  if (ms >= 1) return ms.toFixed(1) + " ms";
-  return ms.toFixed(3) + " ms";
+  return fmtTime(ms);
 }
 
 export function fmtDate(iso: string): string {

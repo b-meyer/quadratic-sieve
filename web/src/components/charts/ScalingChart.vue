@@ -4,7 +4,9 @@ import type { Run, SweepDoc } from "../../metrics";
 import { fmtMs, langColors } from "../../metrics";
 import type { Metric, Source } from "../../sweepData";
 import { activeLangs, bucketize, describeTiers, geomean, lnShape, samplesFor } from "../../sweepData";
-import { fmtTick, linearScale, logScale, logTicks, niceTicks, polyline } from "../../chart";
+import { linearScale, logScale, logTicks, niceTicks, polyline } from "../../chart";
+import { langLabel } from "../../runtimes";
+import { fmtTimeTick, timeUnit } from "../../units";
 
 const props = defineProps<{ run: Run | null; sweep: SweepDoc | null; langs: string[]; source: Source; metric: Metric }>();
 
@@ -92,13 +94,13 @@ function onEnter(e: MouseEvent, l: string, b: { digits: number; med: number; mea
   const runs = b.raw === b.count ? `${b.raw} run${b.raw > 1 ? "s" : ""}` : `${b.raw} runs (trimmed ${b.count})`;
   const total = props.sweep?.languages[l]?.vectors.filter((v) => v.digits === b.digits).length;
   const partial = props.source === "warm" && total != null && b.raw < total ? ` · only ${b.raw} of ${total} finished in ${timeoutS.value} s` : "";
-  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${l} · ${b.digits} digits`, rows: [`median ${fmtMs(b.med)} · mean ${fmtMs(b.mean)}`, `min ${fmtMs(b.min)} · max ${fmtMs(b.max)}`, runs + partial] };
+  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${langLabel(l)} · ${b.digits} digits`, rows: [`median ${fmtMs(b.med)} · mean ${fmtMs(b.mean)}`, `min ${fmtMs(b.min)} · max ${fmtMs(b.max)}`, runs + partial] };
 }
 function onCutoff(e: MouseEvent, c: { lang: string; digits: number; solved: number }) {
-  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${c.lang} · ${c.digits} digits`, rows: [`exceeded the ${timeoutS.value} s per-vector timeout`, c.solved ? `${c.solved} vector${c.solved > 1 ? "s" : ""} in this bucket still finished` : "no vector in this bucket finished", "higher digit counts were skipped"] };
+  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${langLabel(c.lang)} · ${c.digits} digits`, rows: [`exceeded the ${timeoutS.value} s per-vector timeout`, c.solved ? `${c.solved} vector${c.solved > 1 ? "s" : ""} in this bucket still finished` : "no vector in this bucket finished", "higher digit counts were skipped"] };
 }
 function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.clientY; }
-const ylabel = computed(() => (props.metric === "inner" ? "inner ms (in-process)" : props.source === "warm" ? "wall ms (round trip)" : "wall ms (process)"));
+const ylabel = computed(() => (props.metric === "inner" ? `inner ${timeUnit.value} (in-process)` : props.source === "warm" ? `wall ${timeUnit.value} (round trip)` : `wall ${timeUnit.value} (process)`));
 </script>
 
 <template>
@@ -124,7 +126,7 @@ const ylabel = computed(() => (props.metric === "inner" ? "inner ms (in-process)
 
     <svg v-if="shown.length" class="chart-svg" :viewBox="`0 0 ${W} ${H}`" @mousemove="onMove" @mouseleave="tip.show = false">
       <line v-for="t in yTicks" :key="'g' + t" class="grid-line" :x1="M.l" :x2="W - M.r" :y1="y(t)" :y2="y(t)" />
-      <text v-for="t in yTicks" :key="'yt' + t" class="axis-text" :x="M.l - 8" :y="y(t) + 3" text-anchor="end">{{ fmtTick(t) }}</text>
+      <text v-for="t in yTicks" :key="'yt' + t" class="axis-text" :x="M.l - 8" :y="y(t) + 3" text-anchor="end">{{ fmtTimeTick(t) }}</text>
       <text v-for="t in xTicks" :key="'xt' + t" class="axis-text" :x="x(t)" :y="M.t + plotH + 16" text-anchor="middle">{{ t }}</text>
       <text class="axis-title" :x="M.l + plotW / 2" :y="H - 6" text-anchor="middle">digits of N</text>
       <text class="axis-title" :x="-(M.t + plotH / 2)" :y="13" transform="rotate(-90)" text-anchor="middle">{{ ylabel }}</text>
@@ -145,9 +147,9 @@ const ylabel = computed(() => (props.metric === "inner" ? "inner ms (in-process)
     <div v-else class="empty">No {{ source }} timings recorded{{ source === "warm" ? " — run python3 core/sweep.py --record" : "" }}.</div>
 
     <div class="legend">
-      <span v-for="l in shown" :key="l" class="legend-item"><span class="dot" :style="{ background: colors[l] }"></span> {{ l }}</span>
-      <span v-for="c in cutoffs" :key="'lg' + c.lang" class="legend-item" style="cursor: default"><b :style="{ color: colors[c.lang] }">✕</b> {{ c.lang }} ceiling: {{ sweep?.languages[c.lang]?.max_digits_solved ?? "?" }}d, timed out at {{ c.digits }}d</span>
-      <span v-if="showRef && refCurve" class="legend-item"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--text-faint)" stroke-width="1.6" stroke-dasharray="5 4" /></svg> L<sub>N</sub>[½,1] shape · anchored to {{ refCurve.anchor }}</span>
+      <span v-for="l in shown" :key="l" class="legend-item"><span class="dot" :style="{ background: colors[l] }"></span> {{ langLabel(l) }}</span>
+      <span v-for="c in cutoffs" :key="'lg' + c.lang" class="legend-item" style="cursor: default"><b :style="{ color: colors[c.lang] }">✕</b> {{ langLabel(c.lang) }} ceiling: {{ sweep?.languages[c.lang]?.max_digits_solved ?? "?" }}d, timed out at {{ c.digits }}d</span>
+      <span v-if="showRef && refCurve" class="legend-item"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--text-faint)" stroke-width="1.6" stroke-dasharray="5 4" /></svg> L<sub>N</sub>[½,1] shape · anchored to {{ langLabel(refCurve.anchor) }}</span>
     </div>
 
     <div v-if="tip.show" class="tooltip" :style="{ left: tip.x + 14 + 'px', top: tip.y + 14 + 'px' }">

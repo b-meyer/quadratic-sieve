@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import type { Run } from "../metrics";
 import { fmtDate, langNames, shortCommit } from "../metrics";
+import { langLabel } from "../runtimes";
 
 const props = defineProps<{ runs: Run[]; selectedId: string | null }>();
 const emit = defineEmits<{ (e: "select", id: string): void }>();
@@ -56,7 +57,7 @@ function label(r: Run): string {
       </div>
       <div>
         <div class="label">Languages</div>
-        <div class="mono">{{ langNames(current).join(", ") || "—" }}</div>
+        <div class="mono">{{ langNames(current).map(langLabel).join(", ") || "—" }}</div>
       </div>
       <div style="max-width: 320px">
         <div class="label">Machine</div>
