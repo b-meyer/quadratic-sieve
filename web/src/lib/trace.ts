@@ -138,3 +138,6 @@ export function bitsOf(indices: number[], len: number): number[] {
   for (const i of indices) out[i] = 1;
   return out;
 }
+
+/** 15347 → "15,347" (works on decimal strings of any length). */
+export const fmtInt = (s: string | number): string => String(s).replace(/\B(?=(\d{3})+(?!\d))/g, ",");

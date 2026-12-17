@@ -1,57 +1,52 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import AlgoIntro from "../components/algo/AlgoIntro.vue";
-import ScalingExplorer from "../components/algo/ScalingExplorer.vue";
-import StageSieve from "../components/algo/StageSieve.vue";
-import StageNullspace from "../components/algo/StageNullspace.vue";
-import StageSquares from "../components/algo/StageSquares.vue";
+import SecIdea from "../components/algo/SecIdea.vue";
+import SecFactorBase from "../components/algo/SecFactorBase.vue";
+import SecSieve from "../components/algo/SecSieve.vue";
+import SecNullSpace from "../components/algo/SecNullSpace.vue";
+import SecMagic from "../components/algo/SecMagic.vue";
 import { useRoute } from "../lib/route";
-import { SPEC_ALPHA, SPEC_SCALE, type ScalingKnobs } from "../lib/scaling";
-import { loadTraces, useTraces } from "../lib/trace";
+import { MAX_DIGITS, MIN_DIGITS } from "../lib/scaling";
+import { fmtInt, loadTraces, useTraces } from "../lib/trace";
 
 const { doc, loading, error } = useTraces();
 const { route, patch } = useRoute();
 
 const p = route.value.params;
-const digits = ref(Number(p.d) >= 3 && Number(p.d) <= 40 ? Number(p.d) : 11);
-const knobs = ref<ScalingKnobs>({
-  formula: p.f === "asym" ? "asymptotic" : "spec",
-  alpha: Number(p.a) || SPEC_ALPHA,
-  scale: Number(p.s) || SPEC_SCALE,
-  margin: Number(p.k) || 1,
-  qr: p.qr === "1",
-});
-const traceId = ref<string | null>(p.t ?? null);
-const chosen = ref<number[]>([]);
-
 const traces = computed(() => doc.value?.traces ?? []);
+const traceId = ref<string | null>(p.t ?? null);
+// default to the smallest recorded N: every prime, row and bit stays legible
 const trace = computed(() => traces.value.find((t) => t.id === traceId.value) ?? traces.value[0] ?? null);
 
-function firstSplit(): number[] {
-  const t = trace.value;
-  if (!t) return [];
-  const idx = t.first_split_dep ?? 1;
-  return t.elimination.null_space.map((_, j) => j).filter((j) => (idx >> j) & 1);
-}
-watch(trace, () => (chosen.value = firstSplit()), { immediate: true });
+const clamp = (d: number) => Math.max(MIN_DIGITS, Math.min(MAX_DIGITS, d));
+const digits = ref(Number(p.d) >= MIN_DIGITS && Number(p.d) <= MAX_DIGITS ? Number(p.d) : MIN_DIGITS);
+const qr = ref(p.qr === "1");
+const dep = ref(1);
 
-// keep the URL hash in sync (replaceState) so a refresh stays on this view
+function firstDep(): number {
+  const t = trace.value;
+  if (!t) return 1;
+  return t.first_split_dep ?? t.elimination.null_space[0]?.dep_index ?? 1;
+}
 watch(
-  [digits, knobs, trace],
-  () => {
-    const k = knobs.value;
-    const q: Record<string, string> = { d: String(digits.value), t: trace.value?.id ?? "" };
-    if (k.formula === "asymptotic") {
-      q.f = "asym";
-      q.a = k.alpha.toFixed(3);
-      q.s = k.scale.toFixed(2);
-      q.k = k.margin.toFixed(2);
-    }
-    if (k.qr) q.qr = "1";
-    patch(null, q);
+  trace,
+  (t) => {
+    dep.value = firstDep();
+    if (t && !p.d) digits.value = clamp(t.digits);
   },
-  { deep: true },
+  { immediate: true },
 );
+function pick(id: string) {
+  traceId.value = id;
+  const t = traces.value.find((x) => x.id === id);
+  if (t) digits.value = clamp(t.digits);
+}
+
+watch([digits, qr, trace], () => {
+  const q: Record<string, string> = { t: trace.value?.id ?? "", d: String(digits.value) };
+  if (qr.value) q.qr = "1";
+  patch(null, q);
+});
 
 onMounted(() => {
   if (!doc.value) loadTraces();
@@ -59,8 +54,21 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="stack">
-    <AlgoIntro :spec-version="doc?.spec_version ?? null" />
+  <div class="explainer">
+    <header class="hero">
+      <div class="eyebrow">How factoring works · Quadratic Sieve</div>
+      <h1>Factoring by finding two squares</h1>
+      <p class="sub">
+        One number traced end to end — then scaled from 5 to 50 digits. Everything shown is replayed from real runs of the repo's Python implementation; nothing is solved in your browser.
+      </p>
+      <div v-if="trace" class="picker" role="tablist" aria-label="Choose the traced N">
+        <span class="label">Trace</span>
+        <button v-for="t in traces" :key="t.id" role="tab" :class="{ active: t.id === trace.id }" @click="pick(t.id)">{{ fmtInt(t.n) }}</button>
+        <span class="spacer"></span>
+        <span class="chip" :title="doc?.generator">spec v{{ doc?.spec_version }}</span>
+        <span v-if="doc?.git_commit" class="chip mono" title="commit the traces were generated at">{{ doc.git_commit }}</span>
+      </div>
+    </header>
 
     <div v-if="loading && !doc" class="card empty">Loading traces…</div>
     <div v-else-if="error || !trace" class="card" style="border-color: var(--fail)">
@@ -70,51 +78,27 @@ onMounted(() => {
     </div>
 
     <template v-else>
-      <ScalingExplorer v-model:digits="digits" v-model:knobs="knobs" :traces="traces" />
-
-      <section class="card">
-        <div class="row">
-          <div>
-            <div class="eyebrow">Walkthrough of real runs</div>
-            <h2 style="font-size: 18px; margin-top: 2px">Pick a recorded trace</h2>
-          </div>
-          <div class="spacer"></div>
-          <span class="chip">generated {{ doc?.generated_at?.slice(0, 16).replace("T", " ") }} UTC</span>
-          <span v-if="doc?.git_commit" class="chip mono">{{ doc.git_commit }}</span>
-          <span class="chip">{{ doc?.generator }}</span>
-        </div>
-        <div class="picker">
-          <button v-for="t in traces" :key="t.id" :class="{ active: t.id === trace.id }" @click="traceId = t.id">
-            <b class="mono">{{ t.n }}</b>
-            <span>{{ t.digits }} digits · {{ t.M }} × {{ t.B }}</span>
-            <span class="dim">{{ t.p }} × {{ t.q }}</span>
-          </button>
-        </div>
-        <div class="facts">
-          <span class="chip">⌈√N⌉ = {{ trace.sqrt_n_ceil }}</span>
-          <span class="chip">B = {{ trace.B }}</span>
-          <span class="chip">|FB| = {{ trace.factor_base.length }}</span>
-          <span class="chip">M = {{ trace.M }}</span>
-          <span class="chip">scanned {{ trace.sieve.scanned.toLocaleString() }}</span>
-          <span class="chip">relations {{ trace.sieve.relations_found }}</span>
-          <span class="chip">rank {{ trace.elimination.rank }}</span>
-          <span class="chip warn">nullity {{ trace.elimination.nullity }}</span>
-          <span class="chip pass">N = {{ trace.p }} × {{ trace.q }}</span>
-        </div>
-      </section>
-
-      <StageSieve :trace="trace" />
-      <StageNullspace :trace="trace" v-model:chosen="chosen" />
-      <StageSquares :trace="trace" v-model:chosen="chosen" />
+      <SecIdea :trace="trace" />
+      <SecFactorBase :trace="trace" :traces="traces" v-model:digits="digits" v-model:qr="qr" />
+      <SecSieve :trace="trace" :traces="traces" v-model:digits="digits" v-model:qr="qr" />
+      <SecNullSpace :trace="trace" v-model:digits="digits" v-model:qr="qr" v-model:dep="dep" />
+      <SecMagic :trace="trace" v-model:dep="dep" />
+      <footer class="end">
+        That is the whole algorithm: <b>smooth squares → parity matrix → null space → difference of squares → gcd</b>.
+        Source of truth: <code>core/spec/algorithm.md</code> · data: <code>metrics/traces.json</code> from <code>core/trace.py</code>.
+      </footer>
     </template>
   </div>
 </template>
 
 <style scoped>
-.picker { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0 12px; }
-.picker button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 14px; text-align: left; min-width: 170px; }
-.picker button span { font-size: 11.5px; color: var(--text-dim); }
-.picker button.active span { color: var(--accent); }
-.dim { color: var(--text-faint) !important; }
-.facts { display: flex; gap: 6px; flex-wrap: wrap; }
+.explainer { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; padding-bottom: 20px; }
+.hero { padding: 8px 4px 0; }
+.eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--text-faint); font-weight: 700; }
+h1 { font-size: 34px; letter-spacing: -.03em; margin: 4px 0 8px; line-height: 1.15; }
+.sub { margin: 0 0 18px; color: var(--text-dim); font-size: 15.5px; line-height: 1.6; max-width: 720px; }
+.picker { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.picker button { font-family: var(--font-mono); font-size: 12.5px; padding: 5px 13px; border-radius: 999px; }
+.end { text-align: center; color: var(--text-dim); font-size: 13.5px; line-height: 1.7; padding: 6px 20px 0; }
+.end b { color: var(--text); }
 </style>

@@ -1,59 +1,90 @@
-// Formula-only scaling functions B(N), M(N) from core/spec/algorithm.md stage 1.
-// Nothing here factors anything: it only evaluates the closed-form bound for a given input size.
+// Formula-only scaling math for the Algorithm page (spec v1 stage 1 + simple cost models).
+// Nothing here factors anything: it evaluates closed forms for an input of d digits.
 
+export const MIN_DIGITS = 5;
+export const MAX_DIGITS = 50;
 export const SPEC_ALPHA = Math.SQRT2 / 4;
 export const SPEC_SCALE = 1.25;
 
-export interface ScalingKnobs {
-  formula: "spec" | "asymptotic";
-  alpha: number;
-  scale: number;
-  /** M = ⌈k · |FB|⌉ + 1 (k = 1 is the spec's M = B + 1) */
-  margin: number;
-  qr: boolean;
-}
-
-export const specKnobs = (): ScalingKnobs => ({ formula: "spec", alpha: SPEC_ALPHA, scale: SPEC_SCALE, margin: 1, qr: false });
-
-/** ln N for N ≈ 10^(digits − 1) · 3.16 (mid-decade), i.e. a typical d-digit number. */
-export function lnNFromDigits(digits: number): number {
-  return (digits - 0.5) * Math.LN10;
-}
+/** ln N for a "typical" d-digit N (mid-decade, 10^(d−0.5)). */
+export const lnNFromDigits = (digits: number): number => (digits - 0.5) * Math.LN10;
 
 /** L(N) = e^√(ln N · ln ln N) */
-export function lnL(lnN: number): number {
-  return Math.sqrt(lnN * Math.log(lnN));
+export const bigL = (lnN: number): number => Math.exp(Math.sqrt(lnN * Math.log(lnN)));
+
+/** The n-th prime (1-based), exact, by a small sieve. */
+export function nthPrime(n: number): number {
+  if (n < 1) return 2;
+  const limit = Math.max(30, Math.ceil(n * (Math.log(n) + Math.log(Math.max(2, Math.log(n)))) * 1.3) + 10);
+  const sieve = new Uint8Array(limit + 1);
+  let count = 0;
+  for (let i = 2; i <= limit; i++) {
+    if (sieve[i]) continue;
+    if (++count === n) return i;
+    for (let j = i * i; j <= limit; j += i) sieve[j] = 1;
+  }
+  return limit;
 }
 
 export interface Scaled {
+  digits: number;
   lnN: number;
-  lnlnN: number;
   L: number;
-  /** B (number of primes in the v1 factor base) */
+  /** spec v1 B: number of primes in the factor base */
   B: number;
-  /** expected factor-base columns after the optional QR filter */
+  /** columns after the optional QR/Legendre filter (≈ half the odd primes survive; 2 is kept) */
   fb: number;
+  /** relation target: |FB| + 1 rows */
   M: number;
-  alpha: number;
-  scale: number;
+  /** cells in the exponent matrix */
+  cells: number;
+  /** spec v1 reference (no filter) */
+  v1: { fb: number; M: number; cells: number };
+  /** largest prime in the factor base */
+  maxPrime: number;
+  /** dense GF(2) elimination, in 64-bit word XORs: ≈ |FB|²·M/64 */
+  elimOps: number;
+  /** bytes to store the parity matrix (1 bit per cell) */
+  matrixBytes: number;
 }
 
-export function scaleFromLn(lnN: number, k: ScalingKnobs): Scaled {
-  const alpha = k.formula === "spec" ? SPEC_ALPHA : k.alpha;
-  const scale = k.formula === "spec" ? SPEC_SCALE : k.scale;
-  const margin = k.formula === "spec" ? 1 : k.margin;
-  const l = lnL(lnN);
-  const B = Math.max(1, Math.trunc(scale * Math.exp(l * alpha)));
-  // about half of the odd primes have (N/p) = 1; 2 is always kept
-  const fb = k.qr ? Math.max(1, 1 + Math.ceil((B - 1) / 2)) : B;
-  const M = Math.ceil(margin * fb) + 1;
-  return { lnN, lnlnN: Math.log(lnN), L: Math.exp(l), B, fb, M, alpha, scale };
+export function scaleAt(digits: number, qr: boolean): Scaled {
+  const lnN = lnNFromDigits(digits);
+  const L = bigL(lnN);
+  const B = Math.max(1, Math.trunc(SPEC_SCALE * Math.pow(L, SPEC_ALPHA)));
+  const fb = qr ? 1 + Math.ceil((B - 1) / 2) : B;
+  const M = fb + 1;
+  return {
+    digits,
+    lnN,
+    L,
+    B,
+    fb,
+    M,
+    cells: fb * M,
+    v1: { fb: B, M: B + 1, cells: B * (B + 1) },
+    maxPrime: nthPrime(B),
+    elimOps: (fb * fb * M) / 64,
+    matrixBytes: (fb * M) / 8,
+  };
 }
 
-export const scaleFromDigits = (digits: number, k: ScalingKnobs): Scaled => scaleFromLn(lnNFromDigits(digits), k);
+export function fmtCount(n: number): string {
+  if (n < 1e4) return Math.round(n).toLocaleString();
+  const units: [number, string][] = [[1e12, "trillion"], [1e9, "billion"], [1e6, "million"], [1e3, "thousand"]];
+  for (const [v, name] of units) if (n >= v) return (n / v).toFixed(n / v < 10 ? 1 : 0) + " " + name;
+  return String(n);
+}
 
-/** exact ln N from a decimal string (works for any length) */
-export function lnOfDecimal(n: string): number {
-  const head = n.slice(0, 15);
-  return Math.log(Number(head)) + (n.length - head.length) * Math.LN10;
+export function fmtBytes(b: number): string {
+  if (b < 1024) return Math.ceil(b) + " B";
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + " KiB";
+  return (b / 1024 / 1024).toFixed(1) + " MiB";
+}
+
+/** Rough feel for dense elimination time at ~10^9 word-XORs per second. */
+export function elimFeel(ops: number): { label: string; cls: "pass" | "warn" | "fail" } {
+  if (ops < 1e7) return { label: "instant", cls: "pass" };
+  if (ops < 1e10) return { label: "seconds", cls: "warn" };
+  return { label: "minutes or more", cls: "fail" };
 }
