@@ -1,8 +1,11 @@
-"""Quadratic Sieve factorizer implementing core/spec/algorithm.md (spec_version 1).
+"""Quadratic Sieve factorizer implementing core/spec/algorithm.md (spec_version 2).
 
-Stage numbering below matches the spec exactly. Python `int` is
-arbitrary-precision, so a single factorizer covers the C# `UInt64Factorizer`
-and `BigIntegerFactorizer`.
+`QuadraticSieveFactorizer.factor` runs the v2 pipeline (guards, then `sieve.py`).
+The small stage functions further down are the v1 reference stages (Goedel scan,
+RREF null-space enumeration); `core/trace.py` replays them to feed the Algorithm
+visualizer, and they stay valid building blocks (same math, different search).
+Python `int` is arbitrary-precision, so a single factorizer covers the C#
+`UInt64Factorizer` and `BigIntegerFactorizer`.
 """
 
 from __future__ import annotations
@@ -12,7 +15,8 @@ from collections.abc import Iterator
 
 from . import gf2
 from .errors import FactorizationFailedError, InvalidInputError
-from .intmath import is_perfect_square, is_probable_prime, isqrt
+from .intmath import is_perfect_square, is_probable_prime, isqrt, smallest_small_factor
+from .sieve import sieve_factor
 from .primes import first_primes
 from .types import Factorization, GodelRelation
 
@@ -131,24 +135,20 @@ class QuadraticSieveFactorizer:
         if isinstance(n, bool) or not isinstance(n, int) or n < 2:
             raise InvalidInputError(f"N must be an integer >= 2, got {n!r}")
 
-        # Stage 0 guards (spec "Preconditions"): cases the bare sieve cannot handle.
-        if is_probable_prime(n):
+        # Spec v2 guards (section 2), in order.
+        if is_probable_prime(n):  # includes n == 2
             return Factorization(n, 1, n)
         if n % 2 == 0:
             return Factorization(n, 2, n // 2)
+        small = smallest_small_factor(n)
+        if small is not None:
+            return Factorization(n, small, n // small)
         if is_perfect_square(n):
             root = isqrt(n)
             return Factorization(n, root, root)
 
-        bound = smoothness_bound(n)  # stage 1
-        factor_base = build_factor_base(bound)  # stage 2
-        relations = find_relations(n, factor_base, bound + 1)  # stage 3
-        for dependency in dependencies(relations, bound):  # stages 4-5
-            x, y = congruence_of_squares(n, factor_base, relations, dependency)  # stage 6
-            d = extract_factor(n, x, y)  # stage 7
-            if d is not None:
-                return Factorization(n, d, n // d)
-        raise FactorizationFailedError(f"no dependency produced a non-trivial factor of N={n}")
+        d = sieve_factor(n)  # stages 1-7 (v2)
+        return Factorization(n, d, n // d)
 
 
 def factor(n: int) -> Factorization:

@@ -53,3 +53,59 @@ def is_probable_prime(n: int) -> bool:
         else:
             return False
     return True
+
+
+# --- Spec v2 helpers ---------------------------------------------------------
+def primes_upto(limit: int) -> list[int]:
+    """All primes <= limit (Sieve of Eratosthenes on a bytearray)."""
+    if limit < 2:
+        return []
+    flags = bytearray(b"\x01") * (limit + 1)
+    flags[0] = flags[1] = 0
+    for i in range(2, math.isqrt(limit) + 1):
+        if flags[i]:
+            flags[i * i :: i] = bytes(len(range(i * i, limit + 1, i)))
+    return [i for i, f in enumerate(flags) if f]
+
+
+# Spec v2 guard 3: trial division by every prime below this bound.
+TRIAL_DIVISION_BOUND = 100
+SMALL_PRIMES = tuple(primes_upto(TRIAL_DIVISION_BOUND - 1))
+
+
+def smallest_small_factor(n: int) -> int | None:
+    """Smallest prime p < TRIAL_DIVISION_BOUND dividing n with p < n, else None."""
+    for p in SMALL_PRIMES:
+        if p >= n:
+            return None
+        if n % p == 0:
+            return p
+    return None
+
+
+def sqrt_mod_prime(a: int, p: int) -> int | None:
+    """Tonelli-Shanks: r with r*r = a (mod p) for an odd prime p, or None if a is a non-residue."""
+    a %= p
+    if a == 0:
+        return 0
+    if pow(a, (p - 1) // 2, p) != 1:
+        return None
+    if p % 4 == 3:
+        return pow(a, (p + 1) // 4, p)
+    q, s = p - 1, 0
+    while q % 2 == 0:
+        q //= 2
+        s += 1
+    z = 2
+    while pow(z, (p - 1) // 2, p) != p - 1:  # least quadratic non-residue
+        z += 1
+    m, c, t, r = s, pow(z, q, p), pow(a, q, p), pow(a, (q + 1) // 2, p)
+    while t != 1:
+        i, t2 = 0, t
+        while t2 != 1:
+            t2 = t2 * t2 % p
+            i += 1
+        b = pow(c, 1 << (m - i - 1), p)
+        m, c = i, b * b % p
+        t, r = t * c % p, r * b % p
+    return r

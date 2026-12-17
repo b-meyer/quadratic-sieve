@@ -23,7 +23,16 @@ import qsp  # noqa: E402
 from helpers import load_isqrt_vectors, load_vectors  # noqa: E402
 from qsp import cli, factorizer, gf2  # noqa: E402
 from qsp.errors import FactorizationFailedError, InvalidInputError  # noqa: E402
-from qsp.intmath import enumerate_to, is_perfect_square, is_probable_prime, isqrt  # noqa: E402
+from qsp import sieve  # noqa: E402
+from qsp.intmath import (  # noqa: E402
+    enumerate_to,
+    is_perfect_square,
+    is_probable_prime,
+    isqrt,
+    primes_upto,
+    smallest_small_factor,
+    sqrt_mod_prime,
+)
 from qsp.primes import (  # noqa: E402
     InMemoryPrimeSource,
     PrimeSource,
@@ -269,10 +278,7 @@ class FactorizerVectorTests(unittest.TestCase):
                         sieve.factor(cli.parse_n(vec["n"]))
                     continue
                 n = int(vec["n"])
-                if "python" in vec.get("known_failures", {}):  # documented algorithmic limit
-                    with self.assertRaises(FactorizationFailedError):
-                        sieve.factor(n)
-                    continue
+                self.assertNotIn("known_failures", vec)  # spec v2: every vector is a real PASS
                 result = sieve.factor(n)
                 self.assertEqual(result.n, n)
                 self.assertEqual(result.p * result.q, n)
@@ -300,34 +306,38 @@ class EdgeCaseTests(unittest.TestCase):
         self.assertTrue(issubclass(FactorizationFailedError, ArithmeticError))
 
     def test_all_small_n_are_handled(self):
-        """Primes are trivial; composites split (non-trivially) or raise FactorizationFailedError."""
-        for n in range(2, 600):
+        """Spec v2: primes are trivial and every composite splits non-trivially (no failures)."""
+        for n in range(2, 3000):
             with self.subTest(n=n):
-                try:
-                    result = self.sieve.factor(n)
-                except FactorizationFailedError:
-                    self.assertFalse(naive_is_prime(n))
-                    continue
+                result = self.sieve.factor(n)
                 self.assertEqual(result.p * result.q, n)
                 self.assertEqual(result.is_trivial, naive_is_prime(n))
                 if not result.is_trivial:
                     self.assertTrue(1 < result.p < n and 1 < result.q < n)
 
-    def test_small_odd_semiprime_limits_match_the_reference(self):
-        """Pins the reference's behaviour: only these odd semiprimes < 3000 do not split
-        (the C# reference returns (N, 1) for each of them)."""
+    def test_every_small_odd_semiprime_splits(self):
+        """v1 could not split 69, 785, 1671, 2743; v2 splits every odd semiprime < 3000."""
         primes = [p for p in range(3, 1000) if naive_is_prime(p)]
-        failures = set()
         for i, p in enumerate(primes):
             for q in primes[i + 1 :]:
                 n = p * q
                 if n >= 3000:
                     break
-                try:
+                with self.subTest(n=n):
                     self.assertEqual(set(self.sieve.factor(n).factors), {p, q})
-                except FactorizationFailedError:
-                    failures.add(n)
-        self.assertEqual(failures, {69, 785, 1671, 2743})
+
+    def test_trial_division_guard(self):
+        self.assertEqual(self.sieve.factor(69).factors, (3, 23))
+        self.assertEqual(self.sieve.factor(2743).factors, (13, 211))
+        self.assertEqual(self.sieve.factor(3 * 1000003).factors, (3, 1000003))
+
+    def test_n_equals_two_is_prime(self):
+        self.assertEqual(self.sieve.factor(2).factors, (1, 2))
+
+    def test_odd_composite_with_three_large_primes(self):
+        n = 101 * 103 * 107
+        result = self.sieve.factor(n)
+        self.assertTrue(1 < result.p < n and result.p * result.q == n)
 
     def test_even_composite_uses_two(self):
         self.assertEqual(self.sieve.factor(6).factors, (2, 3))
@@ -343,7 +353,118 @@ class EdgeCaseTests(unittest.TestCase):
         self.assertEqual(set(qsp.factor(10403).factors), {101, 103})
 
     def test_spec_version_exported(self):
-        self.assertEqual(qsp.SPEC_VERSION, 1)
+        self.assertEqual(qsp.SPEC_VERSION, 2)
+
+
+class SpecV2Tests(unittest.TestCase):
+    def test_primes_upto(self):
+        self.assertEqual(primes_upto(1), [])
+        self.assertEqual(primes_upto(100), PRIMES_BELOW_100)
+        self.assertEqual(len(primes_upto(10000)), 1229)
+
+    def test_smallest_small_factor(self):
+        self.assertEqual(smallest_small_factor(69), 3)
+        self.assertEqual(smallest_small_factor(2743), 13)
+        self.assertIsNone(smallest_small_factor(101 * 103))
+        self.assertIsNone(smallest_small_factor(7))  # p < n only
+
+    def test_sqrt_mod_prime_all_residues(self):
+        for p in [3, 5, 7, 11, 13, 17, 41, 97, 193, 257, 7681, 65537, 2**31 - 1]:
+            sample = range(p) if p < 300 else range(0, p, max(1, p // 300))
+            for a in sample:
+                r = sqrt_mod_prime(a, p)
+                if r is None:
+                    self.assertEqual(pow(a, (p - 1) // 2, p), p - 1, (a, p))  # non-residue
+                else:
+                    self.assertEqual(r * r % p, a % p, (a, p))
+
+    def test_prime_bound_grows(self):
+        self.assertEqual(sieve.prime_bound(10403), 30)
+        self.assertGreater(sieve.prime_bound(10**21), sieve.prime_bound(10**12))
+
+    def test_factor_base_is_legendre_filtered_with_roots(self):
+        n = 10403
+        primes, roots = sieve.build_factor_base(n, 100)
+        self.assertEqual(primes[0], 2)
+        for p, r in zip(primes, roots):
+            self.assertEqual((r * r - n) % p, 0)
+            if p > 2:
+                self.assertEqual(pow(n % p, (p - 1) // 2, p), 1)
+        for p in primes_upto(100):
+            if p > 2 and p not in primes:
+                self.assertEqual(pow(n % p, (p - 1) // 2, p), p - 1)
+
+    def test_factor_base_reports_prime_dividing_n(self):
+        with self.assertRaises(sieve.FactorFound) as ctx:
+            sieve.build_factor_base(1009 * 1013, 1100)
+        self.assertEqual(ctx.exception.divisor, 1009)
+
+    def test_log_sieve_finds_every_smooth_value(self):
+        import math
+
+        n = 7944981602881637
+        primes, roots = sieve.build_factor_base(n, 500)
+        logs = [math.log2(p) for p in primes]
+        primorial = math.prod(primes)
+        start, size = isqrt(n) + 1, 4096
+        hits = sieve._sieve_block(n, start, size, primes, roots, logs, 4 + 1.5 * math.log2(500))
+        truth = [i for i in range(size) if sieve._factor_over_base((start + i) ** 2 - n, primes, primorial)]
+        self.assertTrue(set(truth) <= set(hits))
+        self.assertLess(len(hits), size // 4)  # only a small fraction is trial-factored
+
+    def test_incremental_basis_reports_null_space(self):
+        rnd = random.Random(5)
+        rows = [rnd.getrandbits(12) for _ in range(40)]
+        basis = gf2.IncrementalBasis()
+        deps = [d for r in rows if (d := basis.add(r)) is not None]
+        self.assertEqual(len(deps) + basis.rank, 40)
+        self.assertLessEqual(basis.rank, 12)
+        for dep in deps:
+            acc = 0
+            for j in range(40):
+                if dep >> j & 1:
+                    acc ^= rows[j]
+            self.assertEqual(acc, 0)
+        self.assertEqual(len(set(deps)), len(deps))
+
+    def test_incremental_basis_handles_nullity_beyond_31(self):
+        basis = gf2.IncrementalBasis()
+        deps = [basis.add(0) for _ in range(70)]  # 70 zero vectors: nullity 70, no shift needed
+        self.assertTrue(all(d is not None for d in deps))
+        self.assertEqual(deps[69], 1 << 69)
+
+    def test_high_nullity_vectors_split(self):
+        for n in (3000001570000187, 140739635773439):
+            result = qsp.factor(n)
+            self.assertEqual(result.p * result.q, n)
+            self.assertTrue(1 < result.p < n)
+
+    def test_widening_the_bound_recovers_from_a_tiny_one(self):
+        for n in (10403, 14351, 1022117, 100160063, 7944981602881637):
+            with self.subTest(n=n):
+                d = sieve.sieve_factor(n, bound=3)
+                self.assertTrue(1 < d < n and n % d == 0)
+
+    def test_sieve_factor_fails_cleanly_when_budget_exhausted(self):
+        old = sieve.MAX_BOUND_DOUBLINGS
+        sieve.MAX_BOUND_DOUBLINGS = 1
+        try:
+            with self.assertRaises(FactorizationFailedError):
+                sieve.sieve_factor(7944981602881637, bound=3)
+        finally:
+            sieve.MAX_BOUND_DOUBLINGS = old
+
+    def test_random_semiprimes_roundtrip(self):
+        rnd = random.Random(2026)
+        primes = [p for p in primes_upto(60000) if p > 100]
+        for _ in range(60):
+            p, q = rnd.choice(primes), rnd.choice(primes)
+            n = p * q
+            with self.subTest(n=n):
+                result = qsp.factor(n)
+                self.assertEqual(result.p * result.q, n)
+                if p != q:
+                    self.assertEqual(set(result.factors), {p, q})
 
 
 class CliTests(unittest.TestCase):
@@ -395,3 +516,4 @@ class CliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -1,7 +1,7 @@
 # QSP — Python
 
 Stdlib-only Python (3.11+, developed on 3.13) implementation of the Quadratic Sieve
-specified in [`core/spec/algorithm.md`](../../core/spec/algorithm.md) (spec_version 1).
+specified in [`core/spec/algorithm.md`](../../core/spec/algorithm.md) (spec_version 2).
 Python `int` is arbitrary precision, so one factorizer replaces the C#
 `UInt64Factorizer` + `BigIntegerFactorizer` pair.
 
@@ -9,8 +9,9 @@ Python `int` is arbitrary precision, so one factorizer replaces the C#
 
 ```
 qsp/
-  factorizer.py   stages 1-7 as small functions + QuadraticSieveFactorizer (guards, orchestration)
-  gf2.py          stages 4-5: parity matrix, RREF over GF(2) (rows are int bitsets), null-space enumeration
+  factorizer.py   QuadraticSieveFactorizer (v2 guards + orchestration) and the v1 reference stage functions core/trace.py replays
+  sieve.py        spec v2 stages 1-7: Legendre factor base, Tonelli-Shanks roots, log-sieve, online dependencies, adaptive bound
+  gf2.py          stages 4-5: IncrementalBasis (bit-packed, online null space) + the v1 RREF helpers used by the tracer
   primes.py       PrimeSource protocol, InMemory / Sieve-of-Eratosthenes sources, first_primes
   intmath.py      isqrt, perfect-square test, Miller-Rabin, enumerate_to
   types.py        GodelRelation, Factorization
@@ -46,17 +47,17 @@ QSP_TIER=all python3 -m unittest discover -s langs/python/tests  # + standard ve
 python3 core/verify.py --lang python --tier all                  # CLI conformance + timings
 ```
 
-## Notes on fidelity
+## Notes on the algorithm (spec v2)
 
-- Same factor base (first B primes), same relation order (k from isqrt N), same RREF and
-  dependency enumeration order as the C# reference, so results match it on every input where
-  it terminates correctly.
-- Smoothness is tested with a few C-level `gcd`s against the factor-base product instead of
-  trial division by every prime (same relation set, ~6x faster in CPython).
-- Differences from the reference (see the spec's "Reference deviations"): guards for
-  invalid / prime / even / square inputs, `r = 0` candidates skipped, and a
-  64-bit-safe dependency counter (C# `1 << Nullity` overflows at nullity >= 31, which makes
-  it return `(1, N)` for e.g. `3000001570000187`).
+- Guards in spec order: invalid, Miller-Rabin prime, even, trial division by primes < 100, perfect square.
+- Factor base = primes <= B with (N/p) = 1, one Tonelli-Shanks root each; log-sieve over blocks of
+  1024..32768 positions, exact smoothness check on hits only.
+- GF(2): relation parity vectors are Python ints; `gf2.IncrementalBasis` reports each null-space
+  basis vector the moment it appears. Basis vectors are tested first, then pair/triple XORs; there is
+  no `1 << nullity`, so any nullity (>= 31 included) works.
+- Adaptive fallback: when the candidate budget runs out the bound B doubles (at most 10 times).
+- `factorizer.py` still carries the v1 stage functions (Goedel scan, RREF enumeration) because
+  `core/trace.py` replays them for the Algorithm page; `metrics/traces.json` is unaffected.
 - Not ported: the SQL Server prime source (C#-only; the `PrimeSource` protocol is the extension point).
 
 ## Baseline timings

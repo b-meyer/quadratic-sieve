@@ -88,3 +88,39 @@ def null_space_vectors(reduced: Rref) -> Iterator[int]:
             if (row & vec).bit_count() & 1:
                 vec |= 1 << pivot_col
         yield vec
+
+
+class IncrementalBasis:
+    """Spec v2 stage 5: bit-packed GF(2) elimination that reports dependencies online.
+
+    Each relation's parity vector is a Python int bitset (bit i = exponent of FB[i] is odd).
+    `add` reduces it against the pivot rows (pivot = highest set bit); if it reduces to zero
+    the combination of relations that produced the zero vector is returned as a bitset over
+    relation indices (bit j = relation j, numbered in the order `add` was called). Every
+    such dependency is a distinct null-space basis vector, so nullity of any size works and
+    no `1 << nullity` is ever formed.
+    """
+
+    __slots__ = ("_rows", "count")
+
+    def __init__(self) -> None:
+        self._rows: dict[int, tuple[int, int]] = {}
+        self.count = 0
+
+    @property
+    def rank(self) -> int:
+        return len(self._rows)
+
+    def add(self, parity: int) -> int | None:
+        history = 1 << self.count
+        self.count += 1
+        rows = self._rows
+        while parity:
+            pivot = parity.bit_length() - 1
+            row = rows.get(pivot)
+            if row is None:
+                rows[pivot] = (parity, history)
+                return None
+            parity ^= row[0]
+            history ^= row[1]
+        return history
