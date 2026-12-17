@@ -40,7 +40,16 @@ const B = computed(() => fb.value.length);
 const M = computed(() => props.trace.M);
 const rels = computed(() => props.trace.relations);
 const el = computed(() => props.trace.elimination);
-const fr = computed(() => el.value.frames.map((f) => f.map((r) => Array.from(r, (ch): number => (ch === "1" ? 1 : 0)))));
+const fr = computed(() => {
+  const bits = (r: string): number[] => Array.from(r, (ch): number => (ch === "1" ? 1 : 0));
+  const out: number[][][] = [el.value.parity_matrix.map(bits)];
+  for (const d of el.value.frame_deltas) {
+    const nx = out[out.length - 1].slice();
+    for (const [i, r] of d) nx[i] = bits(r);
+    out.push(nx);
+  }
+  return out;
+});
 const ident = computed(() => {
   const out: number[][] = [Array.from({ length: B.value }, (_, i) => i)];
   for (const st of el.value.steps) {
@@ -56,6 +65,8 @@ const relX = computed(() => rels.value.map((r) => fmtInt(r.x)));
 const relQ = computed(() => rels.value.map((r) => fmtInt(r.q)));
 
 // ---------- layout ----------
+// dense heat-map mode (e.g. 97 x 98 at 18 digits): cells too small for numerals, so state is carried by colour alone
+const dense = computed(() => Math.max(B.value, M.value) > 44);
 const wide = computed(() => sw.value >= 860);
 const SIDE = computed(() => (wide.value ? Math.round(Math.max(290, Math.min(400, sw.value * 0.31))) : 0));
 const PNH = computed(() => (wide.value ? 0 : 210));
@@ -64,14 +75,16 @@ const regH = computed(() => sh.value - PNH.value);
 const PAD = 14, TS = 76, LFS = 12;
 const PH = computed(() => (Math.max(B.value, M.value) > 14 ? 38 : 48));
 const LW = computed(() => Math.max(70, Math.round(Math.max(...relX.value.map((s) => s.length), 6) * LFS * 0.62 + 18)));
-const RW = computed(() => Math.round(Math.max(...relQ.value.map((s) => s.length), 6) * LFS * 0.62 + 20));
+const RW = computed(() => (dense.value ? 92 : Math.round(Math.max(...relQ.value.map((s) => s.length), 6) * LFS * 0.62 + 20)));
 const availW = computed(() => regW.value - 2 * PAD - LW.value - RW.value);
 const availH = computed(() => regH.value - 2 * PAD - TS - PH.value - 12);
 const nH = computed(() => Math.max(M.value + 2.5, B.value + 2));
-const cell = computed(() => Math.max(13, Math.min(92, Math.floor(Math.min(availW.value / Math.max(B.value, M.value), availH.value / nH.value)))));
+const cellRaw = computed(() => Math.min(availW.value / Math.max(B.value, M.value), availH.value / nH.value));
+const cell = computed(() => (cellRaw.value < 12 ? Math.max(3, Math.floor(cellRaw.value * 2) / 2) : Math.min(92, Math.floor(cellRaw.value))));
 const gap = computed(() => (cell.value >= 30 ? 3 : cell.value >= 18 ? 2 : 1));
 const box = computed(() => cell.value - gap.value);
-const cfs = computed(() => Math.max(10, Math.min(30, Math.round(cell.value * 0.5))));
+const kLab = computed(() => Math.max(1, Math.ceil(18 / cell.value)));
+const cfs = computed(() => (dense.value ? 0 : Math.max(10, Math.min(30, Math.round(cell.value * 0.5)))));
 const gx = computed(() => PAD + LW.value + Math.max(0, (availW.value - Math.max(B.value, M.value) * cell.value) / 2));
 const gy = computed(() => PAD + TS + PH.value + 12 + Math.max(0, ((availH.value - nH.value * cell.value) / 2) * 0.7));
 const hdrY = computed(() => gy.value - PH.value - 6);
@@ -327,7 +340,7 @@ const vecCols = computed(() => new Set(nullsP.value > 0 && es.value.k >= steps.v
 const rankSoFar = computed(() => steps.value.slice(0, es.value.k).filter((s) => s.pivot_row >= 0).length);
 
 // ---------- SVG overlay: chips, tracks, connectors ----------
-const lbFs = computed(() => Math.max(8, Math.min(16, Math.round(cell.value * 0.5))));
+const lbFs = computed(() => (dense.value ? 11 : Math.max(8, Math.min(16, Math.round(cell.value * 0.5)))));
 const lbTxt = (n: number) => (cell.value < 22 ? String(n) : "r" + n);
 // ---------- sieve scanner (sidebar) → smooth hit flies into its row ----------
 const chipS = computed(() => Math.max(20, Math.min(26, cell.value * 0.9)));
@@ -424,11 +437,12 @@ const peel = computed(() => {
   const nv = el.value.null_space.length;
   if (nullsP.value <= 0 || inMagic.value) return [];
   const w = 66;
-  const per = Math.max(1, Math.floor((M.value * cell.value) / w));
+  const x0 = dense.value ? gx.value - LW.value + 8 : gx.value; // dense heat-maps are narrow: let the chips use the label gutters too
+  const per = Math.max(1, Math.floor((dense.value ? M.value * cell.value + LW.value + RW.value - 24 : M.value * cell.value) / w));
   return el.value.null_space.map((v, k) => {
     const t = ease(clamp01(nullsP.value * (nv + 1.2) - k * 0.9));
     const sx = gx.value + v.free_column * cell.value + cell.value / 2, sy = hdrY.value + PH.value / 2;
-    const tx = gx.value + (k % per) * w + w / 2, ty = gy.value + B.value * cell.value + 18 + Math.floor(k / per) * 28;
+    const tx = x0 + (k % per) * w + w / 2, ty = gy.value + B.value * cell.value + 18 + Math.floor(k / per) * 28;
     return { name: v.name, n: v.relations.length, x: lerp(sx, tx, t), y: lerp(sy, ty, t), op: clamp01(t * 3) * (1 - magicIn.value), cur: k === curVec.value };
   });
 });
@@ -480,7 +494,7 @@ const freeCols = computed(() => el.value.free_columns);
 </script>
 
 <template>
-  <div ref="root" class="stage" :style="ckVars">
+  <div ref="root" class="stage" :class="{ dense }" :style="ckVars">
     <!-- BEAT 0: N enters, then travels up into the board -->
     <div class="nbig" :style="{ width: regW + 'px', opacity: 1 - sg(nTravel, 0.7, 1), transform: 'translateY(' + (-(sh / 2 - 46) * ease(nTravel)) + 'px) scale(' + lerp(1, 0.3, ease(nTravel)) + ')', pointerEvents: 'none' }">
       <div class="nlabel">The number to factor</div>
@@ -528,12 +542,12 @@ const freeCols = computed(() => el.value.free_columns);
         <b class="mono">{{ t.p }}</b><small>{{ t.sym }}</small>
       </div>
       <!-- relation labels (x at left → r_i on top) -->
-      <div v-for="l in relLabels" :key="'l' + l.i" class="rlab" :class="{ lit: l.lit > 0.5, anc: l.anc > 0 }"
+      <div v-for="l in relLabels" :key="'l' + l.i" class="rlab" :class="{ lit: l.lit > 0.5, anc: l.anc > 0, skip: dense && l.i % kLab !== 0 && l.lit <= 0.5 && l.glow <= 0.2 }"
         :style="{ left: l.left + 'px', top: l.top + 'px', width: l.w + 'px', height: l.h + 'px', fontSize: LFS + 'px' }">
         <span class="lx mono" :style="{ opacity: l.xOp * (l.hasX ? 1 : 0.55 + 0.45 * l.anc), color: l.glow > 0.2 ? 'var(--accent)' : undefined, fontWeight: l.glow > 0.2 || l.lit > 0.5 ? 700 : 500 }">{{ l.txt }}</span>
         <span class="lr mono" :style="{ opacity: l.rOp, fontSize: lbFs + 'px' }">{{ lbTxt(l.i + 1) }}</span>
       </div>
-      <div v-for="q in qLabels" :key="'q' + q.i" class="qlab mono" :style="{ left: gx + B * cell + 10 + 'px', top: q.y + 'px', height: box + 'px', lineHeight: box + 'px', opacity: q.op, fontSize: LFS + 'px' }">{{ relQ[q.i] }}</div>
+      <div v-for="q in (dense ? [] : qLabels)" :key="'q' + q.i" class="qlab mono" :style="{ left: gx + B * cell + 10 + 'px', top: q.y + 'px', height: box + 'px', lineHeight: box + 'px', opacity: q.op, fontSize: LFS + 'px' }">{{ relQ[q.i] }}</div>
 
       <!-- S layer: relations × primes (exponents → parity, then flies to the transpose) -->
       <div class="slayer" :style="{ opacity: sOp }">
@@ -557,12 +571,12 @@ const freeCols = computed(() => el.value.free_columns);
       <!-- E layer: B × M parity matrix, row swaps and XORs -->
       <div class="elayer" :style="{ opacity: eOp }">
         <div class="ecol" :style="{ left: gx + Math.max(0, eState.col) * cell + 'px', top: gy - 4 + 'px', width: box + 'px', height: B * cell + 'px', opacity: colBand }"></div>
-        <div v-for="c in M" :key="'h' + c" class="eh" :class="[colState(c - 1), { vr: vecCols.has(c - 1) }]" :style="{ left: gx + (c - 1) * cell + 'px', top: hdrY + 'px', width: box + 'px', height: PH + 'px' }">
+        <div v-for="c in M" :key="'h' + c" class="eh" :class="[colState(c - 1), { vr: vecCols.has(c - 1), skip: dense && (c - 1) % kLab !== 0 }]" :style="{ left: gx + (c - 1) * cell + 'px', top: hdrY + 'px', width: box + 'px', height: PH + 'px' }">
           <b class="mono" :style="{ fontSize: lbFs + 'px' }">{{ lbTxt(c) }}</b><i></i>
         </div>
         <div v-for="r in eState.rows" :key="'s' + r.s" class="strip" :class="r.cls"
           :style="{ transform: 'translate(' + gx + 'px,' + (gy + r.y * cell) + 'px)', width: M * cell + 'px', height: box + 'px', '--pulse': String(Math.sin(Math.PI * eState.xorU)) }">
-          <div class="elab mono" :class="{ cut: !fb[r.label].kept_by_qr_filter }" :style="{ width: LW - 8 + 'px', left: -LW + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: Math.max(11, Math.min(18, pfs + 2)) + 'px' }">{{ fb[r.label].p }}</div>
+          <div class="elab mono" :class="{ cut: !fb[r.label].kept_by_qr_filter, skip: dense && Math.round(r.y) % kLab !== 0 }" :style="{ width: LW - 8 + 'px', left: -LW + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: Math.max(11, Math.min(18, pfs + 2)) + 'px' }">{{ fb[r.label].p }}</div>
           <div v-for="c in M" :key="c" class="ec mono" :class="{ one: r.bits[c - 1] === 1, fl: r.mask !== null && r.mask[c - 1] === 1 && eState.xorU > 0 && eState.xorU < 1, vt: vecCols.has(c - 1) }"
             :style="{ left: (c - 1) * cell + 'px', width: box + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: cfs + 'px' }">{{ r.bits[c - 1] }}</div>
         </div>
@@ -743,6 +757,12 @@ const freeCols = computed(() => el.value.free_columns);
 .ptile b { color: var(--accent); font-weight: 800; line-height: 1.1; } .ptile small { font-size: 11px; color: var(--text-dim); line-height: 1.2; }
 .ptile.cut { background: var(--bg-elev-2); border-color: var(--border); } .ptile.cut b { color: var(--text-faint); text-decoration: line-through; }
 .rlab { position: absolute; display: flex; align-items: center; justify-content: flex-end; z-index: 3; color: var(--text-dim); white-space: nowrap; }
+.stage.dense .ptile b, .stage.dense .ptile small { display: none; } .stage.dense .ptile { border-radius: 2px; }
+.stage.dense .sc, .stage.dense .ec { border-width: 0; border-radius: 1px; }
+.stage.dense .sc.has { background: color-mix(in srgb, var(--accent) 55%, var(--bg-elev-2)); }
+.stage.dense .sc .ex, .stage.dense .sc .pb { font-size: 0; }
+.stage.dense .eh i { height: 3px; } .stage.dense .strip.piv, .stage.dense .strip.swp, .stage.dense .strip.tgt { border-radius: 2px; }
+.rlab.skip .lx, .rlab.skip .lr, .elab.skip, .eh.skip b { visibility: hidden; }
 .rlab .lx { position: absolute; right: 0; } .rlab .lr { position: absolute; left: 0; right: 0; text-align: center; color: var(--text); font-weight: 700; }
 .qlab { position: absolute; color: var(--text-dim); white-space: nowrap; z-index: 3; }
 /* cells */

@@ -84,8 +84,8 @@ export interface Trace {
     cols: number;
     parity_matrix: string[];
     steps: ElimStep[];
-    /** frames[s] = matrix rows (strings of 0/1) after s columns were processed */
-    frames: string[][];
+    /** frame s+1 = frame s with these [row, "0/1 string"] replacements; frame 0 is parity_matrix (frame s = matrix after s columns were processed) */
+    frame_deltas: [number, string][][];
     rref: string[];
     rank: number;
     nullity: number;

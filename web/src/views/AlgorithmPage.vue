@@ -70,7 +70,10 @@ const beatVh = computed<number[]>(() => {
   const recipes = t.square_pairs.filter((q) => q.basis.length === 1);
   const first = t.first_split_dep;
   const wi = Math.max(0, recipes.findIndex((q) => q.dep_index === first));
-  return [120, 150, 150, 150 + 15 * t.M, Math.max(300, Math.round((18 * units) / 0.57)), 170 + 85 * (wi + 1)];
+  // past ~40 rows / pivot units the pace per step eases (dense heat-map matrices) so 18 digits stays scrollable
+  const fillRows = 15 * Math.min(t.M, 40) + 7 * Math.max(0, t.M - 40);
+  const eliU = Math.min(units, 40) + 0.55 * Math.max(0, units - 40);
+  return [120, 150, 150, 150 + fillRows, Math.max(300, Math.round((18 * eliU) / 0.57)), 170 + (t.M > 40 ? 55 : 85) * (wi + 1)];
 });
 const thNum = computed<number[]>(() => {
   const h = beatVh.value;
