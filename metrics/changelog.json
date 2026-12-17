@@ -4,6 +4,24 @@
   "generated_from": "git log",
   "entries": [
     {
+      "id": "csharp-multi-runtime",
+      "timestamp": "2026-12-17T10:25:42-06:00",
+      "category": "language",
+      "kind": "updated",
+      "title": "C#: multi-runtime targets .NET 8 / 9 / 10 / 11",
+      "summary": "QSP.Core, QSP.Cli and QSP.Tests now multi-target net8.0, net9.0, net10.0 and net11.0; each runtime is its own registered target (csharp-net8 ... csharp-net11, family csharp, .NET 11 as headline) so conformance and the warm sweep compare runtimes side by side on identical inputs.",
+      "commit": "5f6cdf5",
+      "spec_version": 2,
+      "language": "csharp",
+      "highlights": [
+        "44/44 conformance PASS on all four .NET runtimes (and Python)",
+        "60/60 unit tests per TFM, 0 warnings",
+        "Warm sweep geomean >= 12d (181 common vectors): .NET 8 18.4 ms, .NET 9 17.8 ms, .NET 10 17.7 ms, .NET 11 20.0 ms, Python 66.8 ms",
+        "Ceilings under 20 s: .NET 11 43d; .NET 8 / 9 / 10 and Python 41d"
+      ],
+      "metrics_commit": "9adcb4d"
+    },
+    {
       "id": "csharp-spec-v2",
       "timestamp": "2026-12-17T08:38:53-06:00",
       "category": "language",
