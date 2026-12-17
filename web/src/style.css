@@ -197,3 +197,24 @@ tbody tr:hover { background: var(--bg-elev); }
 
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 16px; }
 .stack { display: flex; flex-direction: column; gap: 16px; }
+
+/* ---- Algorithm page primitives ---- */
+.chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 8px; border-radius: 999px; font-family: var(--font-mono); font-size: 12px;
+  background: var(--bg-elev-2); color: var(--text-dim); border: 1px solid var(--border-soft);
+}
+.chip.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.chip.pass { background: var(--pass-bg); color: var(--pass); border-color: transparent; }
+.chip.fail { background: var(--fail-bg); color: var(--fail); border-color: transparent; }
+.chip.warn { background: var(--xfail-bg); color: var(--xfail); border-color: transparent; }
+.chip.cut { text-decoration: line-through; opacity: .7; background: var(--fail-bg); color: var(--fail); border-color: transparent; }
+.eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-faint); font-weight: 700; }
+.stage-no {
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px;
+  border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-weight: 750; font-size: 13px; margin-right: 10px;
+}
+input[type="range"] { accent-color: var(--accent); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button:disabled:hover { border-color: var(--border); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }

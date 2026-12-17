@@ -8,12 +8,15 @@ import PipelineDiagram from "./components/PipelineDiagram.vue";
 import TimingBarChart from "./components/charts/TimingBarChart.vue";
 import ScalingChart from "./components/charts/ScalingChart.vue";
 import HistoryChart from "./components/charts/HistoryChart.vue";
+import AlgorithmPage from "./views/AlgorithmPage.vue";
+import { PAGES, useRoute } from "./lib/route";
 import { langNames } from "./metrics";
 import { useMetrics } from "./useData";
 import { useTheme } from "./useTheme";
 
 const { runs, loading, error, loadMetrics } = useMetrics();
 const { theme, toggle } = useTheme();
+const { route, go, patch } = useRoute();
 
 const selectedId = ref<string | null>(null);
 
@@ -21,7 +24,11 @@ const current = computed(() => runs.value.find((r) => r.id === selectedId.value)
 const langs = computed(() => langNames(current.value));
 
 type Tab = "overview" | "timings" | "conformance" | "pipeline";
-const tab = ref<Tab>("overview");
+const TAB_IDS: Tab[] = ["overview", "timings", "conformance", "pipeline"];
+const tab = computed<Tab>({
+  get: () => (TAB_IDS.includes(route.value.sub as Tab) ? (route.value.sub as Tab) : "overview"),
+  set: (v) => patch(v, {}),
+});
 const tabs: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "timings", label: "Timings" },
@@ -50,16 +57,20 @@ onMounted(async () => {
       <div class="brand">
         <span class="brand-mark"></span>
         <span class="brand-name">QSP</span>
-        <span class="brand-dim">metrics</span>
       </div>
+      <nav class="pages" aria-label="Top-level pages">
+        <button v-for="p in PAGES" :key="p.id" :class="{ active: route.page === p.id }" @click="go(p.id)">{{ p.label }}</button>
+      </nav>
       <div class="spacer"></div>
-      <button @click="refresh" title="Reload metrics/runs.json">↻ Refresh</button>
+      <button v-if="route.page === 'metrics'" @click="refresh" title="Reload metrics/runs.json">↻ Refresh</button>
       <button @click="toggle" :title="'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' theme'">
         {{ theme === "dark" ? "☀" : "☾" }} {{ theme === "dark" ? "Light" : "Dark" }}
       </button>
     </header>
 
-    <div v-if="loading" class="card empty">Loading metrics…</div>
+    <AlgorithmPage v-if="route.page === 'algorithm'" />
+
+    <div v-else-if="loading" class="card empty">Loading metrics…</div>
 
     <template v-else>
       <div v-if="error" class="card" style="border-color: var(--fail); margin-bottom: 16px">
@@ -105,8 +116,11 @@ onMounted(async () => {
       </template>
     </template>
 
-    <footer class="foot">
+    <footer class="foot" v-if="route.page === 'metrics'">
       Data: <code>metrics/runs.json</code> · record with <code>core/verify.py --record</code> · built with Vite+ &amp; Vue 3
+    </footer>
+    <footer class="foot" v-else>
+      Data: <code>metrics/traces.json</code> · regenerate with <code>core/trace.py</code> (real <code>langs/python</code> runs) · built with Vite+ &amp; Vue 3
     </footer>
   </div>
 </template>
@@ -116,7 +130,9 @@ onMounted(async () => {
 .brand { display: flex; align-items: baseline; gap: 8px; }
 .brand-mark { width: 14px; height: 14px; border-radius: 4px; background: var(--accent); align-self: center; }
 .brand-name { font-size: 18px; font-weight: 750; letter-spacing: -0.02em; }
-.brand-dim { color: var(--text-faint); font-size: 14px; }
+.pages { display: inline-flex; gap: 4px; margin-left: 18px; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elev); }
+.pages button { border: none; background: transparent; padding: 5px 16px; font-weight: 600; }
+.pages button.active { background: var(--accent-soft); color: var(--accent); }
 .tabs { display: flex; gap: 8px; margin: 16px 0; flex-wrap: wrap; }
 .tabs button { padding: 8px 16px; }
 .foot { color: var(--text-faint); font-size: 12px; text-align: center; margin-top: 40px; }

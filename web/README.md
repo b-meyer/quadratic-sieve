@@ -29,3 +29,12 @@ run (`python3 core/verify.py --tier all --record`) appears with no manual copyin
 
 Everything scales automatically to N languages and N historical runs. Charts are
 hand-rolled SVG (no heavy chart dependency). Dark/light theme toggle included.
+
+## Algorithm page
+
+The top-level **Algorithm** page (`#algorithm`, next to `#metrics`) is a read-only learning/tuning guide:
+the spec's seven stages, a formula-only **B(N)/M(N) scaling explorer** (knobs on the scaling functions, no solver),
+and a replay of real runs. The browser never factors anything: the replay data is
+[`../metrics/traces.json`](../metrics/traces.json), generated from `langs/python` by
+`python3 core/trace.py` (served at `/data/traces.json`, emitted into `dist/data/traces.json`).
+Hash state (`#algorithm?d=13&t=n-1000036000099&f=asym&qr=1`, `#metrics/timings`) survives a refresh.
