@@ -4,6 +4,25 @@
   "generated_from": "git log",
   "entries": [
     {
+      "id": "spec-v2-stage-3-tuning-pass",
+      "timestamp": "2026-12-17T14:14:59-06:00",
+      "category": "algorithm",
+      "kind": "tuning",
+      "title": "Spec v2 stage 3 tuning pass",
+      "summary": "A/B tuning on PyPy 3 (Quick bench anchors 12-39d plus the full sweep's 42d/43d vectors) retuned the log sieve: threshold slack 4 + 1.5*log2(B) -> 4 + 1.1*log2(B) and candidate budget 2^14*(|FB|+16) -> 2^16*(|FB|+16), so attempts finish instead of discarding their relations and restarting at 2B. Accumulators became scaled integers (round(log2 p * 16), threshold ceil((floor(log2 Q(s)) - slack)*16)), giving exact B / fb_size / relations / deps_tried parity between Python and C#.",
+      "commit": "2e09b12",
+      "spec_version": 2,
+      "language": null,
+      "highlights": [
+        "No bound widening left anywhere from 12d to 43d (8 of 152 Quick bench vectors widened before, 0 of 163 after)",
+        "Quick bench on the same 3 seeds: 1.10-1.15x faster on CPython, 1.41x on PyPy 3, 2.16-2.53x on .NET 8-11; total wall 325 s -> 185 s",
+        "42d-43d worst case: PyPy 3 24.3 s -> 9.3 s, .NET 10 34.7 s -> 5.7 s, .NET 11 38.3 s -> 4.3 s",
+        "Counter parity Python vs C#: 163/163 Quick bench results identical (8 mismatches before)",
+        "44/44 conformance vectors PASS on all 8 runtimes; 68/68 Python unit tests per runtime; 60/60 C# tests per TFM"
+      ],
+      "metrics_commit": "6ec1418"
+    },
+    {
       "id": "csharp-multi-runtime",
       "timestamp": "2026-12-17T10:25:42-06:00",
       "category": "language",
