@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import type { Run } from "../../metrics";
 import { fmtMs, langColors, shortCommit } from "../../metrics";
-import { familyLabel, langLabel, langMeta, runtimeView, visibleLangs } from "../../runtimes";
+import { LEGACY_KEYS, compareRuntimes, familyLabel, langLabel, langMeta, runtimeView, visibleLangs } from "../../runtimes";
 import { fmtTimeTick, timeUnit } from "../../units";
 import { linearScale, logScale, logTicks, niceTicks, polyline } from "../../chart";
 
@@ -18,9 +18,9 @@ const yScaleMode = ref<"log" | "linear">("log");
 // History series follow the runtime view switch (src/runtimes.ts):
 //  - latest: one series per language family, each run contributing its headline target (legacy "csharp" runs
 //    continue the C# line, so the v1 -> v2 timeline stays unbroken);
-//  - all / family:<f>: one series per runtime target. Legacy "csharp" runs ran .NET 10, so they extend the
-//    "csharp-net10" series instead of starting a separate one.
-const LEGACY_ALIAS: Record<string, string> = { csharp: "csharp-net10" };
+//  - all / family:<f>: one series per runtime target. Legacy "csharp" runs ran .NET 10 and legacy "python" runs ran
+//    system CPython 3.13, so they extend the "csharp-net10" / "python-3.13" series instead of starting separate ones.
+const LEGACY_ALIAS: Record<string, string> = LEGACY_KEYS;
 const familyMode = computed(() => runtimeView.value === "latest");
 
 function seriesOf(name: string): string {
@@ -39,11 +39,10 @@ function targetsFor(run: Run): Record<string, string> {
 const langs = computed(() => {
   const s: string[] = [];
   for (const r of props.runs) for (const k of Object.keys(targetsFor(r))) if (!s.includes(k)) s.push(k);
-  // Family first-seen order, then runtime version (.NET 8 -> 11) within a family.
+  // Family first-seen order, then runtime version (.NET 8 -> 11, CPython 3.12 -> 3.14, then PyPy) within a family.
   const fam = (k: string) => (k.startsWith("family:") ? k.slice(7) : langMeta(k).family);
   const famOrder = [...new Set(s.map(fam))];
-  const ver = (k: string) => Number((k.startsWith("family:") ? null : langMeta(k).runtime)?.match(/(\d+)/)?.[1] ?? 0);
-  s.sort((p, q) => famOrder.indexOf(fam(p)) - famOrder.indexOf(fam(q)) || ver(p) - ver(q));
+  s.sort((p, q) => famOrder.indexOf(fam(p)) - famOrder.indexOf(fam(q)) || (p.startsWith("family:") || q.startsWith("family:") ? 0 : compareRuntimes(p, q)));
   const view = runtimeView.value;
   if (view.startsWith("family:")) return s.filter((k) => fam(k) === view.slice(7));
   return s;
@@ -133,7 +132,7 @@ interface Tip { show: boolean; x: number; y: number; title: string; rows: string
 const tip = ref<Tip>({ show: false, x: 0, y: 0, title: "", rows: [] });
 function onEnter(e: MouseEvent, lang: string, label: string, v: number | null, i: number) {
   const target = targetsFor(props.runs[i])[lang];
-  const via = target && langLabel(target) !== seriesLabel(lang) ? " (" + langLabel(target) + (target === "csharp" ? ", legacy key" : "") + ")" : "";
+  const via = target && langLabel(target) !== seriesLabel(lang) ? " (" + langLabel(target) + (target in LEGACY_KEYS ? ", legacy key" : "") + ")" : "";
   tip.value = { show: true, x: e.clientX, y: e.clientY, title: seriesLabel(lang) + via + " · " + label, rows: [fmtMs(v)] };
 }
 function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.clientY; }

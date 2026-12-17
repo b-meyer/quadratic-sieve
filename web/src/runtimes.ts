@@ -1,6 +1,6 @@
 // Language-family / runtime metadata (core/langs.json -> metrics/runs.json + metrics/sweep.json).
 // A "target" is one registered CLI (e.g. "csharp-net11"); several targets of one language share a family.
-// Older recorded runs are keyed "python" / "csharp" and carry no metadata, so everything is inferred from the key.
+// Older recorded runs are keyed "python" / "csharp" (mostly without metadata), so everything is inferred from the key.
 import { computed, ref, shallowRef } from "vue";
 import type { Run, SweepDoc } from "./metrics";
 
@@ -21,12 +21,31 @@ const registry = shallowRef<Record<string, LangMeta>>({});
 /** Targets whose metadata was actually recorded (core/langs.json era); legacy keys are only inferred. */
 const recorded = shallowRef<Set<string>>(new Set());
 
-/** Infer metadata for a key with no recorded metadata ("python", legacy "csharp", "csharp-net8", ...). */
+/** Infer metadata for a key with no recorded metadata ("python", legacy "csharp", "csharp-net8", "python-3.12", ...). */
 export function inferMeta(name: string): LangMeta {
   const [family, rest] = name.split(/-(.*)/s);
   const net = rest?.match(/^net(\d+)/);
-  const label = net ? `${familyLabel(family)} (.NET ${net[1]})` : rest ? `${familyLabel(family)} (${rest})` : familyLabel(family);
-  return { family, label, runtime: net ? `net${net[1]}.0` : null, headline: true };
+  const cpy = family === "python" ? rest?.match(/^(\d+\.\d+)$/) : null;
+  const pypy = family === "python" && !!rest?.startsWith("pypy");
+  const label = net ? `${familyLabel(family)} (.NET ${net[1]})` : pypy ? `${familyLabel(family)} (PyPy ${rest!.slice(4) || "3"})`
+    : rest ? `${familyLabel(family)} (${rest})` : familyLabel(family);
+  const runtime = net ? `net${net[1]}.0` : cpy ? `cpython-${cpy[1]}` : pypy ? rest! : null;
+  return { family, label, runtime, headline: true };
+}
+
+/** Pre multi-runtime keys: "python" ran system CPython 3.13, "csharp" ran .NET 10. */
+export const LEGACY_KEYS: Record<string, string> = { python: "python-3.13", csharp: "csharp-net10" };
+
+/** Sort key within a family: CPython / .NET by version (3.12 < 3.13, net8 < net11), alternative runtimes (PyPy) after. */
+export function runtimeOrder(name: string): [number, number, number] {
+  const rt = langMeta(name).runtime ?? "";
+  const alt = /pypy|graal/i.test(rt) ? 1 : 0;
+  const m = rt.match(/(\d+)(?:\.(\d+))?/);
+  return [alt, m ? Number(m[1]) : Infinity, m?.[2] != null ? Number(m[2]) : 0];
+}
+export function compareRuntimes(a: string, b: string): number {
+  const p = runtimeOrder(a), q = runtimeOrder(b);
+  return p[0] - q[0] || p[1] - q[1] || p[2] - q[2];
 }
 
 type Partialish = { family?: string; label?: string; runtime?: string | null; headline?: boolean };
@@ -55,10 +74,11 @@ export function isRecorded(name: string): boolean {
   return recorded.value.has(name);
 }
 
-/** Drop legacy keys (e.g. "csharp", pre multi-runtime) when their family also has recorded runtime targets. */
+/** Drop legacy keys ("python" / "csharp", pre multi-runtime) when their family also has runtime targets. */
 function withoutSuperseded(names: string[]): string[] {
-  const recFamilies = new Set(names.filter(isRecorded).map((n) => langMeta(n).family));
-  return names.filter((n) => isRecorded(n) || !recFamilies.has(langMeta(n).family));
+  const modern = (n: string) => isRecorded(n) && !(n in LEGACY_KEYS);
+  const recFamilies = new Set(names.filter(modern).map((n) => langMeta(n).family));
+  return names.filter((n) => modern(n) || !recFamilies.has(langMeta(n).family));
 }
 
 export function langMeta(name: string): LangMeta {
@@ -70,9 +90,14 @@ export function langLabel(name: string): string {
 }
 
 // --- colours: a fixed hue per target so a language keeps its colour in every view ------------
-// Python: warm amber. C# runtimes: one cool ramp teal -> blue -> indigo -> violet (.NET 8 -> 11), clearly siblings.
+// Python runtimes: one warm ramp amber -> orange -> coral -> rose (CPython 3.12 -> 3.13 -> 3.14 -> PyPy 3).
+// C# runtimes: one cool ramp teal -> blue -> indigo -> violet (.NET 8 -> 11). Siblings read as one family.
 const FIXED: Record<string, string> = {
-  python: "--rt-python",
+  "python-3.12": "--rt-py312",
+  "python-3.13": "--rt-py313",
+  "python-3.14": "--rt-py314",
+  "python-pypy3": "--rt-pypy",
+  python: "--rt-py313", // legacy key: those runs used system CPython 3.13
   "csharp-net8": "--rt-net8",
   "csharp-net9": "--rt-net9",
   "csharp-net10": "--rt-net10",
@@ -133,11 +158,10 @@ export function visibleLangs(all: string[], view: RuntimeView): string[] {
   return names.filter((n) => out.includes(n));
 }
 
-/** Preferred speed-up baseline for a view: the oldest runtime in a single-family drill-down (e.g. .NET 8). */
+/** Preferred speed-up baseline for a view: the oldest mainline runtime in a single-family drill-down (.NET 8, CPython 3.12). */
 export function preferredBaseline(names: string[], view: RuntimeView): string | null {
   if (!view.startsWith("family:") || names.length < 2) return null;
-  const ver = (n: string) => Number(langMeta(n).runtime?.match(/(\d+)/)?.[1] ?? Infinity);
-  return [...names].sort((a, b) => ver(a) - ver(b))[0] ?? null;
+  return [...names].sort(compareRuntimes)[0] ?? null;
 }
 
 export const isDrillDown = computed(() => runtimeView.value.startsWith("family:"));

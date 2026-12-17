@@ -42,7 +42,7 @@ const allLangs = computed(() => {
 watchEffect(() => registerMeta(runs.value, sweep.value));
 
 // Runtime view switch: Latest per language (headline target per family) / All runtimes / one family's runtimes.
-const families = computed(() => multiRuntimeFamilies(allLangs.value));
+const families = computed(() => [...multiRuntimeFamilies(allLangs.value)].sort((a, b) => familyLabel(a).localeCompare(familyLabel(b))));
 const view = computed<RuntimeView>(() => {
   const v = runtimeView.value;
   return v.startsWith("family:") && !families.value.includes(v.slice(7)) ? "latest" : v;
@@ -112,9 +112,9 @@ onMounted(async () => {
             <div class="controls">
               <span class="label">View</span>
               <div class="control-group" :title="viewTitle">
-                <button :class="{ active: view === 'latest' }" title="One headline runtime per language (core/langs.json headline: true)" @click="setRuntimeView('latest')">Latest per language</button>
-                <button :class="{ active: view === 'all' }" title="Every registered runtime target" @click="setRuntimeView('all')">All runtimes</button>
-                <button v-for="f in families" :key="f" :class="{ active: view === 'family:' + f }" :title="familyLabel(f) + ' runtimes only; speed-up baseline = oldest runtime'" @click="setRuntimeView(('family:' + f) as RuntimeView)">{{ familyLabel(f) }} only</button>
+                <button :class="{ active: view === 'latest' }" title="One headline runtime per language (core/langs.json headline: true)" @click="setRuntimeView('latest')">Latest</button>
+                <button :class="{ active: view === 'all' }" title="Every registered runtime target" @click="setRuntimeView('all')">All</button>
+                <button v-for="f in families" :key="f" :class="{ active: view === 'family:' + f }" :title="familyLabel(f) + ' runtimes only; speed-up baseline = oldest runtime'" @click="setRuntimeView(('family:' + f) as RuntimeView)">{{ familyLabel(f) }}</button>
               </div>
               <div class="control-group" title="Warm: one batch process per language (no start-up / JIT in the timings). Cold: conformance run, a fresh process per vector.">
                 <button :class="{ active: source === 'warm' }" :disabled="!sweep" @click="source = 'warm'">Warm sweep</button>
