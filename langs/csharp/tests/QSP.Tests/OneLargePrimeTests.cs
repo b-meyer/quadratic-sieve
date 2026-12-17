@@ -167,16 +167,18 @@ public class OneLargePrimeTests
         var xs = new List<BigInteger>();
         var exps = new List<int[]>();
         var cofactors = new List<long>();
-        var basis = new Gf2Basis(Primes.Length);
+        var basis = new Gf2Basis(Primes.Length + 1);
         int tested = 0;
         foreach (var (x, q, e, c) in Scan(60000))
         {
+            var signedE = new int[e.Length + 1];
+            Array.Copy(e, 0, signedE, 1, e.Length);
             BigInteger k = x;
-            int[] ex = e;
+            int[] ex = signedE;
             long cof = 1;
             if (c > 1)
             {
-                if (SieveEngine.PairPartial(N, hubs, x, q, e, c) is not { } rel)
+                if (SieveEngine.PairPartial(N, hubs, x, q, signedE, c) is not { } rel)
                     continue;
                 (k, ex, cof) = (rel.K, rel.Exponents, rel.Cofactor);
             }

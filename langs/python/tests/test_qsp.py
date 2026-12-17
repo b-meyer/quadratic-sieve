@@ -354,7 +354,7 @@ class EdgeCaseTests(unittest.TestCase):
         self.assertEqual(set(qsp.factor(10403).factors), {101, 103})
 
     def test_spec_version_exported(self):
-        self.assertEqual(qsp.SPEC_VERSION, 2)
+        self.assertEqual(qsp.SPEC_VERSION, 3)
 
 
 class SpecV2Tests(unittest.TestCase):
@@ -407,11 +407,24 @@ class SpecV2Tests(unittest.TestCase):
         primes, roots = sieve.build_factor_base(n, 500)
         logs = sieve.scaled_logs(primes)
         primorial = math.prod(primes)
-        start, size = isqrt(n) + 1, 4096
-        hits = sieve._sieve_block(n, start, size, primes, roots, logs, 4 + 1.1 * math.log2(500))
-        truth = [i for i in range(size) if sieve._factor_over_base((start + i) ** 2 - n, primes, primorial)]
+        m = 2048
+        length = 2 * m + 1
+        a_target = isqrt(2 * n) // m
+        s, lo, hi = sieve.choose_s(primes, a_target)
+        a_idx = next(sieve.iter_a_tuples(primes, a_target, s, lo, hi))
+        a, b, _, soln1, soln2, _ = sieve._init_a_polynomial(n, m, primes, roots, a_idx)
+        c = (b * b - n) // a
+        q_ref = max(1, isqrt(n >> 1) * m)
+        slack = 4 + 1.1 * math.log2(500)
+        threshold = math.ceil(((q_ref.bit_length() - 1) - slack) * sieve.LOG_SCALE)
+        hits = sieve._sieve_poly(length, primes, logs, soln1, soln2, threshold)
+        truth = [
+            i for i in range(length)
+            if (qv := abs((a * (i - m) + 2 * b) * (i - m) + c)) > 0
+            and sieve._factor_over_base(qv, primes, primorial) is not None
+        ]
         self.assertTrue(set(truth) <= set(hits))
-        self.assertLess(len(hits), size // 4)  # only a small fraction is trial-factored
+        self.assertLess(len(hits), length // 4)  # only a small fraction is trial-factored
 
     def test_incremental_basis_reports_null_space(self):
         rnd = random.Random(5)
@@ -526,7 +539,7 @@ class CliTests(unittest.TestCase):
         _, out = self.run_cli(["15"])
         self.assertEqual(
             out["stats"]["counters"],
-            {"B": 0, "fb_size": 0, "relations": 0, "deps_tried": 0, "partial_relations": 0, "combined_relations": 0},
+            {"B": 0, "fb_size": 0, "relations": 0, "deps_tried": 0, "partial_relations": 0, "combined_relations": 0, "polys": 0},
         )
         self.assertEqual([k for k, v in out["stats"]["stage_ms"].items() if v == 0], ["factor_base", "sieve", "gf2", "extract"])
 
@@ -631,15 +644,20 @@ class OneLargePrimeTests(unittest.TestCase):
     def test_extra_units_lower_the_threshold_only(self):
         primes, roots = sieve.build_factor_base(self.N, self.bound)
         logs = sieve.scaled_logs(primes)
-        start, size = isqrt(self.N) + 1, 4096
+        m = 2048
+        length = 2 * m + 1
+        b = isqrt(self.N)
+        soln1 = [(roots[k] - b + m) % p if p > 2 else ((1 - b + m) & 1) for k, p in enumerate(primes)]
+        soln2 = [(-roots[k] - b + m) % p if p > 2 else soln1[k] for k, p in enumerate(primes)]
+        q_ref = max(1, isqrt(self.N >> 1) * m)
         slack = 4 + 1.1 * self.math.log2(self.bound)
-        base = sieve._sieve_block(self.N, start, size, primes, roots, logs, slack)
-        wide = sieve._sieve_block(self.N, start, size, primes, roots, logs, slack, 7 * sieve.LOG_SCALE)
+        t_base = self.math.ceil(((q_ref.bit_length() - 1) - slack) * sieve.LOG_SCALE)
+        base = sieve._sieve_poly(length, primes, logs, soln1, soln2, t_base)
+        wide = sieve._sieve_poly(length, primes, logs, soln1, soln2, t_base - 7 * sieve.LOG_SCALE)
         self.assertTrue(set(base) <= set(wide))
-        # lowering the threshold by exactly 7 bits == adding 7 bits of float slack (7 * 16 integer units)
-        shifted = sieve._sieve_block(self.N, start, size, primes, roots, logs, slack + 7)
+        t_shifted = self.math.ceil(((q_ref.bit_length() - 1) - (slack + 7)) * sieve.LOG_SCALE)
+        shifted = sieve._sieve_poly(length, primes, logs, soln1, soln2, t_shifted)
         self.assertEqual(wide, shifted)
-        self.assertEqual(sieve._sieve_block(self.N, start, size, primes, roots, logs, slack, 0), base)
 
     def test_hub_pairing_k_partials_give_k_minus_1_combined(self):
         hubs: dict[int, GodelRelation] = {}
@@ -678,7 +696,8 @@ class OneLargePrimeTests(unittest.TestCase):
         basis = gf2.IncrementalBasis()
         tested = 0
         for x, q, exps, c in self.scan(60000):
-            rel = GodelRelation(x, q, exps) if c == 1 else sieve._pair_partial(self.N, hubs, x, q, exps, c)
+            signed_exps = (0, *exps)
+            rel = GodelRelation(x, q, signed_exps) if c == 1 else sieve._pair_partial(self.N, hubs, x, q, signed_exps, c)
             if rel is None:
                 continue
             relations.append(rel)
@@ -708,6 +727,107 @@ class OneLargePrimeTests(unittest.TestCase):
                 result = qsp.factor(n)
                 self.assertEqual(result.p * result.q, n)
                 self.assertEqual(sorted(result.factors), [p, q])
+
+
+
+class SiqsTests(unittest.TestCase):
+    """Spec v3 SIQS unit tests: A-tuple selection, Contini Gray-code B updates, -1 sign row, and 1LP+SIQS."""
+
+    N = 1000000000039 * 1000000000061  # 25-digit balanced semiprime
+
+    def test_choose_s_and_a_tuples_are_deterministic_and_distinct(self):
+        bound = sieve.prime_bound(self.N)
+        primes, _ = sieve.build_factor_base(self.N, bound)
+        m = sieve.sieve_half_width(self.N)
+        a_target = isqrt(2 * self.N) // m
+        s, lo, hi = sieve.choose_s(primes, a_target)
+        self.assertGreaterEqual(s, 2)
+        tuples1 = [t for _, t in zip(range(20), sieve.iter_a_tuples(primes, a_target, s, lo, hi))]
+        tuples2 = [t for _, t in zip(range(20), sieve.iter_a_tuples(primes, a_target, s, lo, hi))]
+        self.assertEqual(tuples1, tuples2)
+        self.assertEqual(len(set(tuples1)), len(tuples1))
+        for t in tuples1:
+            self.assertEqual(len(t), s)
+            self.assertEqual(list(t), sorted(set(t)))
+            self.assertTrue(all(lo <= idx <= hi for idx in t))
+
+    def test_polynomial_identity_and_gray_code_root_updates(self):
+        bound = sieve.prime_bound(self.N)
+        primes, roots = sieve.build_factor_base(self.N, bound)
+        m = sieve.sieve_half_width(self.N)
+        a_target = isqrt(2 * self.N) // m
+        s, lo, hi = sieve.choose_s(primes, a_target)
+        a_idx = next(sieve.iter_a_tuples(primes, a_target, s, lo, hi))
+        a, b, b_list, soln1, soln2, b_ainv = sieve._init_a_polynomial(self.N, m, primes, roots, a_idx)
+        a_set = set(a_idx)
+        seen_b = set()
+        num_b = 1 << (s - 1)
+        for poly_idx in range(num_b):
+            if poly_idx > 0:
+                nu = (poly_idx & -poly_idx).bit_length()
+                delta_row = b_ainv[nu]
+                if ((poly_idx >> nu) & 1) == 0:
+                    b -= 2 * b_list[nu]
+                    for k in range(1, len(primes)):
+                        if soln1[k] < 0:
+                            continue
+                        p = primes[k]
+                        d = delta_row[k]
+                        soln1[k] = (soln1[k] + d) % p
+                        soln2[k] = (soln2[k] + d) % p
+                else:
+                    b += 2 * b_list[nu]
+                    for k in range(1, len(primes)):
+                        if soln1[k] < 0:
+                            continue
+                        p = primes[k]
+                        d = delta_row[k]
+                        soln1[k] = (soln1[k] - d) % p
+                        soln2[k] = (soln2[k] - d) % p
+            seen_b.add(b)
+            self.assertEqual((b * b - self.N) % a, 0)
+            c = (b * b - self.N) // a
+            for x in (-m, -17, 0, 17, m):
+                q_val = (a * x + 2 * b) * x + c
+                self.assertEqual((a * x + b) ** 2 - self.N, a * q_val)
+            # Verify incremental soln1/soln2 match exact modular roots for every prime not dividing A
+            for k, p in enumerate(primes):
+                if k in a_set:
+                    self.assertEqual(soln1[k], -1)
+                    continue
+                if p == 2:
+                    self.assertEqual(soln1[k], (1 - b + m) & 1)
+                    continue
+                a_inv = pow(a % p, -1, p)
+                exp1 = (a_inv * (roots[k] - b) + m) % p
+                exp2 = (a_inv * (-roots[k] - b) + m) % p
+                self.assertEqual(soln1[k], exp1)
+                self.assertEqual(soln2[k], exp2)
+        self.assertEqual(len(seen_b), num_b)
+
+    def test_negative_q_sign_row_and_a_factors_in_congruence(self):
+        bound = sieve.prime_bound(self.N)
+        primes, roots = sieve.build_factor_base(self.N, bound)
+        m = sieve.sieve_half_width(self.N)
+        a_target = isqrt(2 * self.N) // m
+        s, lo, hi = sieve.choose_s(primes, a_target)
+        a_idx = next(sieve.iter_a_tuples(primes, a_target, s, lo, hi))
+        a, b, _, _, _, _ = sieve._init_a_polynomial(self.N, m, primes, roots, a_idx)
+        c = (b * b - self.N) // a
+        # At x = 0, Q_poly(0) = C = (B^2 - N) / A < 0 since |B| < A << sqrt(N)
+        self.assertLess(c, 0)
+        # Verify signed congruence with -1 row and A factors
+        self.assertEqual((b * b) % self.N, (a * c) % self.N)
+
+    def test_siqs_factors_30_digit_semiprime_and_records_polys(self):
+        p = _next_prime(10**14 + 31337)
+        q = _next_prime(3 * 10**14 + 73313)
+        n = p * q
+        prof = Profile()
+        res = factorizer.QuadraticSieveFactorizer().factor(n, prof)
+        self.assertEqual(sorted(res.factors), [p, q])
+        self.assertGreater(prof.polys, 0)
+        self.assertEqual(prof.fb_size, len(sieve.build_factor_base(n, prof.B)[0]) + 1)
 
 
 if __name__ == "__main__":
