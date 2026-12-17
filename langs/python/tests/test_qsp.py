@@ -509,6 +509,46 @@ class CliTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(cli.main(["1", "2"]), 2)
 
+    def test_stats_stage_ms_and_counters(self):
+        _, out = self.run_cli(["7944981602881637"])
+        stats = out["stats"]
+        self.assertEqual(list(stats["stage_ms"]), ["guards", "factor_base", "sieve", "gf2", "extract"])
+        self.assertTrue(all(v >= 0 for v in stats["stage_ms"].values()))
+        self.assertLessEqual(sum(stats["stage_ms"].values()), out["elapsed_ms"] + 0.5)
+        c = stats["counters"]
+        self.assertGreater(c["B"], 0)
+        self.assertGreater(c["fb_size"], 0)
+        self.assertGreaterEqual(c["relations"], c["fb_size"] // 2)
+        self.assertGreaterEqual(c["deps_tried"], 1)
+
+    def test_stats_are_zero_when_a_guard_answers(self):
+        _, out = self.run_cli(["15"])
+        self.assertEqual(out["stats"]["counters"], {"B": 0, "fb_size": 0, "relations": 0, "deps_tried": 0})
+        self.assertEqual([k for k, v in out["stats"]["stage_ms"].items() if v == 0], ["factor_base", "sieve", "gf2", "extract"])
+
+    def test_batch_mode_one_json_line_per_line(self):
+        import json
+
+        sink = io.StringIO()
+        code = cli.run_batch(io.StringIO("10403\n\nabc\n 97 \n"), sink)
+        lines = [json.loads(line) for line in sink.getvalue().splitlines()]
+        self.assertEqual(code, 0)
+        self.assertEqual([r["status"] for r in lines], ["factored", "invalid", "prime"])
+        self.assertEqual({lines[0]["p"], lines[0]["q"]}, {"101", "103"})
+
+    def test_batch_flag_through_main(self):
+        import json
+
+        old, sys.stdin = sys.stdin, io.StringIO("14351\n")
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                code = cli.main(["--batch"])
+        finally:
+            sys.stdin = old
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.getvalue())["status"], "factored")
+
     def test_parse_n(self):
         self.assertEqual(cli.parse_n("  42\n"), 42)
         self.assertEqual(cli.parse_n("-5"), -5)

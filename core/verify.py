@@ -211,6 +211,7 @@ def main() -> int:
             known = vec.get("known_failures", {}).get(name)
             self_ms = None
             factors = None
+            stats = None
             try:
                 proc, wall_ms = run_cli(langs[name], vec["n"], args.timeout)
                 err = judge(vec, proc)
@@ -220,6 +221,8 @@ def main() -> int:
                         self_ms = out.get("elapsed_ms")
                     if "p" in out and "q" in out:
                         factors = [str(out["p"]), str(out["q"])]
+                    if not err and isinstance(out.get("stats"), dict):
+                        stats = out["stats"]  # per-stage ms + counters (core/spec/cli.md)
                 outcome = (XPASS if known else PASS) if not err else (XFAIL if known else FAIL)
             except subprocess.TimeoutExpired:
                 wall_ms, err, outcome = args.timeout * 1000, f"timeout after {args.timeout:g}s", (XFAIL if known else TIMEOUT)
@@ -233,6 +236,8 @@ def main() -> int:
                 "kind": vec["kind"], "tier": vec["tier"], "status": outcome,
                 "inner_ms": round(self_ms, 3) if self_ms is not None else None,
                 "wall_ms": round(wall_ms, 1), "factors": factors, "error": err,
+                "stage_ms": stats.get("stage_ms") if stats else None,
+                "counters": stats.get("counters") if stats else None,
             })
             if not args.quiet:
                 t = f"{wall_ms:9.0f} ms wall" + (f" {self_ms:10.1f} ms inner" if self_ms is not None else "")

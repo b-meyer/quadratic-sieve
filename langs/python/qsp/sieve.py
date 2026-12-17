@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import math
 from itertools import combinations
+from time import perf_counter_ns
 
 from .errors import FactorizationFailedError
 from .gf2 import IncrementalBasis
 from .intmath import isqrt, primes_upto, sqrt_mod_prime
+from .profile import Profile
 from .types import GodelRelation
 
 MIN_BOUND = 30
@@ -136,12 +138,18 @@ def _split(n: int, x: int, y: int) -> int | None:
     return None
 
 
-def _attempt(n: int, bound: int) -> int | None:
-    primes, roots = build_factor_base(n, bound)  # may raise FactorFound
-    if not primes:
-        return None
-    logs = [math.log2(p) for p in primes]
-    primorial = math.prod(primes)
+def _attempt(n: int, bound: int, prof: Profile) -> int | None:
+    prof.begin_attempt(bound)
+    t0 = perf_counter_ns()
+    try:
+        primes, roots = build_factor_base(n, bound)  # may raise FactorFound
+        if not primes:
+            return None
+        logs = [math.log2(p) for p in primes]
+        primorial = math.prod(primes)
+    finally:
+        prof.add("factor_base", t0)
+    prof.fb_size = len(primes)
     slack = EXTRA_SLACK_BITS + 1.5 * math.log2(bound)
     budget = (1 << 14) * (len(primes) + 16)
     x0 = isqrt(n) + 1  # n is not a perfect square, so Q(x0) > 0
@@ -151,17 +159,29 @@ def _attempt(n: int, bound: int) -> int | None:
     offset, size = 0, FIRST_BLOCK
     while offset < budget:
         start = x0 + offset
-        for i in _sieve_block(n, start, size, primes, roots, logs, slack):
+        t0 = perf_counter_ns()
+        hits = _sieve_block(n, start, size, primes, roots, logs, slack)
+        prof.add("sieve", t0)
+        for i in hits:
+            t0 = perf_counter_ns()
             x = start + i
             q = x * x - n
             exps = _factor_over_base(q, primes, primorial)
             if exps is None:
+                prof.add("sieve", t0)
                 continue
             relations.append(GodelRelation(x, q, exps))
-            dep = basis.add(_parity(exps))
+            parity = _parity(exps)
+            prof.relations = len(relations)
+            prof.add("sieve", t0)
+            t0 = perf_counter_ns()
+            dep = basis.add(parity)
+            prof.add("gf2", t0)
             if dep is None:
                 continue
-            d = _test_dependency(n, primes, relations, dep, dependencies)
+            t0 = perf_counter_ns()
+            d = _test_dependency(n, primes, relations, dep, dependencies, prof)
+            prof.add("extract", t0)
             if d is not None:
                 return d
         offset += size
@@ -169,7 +189,7 @@ def _attempt(n: int, bound: int) -> int | None:
     return None
 
 
-def _test_dependency(n, primes, relations, dep, earlier: list[int]) -> int | None:
+def _test_dependency(n, primes, relations, dep, earlier: list[int], prof: Profile | None = None) -> int | None:
     """Test a new basis dependency, then its XOR combinations with earlier ones; remember it."""
     candidates = [dep]
     for weight in range(1, MAX_COMBINATION_WEIGHT):
@@ -184,6 +204,8 @@ def _test_dependency(n, primes, relations, dep, earlier: list[int]) -> int | Non
                 break
     earlier.append(dep)
     for v in candidates:
+        if prof is not None:
+            prof.deps_tried += 1
         x, y = _square_pair(n, primes, relations, v)
         d = _split(n, x, y)
         if d is not None:
@@ -191,12 +213,13 @@ def _test_dependency(n, primes, relations, dep, earlier: list[int]) -> int | Non
     return None
 
 
-def sieve_factor(n: int, bound: int | None = None) -> int:
+def sieve_factor(n: int, bound: int | None = None, profile: Profile | None = None) -> int:
     """Return a non-trivial divisor of an odd, non-square composite n (guards already applied)."""
+    prof = profile if profile is not None else Profile()
     b = prime_bound(n) if bound is None else bound
     for _ in range(MAX_BOUND_DOUBLINGS):
         try:
-            d = _attempt(n, b)
+            d = _attempt(n, b, prof)
         except FactorFound as found:
             return found.divisor
         if d is not None:

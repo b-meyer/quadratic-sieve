@@ -10,7 +10,23 @@ public sealed class UInt64Factorizer : IFactorizer<ulong>
 {
     /// <summary>Returns (p, q) such that p * q == N; (1, N) when N is prime.</summary>
     /// <exception cref="ArgumentOutOfRangeException">N &lt; 2.</exception>
-    public (ulong p, ulong q) Factor(ulong N)
+    public (ulong p, ulong q) Factor(ulong N) => Factor(N, null);
+
+    /// <summary>Same as <see cref="Factor(ulong)"/>, additionally recording per-stage timings and counters into <paramref name="profile"/>.</summary>
+    public (ulong p, ulong q) Factor(ulong N, StageProfile? profile)
+    {
+        profile ??= new StageProfile();
+        long t0 = StageProfile.Now();
+        var guarded = Guards(N);
+        profile.AddGuards(t0);
+        if (guarded is { } g)
+            return g;
+
+        ulong d = SieveEngine.SieveFactor(N, 0, profile);
+        return (d, N / d);
+    }
+
+    private static (ulong p, ulong q)? Guards(ulong N)
     {
         if (N < 2)
             throw new ArgumentOutOfRangeException(nameof(N), N, "N must be >= 2.");
@@ -24,8 +40,6 @@ public sealed class UInt64Factorizer : IFactorizer<ulong>
         ulong root = Spec2.ISqrt(N);
         if (root * root == N)
             return (root, root);
-
-        ulong d = SieveEngine.SieveFactor(N);
-        return (d, N / d);
+        return null;
     }
 }

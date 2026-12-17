@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator
+from time import perf_counter_ns
 
 from . import gf2
 from .errors import FactorizationFailedError, InvalidInputError
 from .intmath import is_perfect_square, is_probable_prime, isqrt, smallest_small_factor
 from .sieve import sieve_factor
 from .primes import first_primes
+from .profile import Profile
 from .types import Factorization, GodelRelation
 
 
@@ -124,7 +126,7 @@ def dependencies(relations: list[GodelRelation], rows: int) -> Iterator[int]:
 class QuadraticSieveFactorizer:
     """Factor N = p*q (p, q prime) with the Quadratic Sieve."""
 
-    def factor(self, n: int) -> Factorization:
+    def factor(self, n: int, profile: Profile | None = None) -> Factorization:
         """Return a :class:`Factorization` with p * q == n.
 
         - n not an int >= 2           -> InvalidInputError
@@ -135,20 +137,30 @@ class QuadraticSieveFactorizer:
         if isinstance(n, bool) or not isinstance(n, int) or n < 2:
             raise InvalidInputError(f"N must be an integer >= 2, got {n!r}")
 
-        # Spec v2 guards (section 2), in order.
-        if is_probable_prime(n):  # includes n == 2
-            return Factorization(n, 1, n)
-        if n % 2 == 0:
-            return Factorization(n, 2, n // 2)
-        small = smallest_small_factor(n)
-        if small is not None:
-            return Factorization(n, small, n // small)
-        if is_perfect_square(n):
-            root = isqrt(n)
-            return Factorization(n, root, root)
+        prof = profile if profile is not None else Profile()
+        t0 = perf_counter_ns()
+        guarded = _apply_guards(n)
+        prof.add("guards", t0)
+        if guarded is not None:
+            return guarded
 
-        d = sieve_factor(n)  # stages 1-7 (v2)
+        d = sieve_factor(n, profile=prof)  # stages 1-7 (v2)
         return Factorization(n, d, n // d)
+
+
+def _apply_guards(n: int) -> Factorization | None:
+    """Spec v2 guards (section 2), in order; None when N must go on to the sieve."""
+    if is_probable_prime(n):  # includes n == 2
+        return Factorization(n, 1, n)
+    if n % 2 == 0:
+        return Factorization(n, 2, n // 2)
+    small = smallest_small_factor(n)
+    if small is not None:
+        return Factorization(n, small, n // small)
+    if is_perfect_square(n):
+        root = isqrt(n)
+        return Factorization(n, root, root)
+    return None
 
 
 def factor(n: int) -> Factorization:

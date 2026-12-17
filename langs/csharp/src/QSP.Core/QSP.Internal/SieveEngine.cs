@@ -26,13 +26,14 @@ internal static class SieveEngine
     internal static int MaxBoundDoublings { get; set; } = 10;
 
     /// <summary>Returns a non-trivial divisor of <paramref name="n"/>; <paramref name="bound"/> 0 selects the spec bound.</summary>
-    internal static T SieveFactor<T>(T n, int bound = 0) where T : struct, IBinaryInteger<T>
+    internal static T SieveFactor<T>(T n, int bound = 0, StageProfile? profile = null) where T : struct, IBinaryInteger<T>
     {
+        profile ??= new StageProfile();
         var nBig = BigInteger.CreateChecked(n);
         int b = bound > 0 ? bound : PrimeBound(BigInteger.Log(nBig));
         for (int attempt = 0; attempt < MaxBoundDoublings; attempt++, b = checked(b * 2))
         {
-            if (TryAttempt(n, nBig, b, out T d))
+            if (TryAttempt(n, nBig, b, profile, out T d))
                 return d;
         }
         throw new InvalidOperationException($"No dependency produced a non-trivial factor of N={nBig}.");
@@ -71,16 +72,22 @@ internal static class SieveEngine
         return true;
     }
 
-    private static bool TryAttempt<T>(T n, BigInteger nBig, int bound, out T divisor) where T : struct, IBinaryInteger<T>
+    private static bool TryAttempt<T>(T n, BigInteger nBig, int bound, StageProfile prof, out T divisor) where T : struct, IBinaryInteger<T>
     {
         divisor = default;
+        prof.BeginAttempt(bound);
+        long t0 = StageProfile.Now();
         if (!BuildFactorBase(nBig, bound, out var primes, out var roots, out int small))
         {
+            prof.AddFactorBase(t0);
             divisor = T.CreateChecked(small);
             return true;
         }
         if (primes.Length == 0)
+        {
+            prof.AddFactorBase(t0);
             return false;
+        }
 
         int fb = primes.Length;
         var primeT = new T[fb];
@@ -90,6 +97,8 @@ internal static class SieveEngine
             primeT[i] = T.CreateChecked(primes[i]);
             logs[i] = (float)Math.Log2(primes[i]);
         }
+        prof.FbSize = fb;
+        prof.AddFactorBase(t0);
         double slack = ExtraSlackBits + 1.5 * Math.Log2(bound);
         long budget = (1L << 14) * (fb + 16);
         T x0 = T.CreateChecked(Spec2.ISqrt(nBig) + 1); // n is not a perfect square, so Q(x0) > 0
@@ -105,6 +114,7 @@ internal static class SieveEngine
         while (offset < budget)
         {
             T start = x0 + T.CreateChecked(offset);
+            t0 = StageProfile.Now();
             Array.Clear(acc, 0, size);
             for (int idx = 0; idx < fb; idx++)
             {
@@ -125,10 +135,12 @@ internal static class SieveEngine
             }
             T qStart = start * start - n;
             double threshold = int.CreateChecked(T.Log2(qStart)) - slack;
+            prof.AddSieve(t0);
             for (int i = 0; i < size; i++)
             {
                 if (acc[i] < threshold)
                     continue;
+                t0 = StageProfile.Now();
                 T x = start + T.CreateChecked(i);
                 T q = x * x - n;
                 var e = new int[fb];
@@ -147,7 +159,10 @@ internal static class SieveEngine
                     }
                 }
                 if (!smooth)
+                {
+                    prof.AddSieve(t0);
                     continue;
+                }
                 xs.Add(BigInteger.CreateChecked(x));
                 exps.Add(e);
                 var parity = new ulong[words];
@@ -156,10 +171,16 @@ internal static class SieveEngine
                     if ((e[k] & 1) != 0)
                         parity[k >> 6] |= 1UL << (k & 63);
                 }
+                prof.Relations = xs.Count;
+                prof.AddSieve(t0);
+                t0 = StageProfile.Now();
                 var dep = basis.Add(parity);
+                prof.AddGf2(t0);
                 if (dep is null)
                     continue;
-                var d = TestDependency(nBig, primes, xs, exps, dep, dependencies);
+                t0 = StageProfile.Now();
+                var d = TestDependency(nBig, primes, xs, exps, dep, dependencies, prof);
+                prof.AddExtract(t0);
                 if (!d.IsZero)
                 {
                     divisor = T.CreateChecked(d);
@@ -173,7 +194,7 @@ internal static class SieveEngine
     }
 
     /// <summary>Tests a new basis dependency, then XOR combinations with earlier ones (weights 2 and 3); zero = no split.</summary>
-    private static BigInteger TestDependency(BigInteger n, int[] primes, List<BigInteger> xs, List<int[]> exps, ulong[] dep, List<ulong[]> earlier)
+    private static BigInteger TestDependency(BigInteger n, int[] primes, List<BigInteger> xs, List<int[]> exps, ulong[] dep, List<ulong[]> earlier, StageProfile prof)
     {
         var candidates = new List<ulong[]> { dep };
         int count = earlier.Count;
@@ -189,6 +210,7 @@ internal static class SieveEngine
         earlier.Add(dep);
         foreach (var v in candidates)
         {
+            prof.DepsTried++;
             var d = Split(n, primes, xs, exps, v);
             if (!d.IsZero)
                 return d;
