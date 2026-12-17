@@ -4,6 +4,26 @@
   "generated_from": "git log",
   "entries": [
     {
+      "id": "csharp-cli-baseline",
+      "timestamp": "2026-12-16T23:34:37-06:00",
+      "category": "language",
+      "kind": "added",
+      "title": "C# CLI front-end + first C#/Python side-by-side baseline",
+      "summary": "Added langs/csharp/QSP.Cli, a spec-v1 CLI over the existing QSP.Core library (UInt64Factorizer for N <= 2^64-1, BigIntegerFactorizer above it), registered csharp in core/langs.json, and recorded an honest pre-tuning baseline of C# and Python across all 44 vectors.",
+      "commit": "1d46b94",
+      "spec_version": 1,
+      "language": "csharp",
+      "highlights": [
+        "C#: 31 PASS, 1 FAIL, 4 XFAIL, 8 TIMEOUT (44 vectors, 30s per-vector cap)",
+        "Python: 42 PASS, 2 XFAIL (44 vectors)",
+        "Existing C# hangs on r = 0 inputs (evens 4/100/1000000, squares 9/25/10201/1000006000009) and the 27-digit prime",
+        "Existing C# throws IndexOutOfRangeException on N = 2 and overflows 1 << Nullity on 140739635773439 / 3000001570000187",
+        "Where C# completes it is faster: 7944981602881637 in 1231 ms vs Python 3235 ms",
+        "QSP.sln builds Release with 0 warnings/errors; 20/20 unit tests pass on net8.0/net9.0/net10.0"
+      ],
+      "metrics_commit": "1d46b94"
+    },
+    {
       "id": "algorithm-page-traces",
       "timestamp": "2026-12-16T22:09:43-06:00",
       "category": "tooling",
