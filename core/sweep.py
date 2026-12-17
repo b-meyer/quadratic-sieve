@@ -25,7 +25,7 @@ three runs (by elapsed_ms) is recorded so tiny-N timings are free of single-shot
 Examples:
   python3 core/sweep.py                         # default seed, print a summary
   python3 core/sweep.py --record --note "..."   # also write metrics/sweep.json
-  python3 core/sweep.py --seed random --lang python --max-digits 20
+  python3 core/sweep.py --seed random --lang python-pypy3 --max-digits 20
 """
 
 from __future__ import annotations

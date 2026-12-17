@@ -1,22 +1,73 @@
 {
   "spec_version": 2,
-  "description": "Registry of language implementations for core/verify.py. 'cwd' is relative to the repo root; 'cmd' receives N as its final argument (see spec/cli.md). Set 'cmd' to null for a language without a CLI yet. Optional metadata per target: 'family' (language family; several runtimes of one language share it), 'label' (display name), 'runtime' (interpreter / target framework), 'headline' (true for the one target per family shown in the default 'Latest per language' dashboard view). Older recorded runs keyed 'python' / 'csharp' carry no metadata; readers infer family from the key.",
+  "description": "Registry of language implementations for core/verify.py. 'cwd' is relative to the repo root; 'cmd' receives N as its final argument (see spec/cli.md). Set 'cmd' to null for a language without a CLI yet. Optional metadata per target: 'family' (language family; several runtimes of one language share it), 'label' (display name), 'runtime' (interpreter / target framework), 'headline' (true for the one target per family shown in the default 'Latest per language' dashboard view). Older recorded runs keyed 'python' (system CPython 3.13) / 'csharp' (.NET 10) carry no metadata; readers infer family from the key.",
   "languages": {
-    "python": {
+    "python-3.12": {
       "family": "python",
-      "label": "Python",
-      "runtime": "CPython 3.x",
-      "headline": true,
+      "label": "Python (3.12)",
+      "runtime": "cpython-3.12",
+      "headline": false,
       "cwd": "langs/python",
       "cmd": [
-        "python3",
+        "/home/box/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/bin/python3.12",
         "-m",
         "qsp"
       ],
       "env": {
         "PYTHONDONTWRITEBYTECODE": "1"
       },
-      "notes": "stdlib only; arbitrary precision"
+      "install": "uv python install cpython-3.12",
+      "notes": "stdlib only; arbitrary precision. Identical langs/python source on every Python runtime (no NumPy / library variants); unit suite: python -m unittest discover -s tests (68 tests)."
+    },
+    "python-3.13": {
+      "family": "python",
+      "label": "Python (3.13)",
+      "runtime": "cpython-3.13",
+      "headline": false,
+      "cwd": "langs/python",
+      "cmd": [
+        "/usr/bin/python3.13",
+        "-m",
+        "qsp"
+      ],
+      "env": {
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "notes": "stdlib only; arbitrary precision. Identical langs/python source on every Python runtime (no NumPy / library variants); unit suite: python -m unittest discover -s tests (68 tests)."
+    },
+    "python-3.14": {
+      "family": "python",
+      "label": "Python (3.14)",
+      "runtime": "cpython-3.14",
+      "headline": true,
+      "cwd": "langs/python",
+      "cmd": [
+        "/home/box/.local/share/uv/python/cpython-3.14.10-linux-x86_64-gnu/bin/python3.14",
+        "-m",
+        "qsp"
+      ],
+      "env": {
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "install": "uv python install cpython-3.14",
+      "notes": "stdlib only; arbitrary precision. Identical langs/python source on every Python runtime (no NumPy / library variants); unit suite: python -m unittest discover -s tests (68 tests)."
+    },
+    "python-pypy3": {
+      "family": "python",
+      "label": "Python (PyPy 3)",
+      "runtime": "pypy-3.11",
+      "headline": false,
+      "cwd": "langs/python",
+      "cmd": [
+        "/home/box/.local/share/uv/python/pypy-3.11.17-linux-x86_64-gnu/bin/pypy3.11",
+        "-m",
+        "qsp"
+      ],
+      "env": {
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "install": "uv python install pypy-3.11",
+      "notes": "stdlib only; arbitrary precision. Identical langs/python source on every Python runtime (no NumPy / library variants); unit suite: python -m unittest discover -s tests (68 tests)."
     },
     "csharp-net8": {
       "family": "csharp",

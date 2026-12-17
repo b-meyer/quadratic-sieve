@@ -7,7 +7,7 @@ specified in core/spec/cli.md:  <cmd> <N>  ->  one JSON line on stdout.
 
 Examples:
   python3 core/verify.py                         # all languages with a CLI, fast tier
-  python3 core/verify.py --lang python --tier all
+  python3 core/verify.py --lang python-3.14 --tier all
   python3 core/verify.py --tier standard --json timings.json
   python3 core/verify.py --tier all --record --note "Baseline: Python spec v1"
 """
@@ -134,6 +134,17 @@ def _runtime_version(lang: dict):
             if vers:
                 best = max(vers, key=lambda v: [int(x) if x.isdigit() else -1 for x in v.split("-")[0].split(".")])
                 return f".NET {best} ({runtime})"
+        except Exception:
+            pass
+    if Path(cmd[0]).name.startswith(("python", "pypy")):
+        # 'python --version' on PyPy reports the language level only ("Python 3.11.17 (...)"); ask the interpreter.
+        probe = ("import platform, sys; i = sys.implementation; v = '.'.join(map(str, sys.version_info[:3])); "
+                 "print(f'{platform.python_implementation()} {v}' + (f' (PyPy {i.version.major}.{i.version.minor}.{i.version.micro})' if i.name == 'pypy' else ''))")
+        try:
+            p = subprocess.run([cmd[0], "-c", probe], capture_output=True, text=True, timeout=15,
+                               env=dict(os.environ, **lang.get("env", {})))
+            if p.returncode == 0 and p.stdout.strip():
+                return p.stdout.strip().splitlines()[0]
         except Exception:
             pass
     for flag in ("--version", "version"):
