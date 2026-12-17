@@ -20,9 +20,12 @@ qsp/
 │   ├── langs.json        # Registry: how to run each language's CLI
 │   └── verify.py         # Cross-language conformance + timing runner (stdlib only)
 ├── langs/                # One directory per language implementation
-│   └── csharp/           # Reference implementation (C#, .NET 8/9/10)
-│       ├── QSP.sln
-│       ├── src/ tests/ benchmarks/ samples/
+│   ├── csharp/           # Reference implementation (C#, .NET 8/9/10)
+│   │   ├── QSP.sln
+│   │   ├── src/ tests/ benchmarks/ samples/
+│   │   └── README.md
+│   └── python/           # Python 3.11+ port (stdlib only): qsp/ package, unittest suite, CLI
+│       ├── pyproject.toml, qsp/, tests/
 │       └── README.md
 ├── .editorconfig         # Shared formatting rules
 ├── AGENTS.md / CLAUDE.md # Project metadata
@@ -49,6 +52,22 @@ source of truth for *what* the algorithm does and *which inputs* it must handle.
 
 | Language | Path | Status |
 |----------|------|--------|
-| C#       | `langs/csharp` | reference (UInt64 + BigInteger factorizers; .NET 8/9/10 benchmarks) |
+| C#       | `langs/csharp` | reference (UInt64 + BigInteger factorizers; .NET 8/9/10 benchmarks); no CLI yet, so not run by `verify.py` |
+| Python   | `langs/python` | spec_version 1; stdlib only; arbitrary precision; passes all vectors via `verify.py` |
+
+### Baseline timings (this box, single run, inner time excludes interpreter start-up)
+
+| N | digits | Python 3.13 | C# UInt64 / BigInteger (.NET 10, throwaway harness) |
+|---|---|---|---|
+| `2000237000351` | 13 | 0.35 s | 0.16 s / 0.50 s |
+| `100010280019171` | 15 | 0.07 s | 0.05 s / 0.16 s |
+| `7944981602881637` | 16 | 3.3 s | 1.2 s / 4.7 s |
+| `3000001570000187` | 16 | 0.25 s | returns (1, N) — known C# bug (`1 << Nullity` overflow) |
+| `140739635773439` | 15 | 1.1 s | returns (1, N) — same bug |
+| `100010000300019000209` | 21 (> 2^64) | 4.3 s | – / 7.8 s |
+
+The whole fast tier (37 vectors incl. edge cases) takes 1.8 s wall in Python via `verify.py`
+(≈0.5 s of it inside the factorizer, the rest is interpreter start-up per vector).
+Timings depend on how soon smooth relations appear, so they vary a lot between N of similar size.
 
 See [`langs/csharp/README.md`](langs/csharp/README.md) for the C# project details.
