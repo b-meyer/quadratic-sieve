@@ -1,15 +1,23 @@
 # core/ — shared, language-agnostic parts
 
-This directory is the single source of truth shared by every language implementation
-under `langs/`. It contains no runnable code — only the abstracted algorithm and the
-test data every implementation must satisfy.
+The single source of truth for every implementation under `langs/`. The only runnable
+code here is the conformance runner.
 
-- **`spec/algorithm.md`** — the abstracted Quadratic Sieve algorithm: stages,
-  pseudocode, and invariants, independent of any language. Track algorithm changes
-  here first, then port them into each `langs/<lang>`.
-- **`vectors/semiprimes.json`** — shared test vectors (N and its two prime factors).
-  Every language's test suite should load these and verify it factors each N.
+| file | purpose |
+|---|---|
+| `spec/algorithm.md` | The abstracted Quadratic Sieve (`spec_version: 1`): contract, prime-source abstraction, 7 stages, invariants, edge cases, reference deviations, porting checklist |
+| `spec/cli.md` | The tiny CLI every language exposes (`<cmd> <N>` → one JSON line) |
+| `vectors/semiprimes.json` | Conformance vectors (semiprimes, primes, even composites, squares, invalid input) in `fast` and `standard` tiers |
+| `vectors/isqrt.json` | Integer square-root vectors |
+| `langs.json` | Registry mapping a language name to its CLI command |
+| `verify.py` | Runs every registered CLI against the vectors; checks results and prints timings |
 
-When the algorithm changes, update `spec/` (and `vectors/` if inputs change) in the
-same commit as the implementation(s), so history shows the abstract change alongside
-the concrete ports.
+```
+python3 core/verify.py                                # all registered languages, fast tier
+python3 core/verify.py --lang python --tier all       # one language, all vectors
+python3 core/verify.py --tier standard --json t.json  # heavy vectors, machine-readable timings
+```
+
+When the algorithm changes, update `spec/` (bump `spec_version`), then `vectors/` if the
+inputs change, then every language, ideally in one commit so history shows the abstract
+change next to the concrete ports.

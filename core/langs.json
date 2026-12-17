@@ -1,0 +1,23 @@
+{
+  "spec_version": 1,
+  "description": "Registry of language implementations for core/verify.py. 'cwd' is relative to the repo root; 'cmd' receives N as its final argument (see spec/cli.md). Set 'cmd' to null for a language without a CLI yet.",
+  "languages": {
+    "python": {
+      "cwd": "langs/python",
+      "cmd": [
+        "python3",
+        "-m",
+        "qsp"
+      ],
+      "env": {
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "notes": "stdlib only; arbitrary precision"
+    },
+    "csharp": {
+      "cwd": "langs/csharp",
+      "cmd": null,
+      "notes": "reference implementation; CLI front-end not written yet (run its xunit suite with dotnet test)"
+    }
+  }
+}
