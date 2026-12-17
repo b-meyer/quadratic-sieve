@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import AssemblyStage from "../components/algo/AssemblyStage.vue";
 import AssemblyN from "../components/algo/AssemblyN.vue";
 import { useRoute } from "../lib/route";
@@ -47,7 +47,12 @@ onMounted(() => {
   window.addEventListener("resize", onScroll);
   onScroll();
 });
+// numbered examples end exactly where the stage ends: hide the global footer so there is no scroll past the finale
+const syncBody = () => document.body.classList.toggle("algo-numbered", !symbolic.value);
+watch(symbolic, syncBody);
+onMounted(syncBody);
 onBeforeUnmount(() => {
+  document.body.classList.remove("algo-numbered");
   window.removeEventListener("scroll", onScroll);
   window.removeEventListener("resize", onScroll);
 });
@@ -65,7 +70,7 @@ const beatVh = computed<number[]>(() => {
   const recipes = t.square_pairs.filter((q) => q.basis.length === 1);
   const first = t.first_split_dep;
   const wi = Math.max(0, recipes.findIndex((q) => q.dep_index === first));
-  return [120, 150, 150, 150 + 11 * t.M, Math.max(300, Math.round((18 * units) / 0.57)), 170 + 85 * (wi + 1)];
+  return [120, 150, 150, 150 + 15 * t.M, Math.max(300, Math.round((18 * units) / 0.57)), 170 + 85 * (wi + 1)];
 });
 const thNum = computed<number[]>(() => {
   const h = beatVh.value;
@@ -250,7 +255,7 @@ const nBeats: NBeat[] = [
       </div>
     </div>
 
-    <footer class="end">
+    <footer v-if="symbolic" class="end">
       Driven entirely by <code>metrics/traces.json</code> (real runs of <code>core/trace.py</code>) and formula-only <code>scaling.ts</code> — no solver runs in your browser.
     </footer>
   </div>
@@ -258,7 +263,8 @@ const nBeats: NBeat[] = [
 
 <style scoped>
 .algo { display: flex; flex-direction: column; }
-.algo.wide { margin-inline: calc(50% - min(900px, 50vw - 28px)); }
+:global(body.algo-numbered .foot) { display: none; }
+.algo.wide { margin-inline: calc(50% - min(900px, 50vw - 28px)); margin-bottom: -72px; } /* cancel the shell's bottom padding: the page ends exactly when the stage finishes */
 .topbar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border-soft); padding: 8px 2px 6px; display: flex; flex-direction: column; gap: 7px; }
 .bar-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .brand { font-weight: 750; font-size: 14px; letter-spacing: -.01em; } .brand-sub { color: var(--text-faint); font-weight: 500; }

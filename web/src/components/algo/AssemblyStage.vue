@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, onUpdated, ref, watch } from "vue";
 import { fmtInt, type Trace, type SquarePair } from "../../lib/trace";
 
 const props = defineProps<{ trace: Trace; progress: number; th: number[] }>();
@@ -90,8 +90,8 @@ const tpP = computed(() => wb(4, 0.1, 0.28));
 const ep = computed(() => wb(4, 0.28, 0.85));
 const nullsP = computed(() => wb(4, 0.85, 0.98));
 const magicIn = computed(() => wb(5, -0.02, 0.1));
-const mp = computed(() => wb(5, 0.08, 0.9));
-const finaleP = computed(() => wb(5, 0.9, 1));
+const mp = computed(() => wb(5, 0.08, 0.8));
+const finaleP = computed(() => wb(5, 0.84, 0.975));
 const eOn = computed(() => wb(4, 0.275, 0.28));
 const beat = computed(() => { let a = 0; for (let i = 0; i < 6; i++) if (props.progress >= props.th[i] - 0.001) a = i; return a; });
 
@@ -107,7 +107,7 @@ const fp = computed(() => (inMagic.value ? M.value : fillP.value * M.value));
 const ir = computed(() => Math.max(0, Math.min(M.value - 1, Math.floor(fp.value))));
 const uCur = computed(() => (fp.value >= M.value ? 1 : fp.value - ir.value));
 const feedOp = computed(() => wb(3, -0.05, 0.04) * (1 - wb(4, 0, 0.04)) * (inMagic.value ? 0 : 1));
-const badgeOp = computed(() => boardOp.value * (1 - feedOp.value));
+const badgeOp = computed(() => boardOp.value);
 const batches = computed(() => {
   const r = rels.value;
   const nb = Math.min(4, r.length);
@@ -124,7 +124,6 @@ const curBatch = computed(() => batches.value.find((b) => ir.value < b.end) ?? b
 const curRel = computed(() => rels.value[ir.value] ?? null);
 const parts = (i: number) => rels.value[i].exponents.map((e, j) => ({ p: fb.value[j].p, e, j })).filter((x) => x.e > 0);
 const filledRows = computed(() => Math.min(M.value, Math.floor(fp.value + 0.22)));
-const feedFade = computed(() => sg(uCur.value, 0, 0.18) * (1 - sg(uCur.value, 0.9, 1)) * feedOp.value);
 
 // recipes
 const cards = computed<SquarePair[]>(() => {
@@ -156,6 +155,12 @@ const sumsP = computed(() => (inMagic.value ? sg(ru.value, 0.28, 0.5) : 0));
 const yP = computed(() => (inMagic.value ? sg(ru.value, 0.45, 0.65) : 0));
 const congP = computed(() => (inMagic.value ? sg(ru.value, 0.62, 0.82) : 0));
 const verdictP = computed(() => (inMagic.value ? sg(ru.value, 0.8, 0.95) : 0));
+// checking = amber, match = green: the colour only turns green when a non-trivial split lands
+const matchP = computed(() => (inMagic.value && curCard.value && !curCard.value.trivial ? sg(ru.value, 0.8, 0.9) : 0));
+const matched = computed(() => matchP.value > 0.5);
+const ckVars = computed(() => (matched.value
+  ? { "--ck": "var(--pass)", "--ck-bg": "var(--pass-bg)", "--ck-fg": "#fff" }
+  : { "--ck": "var(--xfail)", "--ck-bg": "var(--xfail-bg)", "--ck-fg": "var(--text)" }));
 const litOf = (i: number) => {
   const idx = recOrder.value.indexOf(i);
   return idx < 0 ? 0 : clamp01(rowsLit.value * (recOrder.value.length + 1) - idx);
@@ -322,27 +327,70 @@ const vecCols = computed(() => new Set(nullsP.value > 0 && es.value.k >= steps.v
 const rankSoFar = computed(() => steps.value.slice(0, es.value.k).filter((s) => s.pivot_row >= 0).length);
 
 // ---------- SVG overlay: chips, tracks, connectors ----------
-const laneY = PAD + 52;
 const lbFs = computed(() => Math.max(8, Math.min(16, Math.round(cell.value * 0.5))));
 const lbTxt = (n: number) => (cell.value < 22 ? String(n) : "r" + n);
-const feedFs = computed(() => {
-  const fl = Math.max(...rels.value.map((r) => parts2(r).length), 8);
-  const chars = 30 + Math.max(...relX.value.map((x) => x.length)) + Math.max(...relQ.value.map((x) => x.length)) + fl;
-  return Math.max(10, Math.min(16, Math.floor((regW.value - 2 * PAD) / (chars * 0.64))));
-});
-const parts2 = (r: { exponents: number[] }) => r.exponents.map((e, j) => (e > 0 ? String(fb.value[j].p) + (e > 1 ? String(e) : "") : "")).filter(Boolean).join("   ");
-const chipS = computed(() => Math.max(20, Math.min(34, cell.value * 0.9)));
-const chips = computed(() => {
-  if (feedFade.value <= 0.01 || !curRel.value) return [];
-  const u = uCur.value;
-  const t = ease(sg(u, 0.22, 0.74));
-  const a = sg(u, 0.1, 0.2) * (1 - sg(u, 0.74, 0.84)) * feedOp.value;
-  const rel = curRel.value;
-  const yT = gy.value + ir.value * cell.value + cell.value / 2;
-  return rel.exponents.map((e, j) => ({ e, j })).filter((q) => q.e > 0).map((q) => {
-    const cx = gx.value + q.j * cell.value + cell.value / 2;
-    return { j: q.j, e: q.e, cx, cy: lerp(laneY, yT, t), a, yT, trk: sg(u, 0.18, 0.3) * (1 - sg(u, 0.78, 0.9)) * feedOp.value };
+// ---------- sieve scanner (sidebar) → smooth hit flies into its row ----------
+const chipS = computed(() => Math.max(20, Math.min(26, cell.value * 0.9)));
+// reserve the same number of reject rows for every hit of this example, so the card never jumps
+const gapsOf = computed(() => rels.value.map((r, i) => { const prev = i > 0 ? BigInt(rels.value[i - 1].x) : BigInt(String(props.trace.sqrt_n_ceil)) - BigInt(1); return Math.max(0, Number(BigInt(r.x) - prev - BigInt(1))); }));
+const slotsN = computed(() => Math.min(3, Math.max(0, ...gapsOf.value)));
+const hasMore = computed(() => gapsOf.value.some((g) => g > 3));
+const scan = computed(() => {
+  const rel = rels.value[ir.value];
+  if (!rel) return null;
+  const x = BigInt(rel.x), n = BigInt(props.trace.n);
+  const prev = ir.value > 0 ? BigInt(rels.value[ir.value - 1].x) : BigInt(String(props.trace.sqrt_n_ceil)) - BigInt(1);
+  const gap = Math.max(0, Number(x - prev - BigInt(1)));
+  const show = Math.min(slotsN.value, gap);
+  const rej = Array.from({ length: show }, (_, k) => {
+    const xx = x - BigInt(show - k);
+    return { x: fmtInt(xx.toString()), q: fmtInt((xx * xx - n).toString()) };
   });
+  return { gap, more: gap - show, rej, slots: Array.from({ length: slotsN.value }, (_, sl) => rej[sl - (slotsN.value - show)] ?? null) };
+});
+const scanOp = computed(() => feedOp.value * (1 - sg(uCur.value, 0.9, 1)));
+const rejOp = (sl: number) => sg(uCur.value, 0.03 + sl * 0.07, 0.09 + sl * 0.07) * scanOp.value;
+const hitOp = computed(() => sg(uCur.value, 0.3, 0.38) * scanOp.value);
+const hitEl = ref<HTMLElement | null>(null);
+const hitPos = ref({ x: 0, y: 0 });
+function measureHit() {
+  const e = hitEl.value, r = root.value;
+  if (!e || !r) return;
+  const a = e.getBoundingClientRect(), b = r.getBoundingClientRect();
+  const x = Math.round(a.left - b.left + 18), y = Math.round(a.top - b.top + 14);
+  if (x !== hitPos.value.x || y !== hitPos.value.y) hitPos.value = { x, y };
+}
+onUpdated(measureHit);
+const bez = (a: number, b: number, c: number, d: number, t: number) => { const m = 1 - t; return m * m * m * a + 3 * m * m * t * b + 3 * m * t * t * c + t * t * t * d; };
+const flight = computed(() => {
+  const rel = curRel.value;
+  if (!rel || panel.value !== "fill" || feedOp.value <= 0.01) return null;
+  const u = uCur.value;
+  const on = sg(u, 0.38, 0.42) * (1 - sg(u, 0.74, 0.84)) * feedOp.value;
+  if (on <= 0.005) return null;
+  const P0 = hitPos.value;
+  if (P0.x <= 0) return null;
+  const rowY = gy.value + ir.value * cell.value + cell.value / 2;
+  const P3 = { x: gx.value + B.value * cell.value + 6, y: rowY };
+  const dx = Math.max(60, P0.x - P3.x);
+  const C1 = { x: P0.x - dx * 0.45, y: P0.y }, C2 = { x: P3.x + dx * 0.45, y: rowY };
+  const at = (t: number) => ({ x: bez(P0.x, C1.x, C2.x, P3.x, t), y: bez(P0.y, C1.y, C2.y, P3.y, t) });
+  const s0 = ease(sg(u, 0.4, 0.64));
+  const land = ease(sg(u, 0.62, 0.74));
+  const nz = rel.exponents.map((e, j) => ({ e, j })).filter((q) => q.e > 0);
+  const lag = 0.07, tot = nz.length * lag;
+  const chipsOut = nz.map((q, k) => {
+    const sk = clamp01(s0 * (1 + tot) - k * lag);
+    const a = at(sk);
+    const cx = gx.value + q.j * cell.value + cell.value / 2;
+    return { j: q.j, e: q.e, x: lerp(a.x, cx, land), y: lerp(a.y, rowY, land) };
+  });
+  const pl = at(s0);
+  const pw = Math.round(relX.value[ir.value].length * 7.6 + 18);
+  return {
+    on, d: "M" + P0.x + " " + P0.y + " C" + C1.x + " " + C1.y + " " + C2.x + " " + C2.y + " " + P3.x + " " + P3.y,
+    chips: chipsOut, px: pl.x, py: pl.y + (rowY - pl.y) * 0 , pw, txt: relX.value[ir.value], pillOp: on * (1 - land), glow: sg(u, 0.4, 0.5) * (1 - land),
+  };
 });
 const fallLine = computed(() => {
   const x = gx.value + (B.value * cell.value) / 2;
@@ -415,6 +463,7 @@ const panel = computed(() => {
   }
   return "magic";
 });
+watch(panel, () => setTimeout(measureHit, 260));
 const flipRow = computed(() => Math.max(0, Math.min(M.value - 1, Math.floor(flipE.value * M.value))));
 const keptCount = computed(() => fb.value.filter((f) => f.kept_by_qr_filter).length);
 const stepPhase = computed(() => {
@@ -431,7 +480,7 @@ const freeCols = computed(() => el.value.free_columns);
 </script>
 
 <template>
-  <div ref="root" class="stage">
+  <div ref="root" class="stage" :style="ckVars">
     <!-- BEAT 0: N enters, then travels up into the board -->
     <div class="nbig" :style="{ width: regW + 'px', opacity: 1 - sg(nTravel, 0.7, 1), transform: 'translateY(' + (-(sh / 2 - 46) * ease(nTravel)) + 'px) scale(' + lerp(1, 0.3, ease(nTravel)) + ')', pointerEvents: 'none' }">
       <div class="nlabel">The number to factor</div>
@@ -445,12 +494,6 @@ const freeCols = computed(() => el.value.free_columns);
       <div class="badge mono" :style="{ opacity: badgeOp, left: PAD + 'px', width: regW - 2 * PAD + 'px', top: PAD + 'px' }">
         <span>N = {{ fmtInt(trace.n) }}</span><span class="dot">·</span><span>⌈√N⌉ = {{ fmtInt(trace.sqrt_n_ceil) }}</span><span class="dot">·</span><span class="fn" :style="{ opacity: fall }">f(N) → B = {{ B }} primes</span>
       </div>
-      <div v-if="curRel" class="feed" :style="{ opacity: feedFade, left: PAD + 'px', width: regW - 2 * PAD + 'px', top: PAD + 'px', fontSize: feedFs + 'px' }">
-        <span class="tag" v-if="curBatch">Batch {{ curBatch.idx + 1 }}</span>
-        <span class="mono">x = <b>{{ relX[ir] }}</b></span><span class="arr">→</span>
-        <span class="mono">Q(x) = x² − N = <b>{{ relQ[ir] }}</b></span><span class="arr">=</span>
-        <span class="mono pw"><template v-for="(pt, n) in parts(ir)" :key="pt.j"><span v-if="n" class="dotc">·</span><b>{{ pt.p }}</b><sup v-if="pt.e > 1">{{ pt.e }}</sup></template></span>
-      </div>
 
       <svg class="ov" :width="regW" :height="regH">
         <g v-if="fallLine.op > 0.01" :opacity="fallLine.op">
@@ -458,19 +501,8 @@ const freeCols = computed(() => el.value.free_columns);
           <path v-if="fallLine.f > 0.9" :d="'M' + (fallLine.x - 6) + ' ' + (fallLine.ye - 8) + ' L' + fallLine.x + ' ' + fallLine.ye + ' L' + (fallLine.x + 6) + ' ' + (fallLine.ye - 8)" fill="none" stroke="var(--accent)" stroke-width="2" />
           <text :x="fallLine.x + 12" :y="(fallLine.y1 + fallLine.y2) / 2 + 4" class="svgt">f(N) = B</text>
         </g>
-        <g v-if="feedFade > 0.01">
-          <line :x1="gx" :x2="gx + B * cell" :y1="laneY" :y2="laneY" stroke="var(--border)" stroke-width="2" stroke-dasharray="2 5" :opacity="feedFade" />
-          <text :x="gx - 8" :y="laneY + 4" text-anchor="end" class="svgt dim" :opacity="feedFade">exponents</text>
-          <g v-for="ch in chips" :key="ch.j">
-            <line :x1="ch.cx" :x2="ch.cx" :y1="laneY" :y2="ch.yT" stroke="var(--accent)" stroke-width="2" stroke-dasharray="3 5" :opacity="ch.trk * 0.7" />
-            <g :opacity="ch.a">
-              <rect :x="ch.cx - chipS / 2" :y="ch.cy - chipS / 2" :width="chipS" :height="chipS" rx="7" fill="var(--accent)" stroke="var(--bg-elev)" stroke-width="2" />
-              <text :x="ch.cx" :y="ch.cy + chipS * 0.17" text-anchor="middle" class="chipt" :style="{ fontSize: Math.round(chipS * 0.56) + 'px' }">{{ ch.e }}</text>
-            </g>
-          </g>
-        </g>
         <g v-for="b in recBands" :key="'rb' + b.i" :opacity="b.op">
-          <rect :x="gx - LW + 4" :y="b.y" :width="LW + B * cell + RW - 12" :height="cell + 1" rx="6" fill="var(--pass)" fill-opacity=".16" stroke="var(--pass)" stroke-width="2" />
+          <rect :x="gx - LW + 4" :y="b.y" :width="LW + B * cell + RW - 12" :height="cell + 1" rx="6" class="rband" stroke-width="2" />
         </g>
         <g v-if="swapConn" :opacity="swapConn.op">
           <path :d="swapConn.d" fill="none" stroke="var(--c3)" stroke-width="3" />
@@ -588,8 +620,17 @@ const freeCols = computed(() => el.value.free_columns);
                 <b>Batch {{ bt.idx + 1 }}</b><span class="mono">x {{ fmtInt(bt.from) }} … {{ fmtInt(bt.to) }}</span><em class="mono">{{ Math.max(0, Math.min(filledRows, bt.end) - bt.start) }} / {{ bt.hits }}</em>
               </div>
             </div>
-            <div v-if="curRel" class="pc wide"><span>current hit · row {{ ir + 1 }}</span><b class="mono">Q = {{ relQ[ir] }}</b>
-              <div class="pw2 mono"><template v-for="(pt, n) in parts(ir)" :key="pt.j"><span v-if="n"> · </span>{{ pt.p }}<sup v-if="pt.e > 1">{{ pt.e }}</sup></template></div></div>
+            <div v-if="curRel && scan" class="scan">
+              <div class="scan-h"><b>Batch {{ curBatch ? curBatch.idx + 1 : 1 }} · testing x</b><span class="mono lg">✗ reject · ✓ smooth</span></div>
+              <div v-if="hasMore" class="srow more mono" :style="{ opacity: scanOp * sg(uCur, 0.01, 0.05) }">{{ scan.more > 0 ? '⋯ ' + scan.more.toLocaleString() + ' earlier x rejected' : '' }}</div>
+              <div v-for="(r, sl) in scan.slots" :key="sl" class="srow rej mono" :style="{ opacity: r ? rejOp(sl) : 0 }">
+                <template v-if="r"><span>x {{ r.x }}</span><span class="q">Q {{ r.q }}</span><i>✗</i></template>
+              </div>
+              <div ref="hitEl" class="srow hit mono" :style="{ opacity: hitOp * (1 - 0.55 * sg(uCur, 0.42, 0.5)) }">
+                <span>x {{ relX[ir] }}</span><span class="q">Q {{ relQ[ir] }}</span><i>✓</i>
+                <div class="fac"><template v-for="(pt, n) in parts(ir)" :key="pt.j"><span v-if="n"> · </span>{{ pt.p }}<sup v-if="pt.e > 1">{{ pt.e }}</sup></template></div>
+              </div>
+            </div>
             <p class="pp">Smooth hit rate {{ (trace.sieve.hit_rate * 100).toFixed(trace.sieve.hit_rate < 0.01 ? 3 : 1) }} % — most x are rejected.</p>
           </template>
 
@@ -633,21 +674,34 @@ const freeCols = computed(() => el.value.free_columns);
             <div class="pt">The magic trick</div>
             <div class="ticker">
               <span v-if="winnerIdx >= 0 && curIdx >= winnerIdx && picked === null && finaleP > 0" class="stopnote">stopped — answer found</span>
-              <button v-for="(c, k) in cards" :key="c.dep_index" class="pill" :class="{ cur: k === curIdx, win: !c.trivial, done: picked === null && k < curIdx, skipped: k > winnerIdx }" :title="k > winnerIdx ? 'stopped — answer already found (click to inspect)' : ''" @click="picked = k">{{ names(c) }}</button>
+              <button v-for="(c, k) in cards" :key="c.dep_index" class="pill" :class="{ cur: k === curIdx, win: !c.trivial && k === curIdx && matched, done: picked === null && k < curIdx, skipped: k > winnerIdx }" :title="k > winnerIdx ? 'stopped — answer already found (click to inspect)' : ''" @click="picked = k">{{ names(c) }}</button>
             </div>
-            <div v-if="curCard" class="mwork" :class="{ win: !curCard.trivial && verdictP > 0.5 }">
+            <div v-if="curCard" class="mwork" :class="{ win: matched, chk: !matched && rowsLit > 0 }">
               <div class="ml1" :style="{ opacity: 0.35 + 0.65 * rowsLit }"><span>rows</span> {{ recOrder.map((i) => 'r' + (i + 1)).join(' ⊕ ') }}</div>
               <div class="ml1" :style="{ opacity: 0.15 + 0.85 * sumsP }"><span>Σ exponents</span> {{ curCard.summed_exponents.join(' ') }} <em class="ok">{{ curCard.all_even ? 'all even ✓' : '' }}</em></div>
               <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * sumsP }"><span>X = ∏ x<sub>i</sub> mod N</span> {{ xTerms.slice(0, 5).join(' × ') }}{{ xTerms.length > 5 ? ' …' : '' }} = <b>{{ fmtInt(curCard.X) }}</b></div>
               <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * yP }"><span>Y = ∏ p<sup>Σ/2</sup> mod N</span> <template v-for="(q, n) in yTerms" :key="q.p"><template v-if="n"> · </template>{{ q.p }}<sup v-if="q.k > 1">{{ q.k }}</sup></template> = <b>{{ fmtInt(curCard.Y) }}</b></div>
               <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * congP }"><span>X² ≡ Y² (mod N)</span> {{ fmtInt(curCard.x2_mod_n) }} <em class="ok" v-if="curCard.congruent">✓</em></div>
               <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * congP }"><span>gcd(X−Y, N)</span> <b>{{ fmtInt(curCard.gcd_minus) }}</b> &nbsp; <span>gcd(X+Y, N)</span> <b>{{ fmtInt(curCard.gcd_plus) }}</b></div>
-              <div class="verdict" :class="curCard.trivial ? 'triv' : 'win'" :style="{ opacity: verdictP }">{{ curCard.trivial ? "TRIVIAL — next recipe" : "NON-TRIVIAL SPLIT — stop" }}</div>
+              <div class="verdict" :class="curCard.trivial ? 'triv' : 'win'" :style="{ opacity: curCard.trivial ? verdictP : matchP }">{{ curCard.trivial ? "TRIVIAL — next recipe" : "NON-TRIVIAL SPLIT — stop" }}</div>
             </div>
           </template>
         </div>
       </Transition>
     </aside>
+
+    <!-- smooth hit flying out of the sidebar into its row -->
+    <svg v-if="flight" class="ov2" :width="sw" :height="sh">
+      <path :d="flight.d" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="3 6" :opacity="flight.on * 0.5" />
+      <g v-for="ch in flight.chips" :key="'fc' + ch.j" :opacity="flight.on">
+        <rect :x="ch.x - chipS / 2" :y="ch.y - chipS / 2" :width="chipS" :height="chipS" rx="6" fill="var(--accent)" stroke="var(--bg-elev)" stroke-width="2" />
+        <text :x="ch.x" :y="ch.y + chipS * 0.17" text-anchor="middle" class="chipt" :style="{ fontSize: Math.round(chipS * 0.56) + 'px' }">{{ ch.e }}</text>
+      </g>
+      <g :opacity="flight.pillOp">
+        <rect :x="flight.px - flight.pw / 2" :y="flight.py - 12" :width="flight.pw" height="24" rx="12" fill="var(--bg-elev)" stroke="var(--accent)" stroke-width="2" />
+        <text :x="flight.px" :y="flight.py + 4.5" text-anchor="middle" class="svgt">{{ flight.txt }}</text>
+      </g>
+    </svg>
 
     <!-- FINALE -->
     <div v-if="solved" class="finale" :style="{ opacity: finaleP, transform: 'scale(' + lerp(0.94, 1, finaleP) + ')', pointerEvents: finaleP > 0.6 ? 'auto' : 'none' }">
@@ -671,9 +725,15 @@ const freeCols = computed(() => el.value.free_columns);
 /* top strip */
 .badge { position: absolute; display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--text-dim); flex-wrap: wrap; justify-content: center; }
 .badge .dot { color: var(--text-faint); } .badge .fn { color: var(--accent); font-weight: 700; }
-.feed { position: absolute; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 16px; color: var(--text-dim); flex-wrap: nowrap; white-space: nowrap; }
-.feed b { color: var(--text); } .feed .tag { background: var(--accent-soft); color: var(--accent); padding: 2px 10px; border-radius: 8px; font-weight: 700; font-size: 13px; }
-.feed .arr { color: var(--text-faint); } .feed .pw b { color: var(--accent); font-size: 1.12em; } .feed .dotc { margin: 0 4px; color: var(--text-faint); }
+.ov2 { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 8; overflow: visible; }
+.scan { border: 1px solid var(--border); border-radius: 12px; padding: 9px 10px 10px; background: var(--panel); display: flex; flex-direction: column; gap: 4px; }
+.scan-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--text-dim); } .scan-h b { color: var(--text); font-weight: 700; white-space: nowrap; } .scan-h .lg { font-size: 10.5px; color: var(--text-faint); white-space: nowrap; }
+.srow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12.5px; padding: 3px 8px; border-radius: 8px; min-height: 25px; box-sizing: border-box; white-space: nowrap; overflow: hidden; }
+.srow .q { overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.srow.more { min-height: 18px; padding-block: 0; color: var(--text-faint); display: block; }
+.srow.rej { color: var(--text-faint); } .srow.rej .q { opacity: .75; } .srow.rej i { font-style: normal; color: var(--fail); font-size: 13px; }
+.srow.hit { border: 1px solid var(--accent); background: var(--accent-soft); color: var(--text); font-weight: 600; padding-block: 5px; } .srow.hit i { font-style: normal; color: var(--accent); font-size: 14px; }
+.srow.hit .fac { grid-column: 1 / -1; color: var(--accent); font-size: 14px; font-weight: 800; white-space: normal; }
 .ov { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 6; overflow: visible; }
 .svgt { font-family: var(--font-mono); font-size: 13px; fill: var(--accent); font-weight: 700; } .svgt.dim { fill: var(--text-faint); font-weight: 500; } .svgt.sw { fill: var(--c3); } .svgt.xr { fill: var(--accent); font-size: 18px; }
 .chipt { font-family: var(--font-mono); font-weight: 800; fill: #fff; }
@@ -695,8 +755,9 @@ const freeCols = computed(() => el.value.free_columns);
 .sc .pb { position: absolute; inset: 0; font-style: normal; font-weight: 800; border-radius: 4px; }
 .sc .pb.o1 { background: var(--accent); color: #fff; } .sc .pb.o0 { background: transparent; color: var(--text-faint); }
 .sums { position: absolute; inset: 0; z-index: 5; }
-.slab { position: absolute; color: var(--text-dim); text-align: right; font-weight: 700; } .slab.ok { color: var(--pass); text-align: left; }
-.sum { position: absolute; text-align: center; border-radius: 5px; background: var(--pass-bg); color: var(--pass); font-weight: 800; border: 1px solid var(--pass); box-sizing: border-box; } .sum.half { background: var(--pass); color: #fff; } .sum.odd { background: var(--fail-bg); color: var(--fail); border-color: var(--fail); }
+.slab { position: absolute; color: var(--text-dim); text-align: right; font-weight: 700; } .slab.ok { color: var(--ck); text-align: left; }
+.sum { position: absolute; text-align: center; border-radius: 5px; background: var(--ck-bg); color: var(--ck); font-weight: 800; border: 1px solid var(--ck); box-sizing: border-box; transition: background .25s, color .25s, border-color .25s; } .sum.half { background: var(--ck); color: var(--ck-fg); }
+.rband { fill: var(--ck); fill-opacity: .16; stroke: var(--ck); } .sum.odd { background: var(--fail-bg); color: var(--fail); border-color: var(--fail); }
 /* elimination layer */
 .elayer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .ecol { position: absolute; border-radius: 6px; background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: 0 0 0 2px var(--accent); }
@@ -743,8 +804,8 @@ const freeCols = computed(() => el.value.free_columns);
 .pill { font-family: var(--font-mono); font-size: 13px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text-dim); cursor: pointer; }
 .pill.cur { border-color: var(--accent); color: var(--text); background: var(--accent-soft); } .pill.win.cur { border-color: var(--pass); background: var(--pass-bg); color: var(--pass); } .pill.done { opacity: .55; } .pill.skipped { opacity: .35; text-decoration: line-through; }
 .stopnote { font-size: 12.5px; color: var(--pass); font-weight: 700; align-self: center; margin-right: 2px; }
-.mwork { border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px; background: var(--panel); display: flex; flex-direction: column; gap: 7px; } .mwork.win { border-color: var(--pass); background: var(--pass-bg); }
-.ml1 { font-size: 14px; color: var(--text); word-break: break-word; line-height: 1.4; } .ml1 span { display: block; font-size: 11.5px; color: var(--text-faint); text-transform: none; letter-spacing: 0; } .ml1 b { color: var(--text); } .ml1 em { font-style: normal; color: var(--pass); font-weight: 700; }
+.mwork { border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px; background: var(--panel); display: flex; flex-direction: column; gap: 7px; } .mwork.chk { border-color: var(--xfail); background: var(--xfail-bg); } .mwork.win { border-color: var(--pass); background: var(--pass-bg); }
+.ml1 { font-size: 14px; color: var(--text); word-break: break-word; line-height: 1.4; } .ml1 span { display: block; font-size: 11.5px; color: var(--text-faint); text-transform: none; letter-spacing: 0; } .ml1 b { color: var(--text); } .ml1 em { font-style: normal; color: var(--ck); font-weight: 700; }
 .verdict { font-size: 14px; font-weight: 800; letter-spacing: .04em; } .verdict.triv { color: var(--xfail); } .verdict.win { color: var(--pass); }
 .pf-enter-active, .pf-leave-active { transition: opacity .16s ease; } .pf-enter-from, .pf-leave-to { opacity: 0; }
 /* finale */
