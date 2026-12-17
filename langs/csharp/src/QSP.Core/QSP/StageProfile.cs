@@ -22,6 +22,12 @@ public sealed class StageProfile
     /// <summary>Congruence-of-squares candidates (X, Y) tested in the last attempt.</summary>
     public int DepsTried { get; internal set; }
 
+    /// <summary>1LP partial relations (one large prime cofactor) found in the last attempt, hubs included.</summary>
+    public int PartialRelations { get; internal set; }
+
+    /// <summary>Full relations built from two partials sharing a large prime in the last attempt (counted in <see cref="Relations"/>).</summary>
+    public int CombinedRelations { get; internal set; }
+
     /// <summary>Accumulated milliseconds in this stage.</summary>
     public double GuardsMs => ToMs(_guards);
     /// <summary>Accumulated milliseconds in this stage.</summary>
@@ -47,6 +53,8 @@ public sealed class StageProfile
         FbSize = 0;
         Relations = 0;
         DepsTried = 0;
+        PartialRelations = 0;
+        CombinedRelations = 0;
     }
 
     private static double ToMs(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;

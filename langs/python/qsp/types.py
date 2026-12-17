@@ -16,6 +16,12 @@ class GodelRelation:
     k: int
     r: int
     exponents: tuple[int, ...]
+    cofactor: int = 1
+    """Large-prime multiplier c of a combined 1LP relation (1 for a full relation).
+
+    For a combined relation k^2 ≡ r (mod N) with r = c^2 * prod(FB[i] ** exponents[i]); the square root
+    side therefore carries one factor c (stage 6 multiplies it into Y).
+    """
 
     def parity_mask(self) -> int:
         """Exponent vector mod 2 as an integer bitset (bit i = exponent of FB[i] is odd)."""

@@ -13,7 +13,7 @@ class Profile:
     Stage times accumulate over every bound-doubling attempt; counters describe the last attempt.
     """
 
-    __slots__ = ("ns", "B", "fb_size", "relations", "deps_tried")
+    __slots__ = ("ns", "B", "fb_size", "relations", "deps_tried", "partial_relations", "combined_relations")
 
     def __init__(self) -> None:
         self.ns = dict.fromkeys(STAGES, 0)
@@ -21,6 +21,8 @@ class Profile:
         self.fb_size = 0
         self.relations = 0
         self.deps_tried = 0
+        self.partial_relations = 0
+        self.combined_relations = 0
 
     def add(self, stage: str, start_ns: int) -> None:
         """Charge the time since `start_ns` (a `perf_counter_ns()` reading) to `stage`."""
@@ -31,12 +33,15 @@ class Profile:
         self.fb_size = 0
         self.relations = 0
         self.deps_tried = 0
+        self.partial_relations = 0
+        self.combined_relations = 0
 
     def stage_ms(self) -> dict[str, float]:
         return {s: round(self.ns[s] / 1e6, 4) for s in STAGES}
 
     def counters(self) -> dict[str, int]:
-        return {"B": self.B, "fb_size": self.fb_size, "relations": self.relations, "deps_tried": self.deps_tried}
+        return {"B": self.B, "fb_size": self.fb_size, "relations": self.relations, "deps_tried": self.deps_tried,
+                "partial_relations": self.partial_relations, "combined_relations": self.combined_relations}
 
     def to_stats(self) -> dict[str, object]:
         return {"stage_ms": self.stage_ms(), "counters": self.counters()}

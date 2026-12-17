@@ -23,7 +23,9 @@ public class StageProfileTests
         var wide = new StageProfile();
         new UInt64Factorizer().Factor(7944981602881637UL, narrow);
         new BigIntegerFactorizer().Factor(new BigInteger(7944981602881637UL), wide);
-        Assert.Equal((narrow.B, narrow.FbSize, narrow.Relations, narrow.DepsTried), (wide.B, wide.FbSize, wide.Relations, wide.DepsTried));
+        Assert.Equal(
+            (narrow.B, narrow.FbSize, narrow.Relations, narrow.DepsTried, narrow.PartialRelations, narrow.CombinedRelations),
+            (wide.B, wide.FbSize, wide.Relations, wide.DepsTried, wide.PartialRelations, wide.CombinedRelations));
     }
 
     [Fact]
@@ -31,7 +33,7 @@ public class StageProfileTests
     {
         var profile = new StageProfile();
         Assert.Equal((3UL, 5UL), new UInt64Factorizer().Factor(15, profile));
-        Assert.Equal((0, 0, 0, 0), (profile.B, profile.FbSize, profile.Relations, profile.DepsTried));
+        Assert.Equal((0, 0, 0, 0, 0, 0), (profile.B, profile.FbSize, profile.Relations, profile.DepsTried, profile.PartialRelations, profile.CombinedRelations));
         Assert.Equal(0.0, profile.SieveMs);
     }
 }

@@ -107,6 +107,8 @@ static (Dictionary<string, object?> payload, int code) Solve(string raw)
                 ["fb_size"] = profile.FbSize,
                 ["relations"] = profile.Relations,
                 ["deps_tried"] = profile.DepsTried,
+                ["partial_relations"] = profile.PartialRelations,
+                ["combined_relations"] = profile.CombinedRelations,
             },
         },
     }, ExitOk);
