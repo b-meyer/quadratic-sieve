@@ -92,13 +92,18 @@ interface Tip { show: boolean; x: number; y: number; title: string; rows: string
 const tip = ref<Tip>({ show: false, x: 0, y: 0, title: "", rows: [] });
 function onEnter(e: MouseEvent, l: string, b: { digits: number; med: number; mean: number; min: number; max: number; count: number; raw: number }) {
   const runs = b.raw === b.count ? `${b.raw} run${b.raw > 1 ? "s" : ""}` : `${b.raw} runs (trimmed ${b.count})`;
-  const total = props.sweep?.languages[l]?.vectors.filter((v) => v.digits === b.digits).length;
+  const total = props.sweep?.languages[l]?.vectors.filter((v) => v.digits === b.digits && v.status !== "skipped").length;
   const partial = props.source === "warm" && total != null && b.raw < total ? ` · only ${b.raw} of ${total} finished in ${timeoutS.value} s` : "";
-  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${langLabel(l)} · ${b.digits} digits`, rows: [`median ${fmtMs(b.med)} · mean ${fmtMs(b.mean)}`, `min ${fmtMs(b.min)} · max ${fmtMs(b.max)}`, runs + partial] };
+  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${langLabel(l)} · ${b.digits} digits`, rows: [`median ${fmtMs(b.med)} · mean ${fmtMs(b.mean)}`, `min ${fmtMs(b.min)} · max ${fmtMs(b.max)}${b.min > 0 ? ` (${(b.max / b.min).toFixed(1)}× spread)` : ""}`, runs + partial] };
 }
 function onCutoff(e: MouseEvent, c: { lang: string; digits: number; solved: number }) {
   tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${langLabel(c.lang)} · ${c.digits} digits`, rows: [`exceeded the ${timeoutS.value} s per-vector timeout`, c.solved ? `${c.solved} vector${c.solved > 1 ? "s" : ""} in this bucket still finished` : "no vector in this bucket finished", "higher digit counts were skipped"] };
 }
+// Keep the tooltip on screen at the wide top end: flip it to the left of the cursor near the right edge.
+const tipStyle = computed(() => {
+  const flip = tip.value.x > window.innerWidth - 300;
+  return { left: tip.value.x + (flip ? -14 : 14) + "px", top: tip.value.y + 14 + "px", transform: flip ? "translateX(-100%)" : "none" };
+});
 function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.clientY; }
 const ylabel = computed(() => (props.metric === "inner" ? `inner ${timeUnit.value} (in-process)` : props.source === "warm" ? `wall ${timeUnit.value} (round trip)` : `wall ${timeUnit.value} (process)`));
 </script>
@@ -152,7 +157,7 @@ const ylabel = computed(() => (props.metric === "inner" ? `inner ${timeUnit.valu
       <span v-if="showRef && refCurve" class="legend-item"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--text-faint)" stroke-width="1.6" stroke-dasharray="5 4" /></svg> L<sub>N</sub>[½,1] shape · anchored to {{ langLabel(refCurve.anchor) }}</span>
     </div>
 
-    <div v-if="tip.show" class="tooltip" :style="{ left: tip.x + 14 + 'px', top: tip.y + 14 + 'px' }">
+    <div v-if="tip.show" class="tooltip" :style="tipStyle">
       <div class="t-title">{{ tip.title }}</div>
       <div v-for="r in tip.rows" :key="r" class="t-row">{{ r }}</div>
     </div>

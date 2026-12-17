@@ -35,6 +35,24 @@ const ref0 = computed(() => props.langs[0]);
 const atOwnCeiling = computed(() => scope.value === "max");
 const showMaxDigits = computed(() => scope.value === "ge12" || scope.value === "max");
 const metaHeader = computed(() => (showMaxDigits.value ? "Max digits" : "Conformance"));
+const maxDigit = computed(() => {
+  const vals = rows.value.map((r) => r.to).filter((v): v is number => v != null);
+  return vals.length ? Math.max(...vals) : 0;
+});
+// Continuous scale anchored at 0d = red (0 deg) -> max = emerald green (142 deg).
+// Cubic curve keeps small gaps near max (e.g. max - 2) slightly tinted yellow-green rather than red.
+function digitBadgeStyle(d: number): Record<string, string> {
+  const max = maxDigit.value;
+  const ratio = max > 0 ? Math.max(0, Math.min(1, d / max)) : 0;
+  const hue = Math.round(Math.pow(ratio, 3) * 142);
+  return { "--digit-hue": String(hue) };
+}
+function digitRankTitle(lang: string, d: number): string {
+  const base = `${langLabel(lang)} max digits solved under ${props.sweep?.timeout_s ?? 20} s`;
+  const max = maxDigit.value;
+  if (max <= 0 || d === max) return `${base} (highest visible)`;
+  return `${base} (−${max - d}d behind highest ${max}d)`;
+}
 function passRatio(lang: string): { pass: number; total: number; ok: boolean } {
   const l = props.run.languages[lang];
   if (!l) return { pass: 0, total: 0, ok: false };
@@ -129,7 +147,7 @@ function legendPos(p: number): string {
             <div class="h-sum h-sep mono">{{ fmtMs(r.totalMs) }}</div>
             <div class="h-meta mono">
               <template v-if="showMaxDigits">
-                <span v-if="r.to != null" class="digit-badge" :style="{ borderColor: colors[r.lang], color: colors[r.lang] }" :title="langLabel(r.lang) + ' max digits solved under ' + (sweep?.timeout_s ?? 20) + ' s'">{{ r.to }}d</span>
+                <span v-if="r.to != null" class="digit-badge scaled" :style="digitBadgeStyle(r.to)" :title="digitRankTitle(r.lang, r.to)">{{ r.to }}d</span>
                 <span v-else class="lsub">—</span>
               </template>
               <template v-else>
@@ -200,6 +218,16 @@ function legendPos(p: number): string {
   min-width: 48px; padding: 2px 8px; border-radius: 999px;
   border: 1px solid; font-size: 12px; font-weight: 700; font-family: var(--font-mono);
   background: var(--bg-elev-2);
+}
+.digit-badge.scaled {
+  color: hsl(var(--digit-hue, 142) 78% 64%);
+  border-color: hsl(var(--digit-hue, 142) 72% 48% / 0.65);
+  background: hsl(var(--digit-hue, 142) 75% 46% / 0.14);
+}
+[data-theme="light"] .digit-badge.scaled {
+  color: hsl(var(--digit-hue, 142) 76% 32%);
+  border-color: hsl(var(--digit-hue, 142) 68% 38% / 0.55);
+  background: hsl(var(--digit-hue, 142) 72% 44% / 0.13);
 }
 .conf-badge.ok { color: var(--pass); border-color: var(--pass); background: var(--pass-bg); }
 .conf-badge.bad { color: var(--fail); border-color: var(--fail); background: var(--fail-bg); }

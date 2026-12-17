@@ -136,7 +136,8 @@ onMounted(async () => {
           <div class="section-head">
             <h2>N-digit sweep</h2>
             <span v-if="sweep" class="mono sweep-meta">
-              seed {{ sweep.seed }}{{ sweep.seed_mode === "random" ? " (random)" : "" }} · balanced semiprimes {{ describeTiers(sweep.tiers) || sweep.min_digits + "–" + sweep.max_digits + " digits" }} ·
+              <span v-if="sweep.seeds?.length" :title="'seeds: ' + sweep.seeds.join(', ')" style="cursor: help">{{ sweep.seeds.length }} {{ sweep.seed_mode === "multi-rotated" || sweep.seed_mode === "random" ? "rotated " : "" }}seeds</span>
+              <template v-else>seed {{ sweep.seed }}{{ sweep.seed_mode === "random" ? " (random)" : "" }}</template> · balanced semiprimes {{ describeTiers(sweep.tiers) || sweep.min_digits + "–" + sweep.max_digits + " digits" }} ·
               {{ sweep.timeout_s }} s cutoff · {{ sweep.recorded_at ? fmtDate(sweep.recorded_at) : "" }} · {{ shortCommit(sweep.git_commit ?? null) }}
             </span>
             <span v-else class="mono sweep-meta">no sweep recorded: <code>python3 core/sweep.py --record</code> <template v-if="sweepError">({{ sweepError }})</template></span>

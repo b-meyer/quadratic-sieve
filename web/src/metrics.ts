@@ -42,6 +42,8 @@ export type SweepStatus = "ok" | "failed" | "timeout" | "crash" | "skipped";
 export interface SweepVector {
   id: string;
   digits: number;
+  /** seed this vector was drawn from (multi-seed sweeps) */
+  seed?: number;
   n: string;
   status: SweepStatus;
   error?: string | null;
@@ -78,7 +80,10 @@ export interface SweepDoc {
   id?: string;
   recorded_at?: string;
   git_commit?: string | null;
+  /** first seed (kept for older readers); see `seeds` for the full rotated list */
   seed?: number;
+  /** every seed of the run; vectors are drawn round-robin across them */
+  seeds?: number[];
   seed_mode?: string;
   timeout_s?: number;
   min_digits?: number;
