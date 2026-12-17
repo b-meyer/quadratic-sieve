@@ -89,7 +89,7 @@ const parityInfo = computed(() => {
       </template>
       <div v-else class="kpi-big" style="color: var(--text-faint)">—</div>
       <div v-if="largest.length" class="kpi-lines small">
-        <div class="label" style="margin-top: 10px">Largest N solved ≤ {{ sweep?.timeout_s ?? 15 }} s</div>
+        <div class="label" style="margin-top: 10px">Largest N solved ≤ {{ sweep?.timeout_s ?? 20 }} s</div>
         <div v-for="l in largest" :key="l.name" class="kpi-line" :title="l.n ?? ''">
           <span class="dot" :style="{ background: colors[l.name] }"></span>
           <span class="mono lname">{{ l.name }}</span>

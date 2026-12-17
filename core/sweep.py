@@ -2,22 +2,25 @@
 """Warm N-digit sweep: every registered language factors the same balanced semiprimes, digit count by digit count.
 
 For every digit count from --min-digits (3) to --max-digits (45) it generates balanced semiprimes
-N = p*q (distinct odd primes, p < q <= 6p, N has exactly that many digits), tiered by size:
+N = p*q (distinct odd primes, p < q <= 2p — RSA-like balance), tiered by size:
 
   3d-20d   10 per digit; bucket statistics TRIM the single fastest and single slowest vector (middle 8), so
            lucky/unlucky smoothness outliers do not distort the curve (all 10 raw results are kept)
-  21d-30d   5 per digit, no trimming
-  31d-45d   3 per digit, no trimming
+  21d-35d   5 per digit, no trimming
+  36d-45d   3 per digit, no trimming
 
 Everything comes from one shared, deterministic seed, so all languages see byte-identical inputs and reruns
 reproduce the ladder.
 Each language's CLI is started ONCE in warm batch mode (core/spec/cli.md, `--batch`), warmed up with a
 throw-away pass of other semiprimes (discarded), and then timed with no per-vector process or JIT start-up.
 
-A vector that takes longer than --timeout seconds (15) is marked `timeout`: its process is killed and discarded,
-a fresh one is started and re-warmed for the rest of that digit bucket, and every higher bucket is
-`skipped`, so the run stays short and the language's "max digits solved" (highest bucket where all vectors
-passed under the timeout) is read straight off the result.
+A vector that takes longer than --timeout seconds (20) is marked `timeout`: its process is killed and discarded,
+and a fresh one is started and re-warmed for the rest of that digit bucket. The language's ladder stops (higher
+buckets `skipped`) only when a **majority** of a bucket times out (timeouts > bucket_size / 2). Max digits solved
+is the highest bucket where a majority of vectors passed under the timeout.
+
+Vectors finishing in under STABLE_MS (5 ms) are re-run twice more in the same warm process; the median of the
+three runs (by elapsed_ms) is recorded so tiny-N timings are free of single-shot GC / scheduler jitter.
 
 Examples:
   python3 core/sweep.py                         # default seed, print a summary
@@ -55,10 +58,12 @@ STAGES = ("guards", "factor_base", "sieve", "gf2", "extract")
 COUNTERS = ("B", "fb_size", "relations", "deps_tried")
 DEFAULT_TIERS = [
     {"from": 3, "to": 20, "per_digit": 10, "trim": 1},
-    {"from": 21, "to": 30, "per_digit": 5, "trim": 0},
-    {"from": 31, "to": 45, "per_digit": 3, "trim": 0},
+    {"from": 21, "to": 35, "per_digit": 5, "trim": 0},
+    {"from": 36, "to": 45, "per_digit": 3, "trim": 0},
 ]
-BALANCE = 6  # q / p <= BALANCE
+BALANCE = 2  # q / p <= BALANCE (RSA-like)
+STABLE_MS = 5.0  # re-run tiny vectors this many times and take the median
+STABLE_REPEATS = 3
 WARMUP_DIGITS = (6, 8, 10, 12, 14, 16, 18)
 WARMUP_PER_DIGIT = 2
 
@@ -221,29 +226,73 @@ def _start_warm(lang: dict, warmup: list[dict], args) -> BatchProcess:
     return proc
 
 
+def _median_run(runs: list[dict]) -> dict:
+    """Pick the run whose elapsed_ms is the median of the list (odd length)."""
+    ranked = sorted(runs, key=lambda r: r["elapsed_ms"])
+    return ranked[len(ranked) // 2]
+
+
+def _time_one(proc: BatchProcess, n: str, timeout: float) -> tuple[dict | None, float, str | None]:
+    """Ask once; on success with elapsed_ms < STABLE_MS, re-run to STABLE_REPEATS and keep the median run."""
+    out, wall_ms, failure = proc.ask(n, timeout)
+    if failure or out is None or out.get("elapsed_ms") is None:
+        return out, wall_ms, failure
+    if out["elapsed_ms"] >= STABLE_MS:
+        return out, wall_ms, None
+    runs = [{"out": out, "wall_ms": wall_ms, "elapsed_ms": out["elapsed_ms"]}]
+    for _ in range(STABLE_REPEATS - 1):
+        o, w, f = proc.ask(n, timeout)
+        if f or o is None or o.get("elapsed_ms") is None:
+            # A crash/timeout mid-stabilization: fall back to what we already have if anything finished.
+            break
+        runs.append({"out": o, "wall_ms": w, "elapsed_ms": o["elapsed_ms"]})
+    if len(runs) == 1:
+        return runs[0]["out"], runs[0]["wall_ms"], None
+    # Pad to an odd count with the last run if a mid-stabilization miss left us even.
+    while len(runs) % 2 == 0:
+        runs.append(runs[-1])
+    pick = _median_run(runs)
+    return pick["out"], pick["wall_ms"], None
+
+
 def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict], tiers: list[dict], args) -> dict:
     """Warm up, then time every vector in order.
 
-    A vector over the timeout (or a crash) kills and discards the process, restarts + re-warms it for the rest of
-    that digit bucket, and marks every higher bucket `skipped`.
+    A vector over the timeout (or a crash) kills and discards the process and restarts + re-warms it for the rest of
+    that digit bucket. Higher buckets are `skipped` only once a majority of the current bucket has timed out
+    (timeouts > bucket_size / 2). Tiny vectors (< STABLE_MS) are median-of-STABLE_REPEATS in the same warm process.
     """
     print(f"== {name}: warm-up ({args.warmup_passes} x {len(warmup)} vectors) then {len(vectors)} timed vectors ==", flush=True)
     version = _runtime_version(lang)
     proc = _start_warm(lang, warmup, args)
     results: list[dict] = []
     cutoff_digits = None
+    first_timeout_digits = None
     try:
+        # Track per-bucket timeout counts so we only stop on a majority.
+        bucket_timeouts: dict[int, int] = {}
+        bucket_totals: dict[int, int] = {}
         for vec in vectors:
-            row = {"id": vec["id"], "digits": vec["digits"], "n": vec["n"]}
-            if cutoff_digits is not None and vec["digits"] > cutoff_digits:
+            d = vec["digits"]
+            bucket_totals[d] = bucket_totals.get(d, 0) + 1
+            row = {"id": vec["id"], "digits": d, "n": vec["n"]}
+            if cutoff_digits is not None and d > cutoff_digits:
                 row.update(status="skipped", reason=f"cutoff at {cutoff_digits}d")
                 results.append(row)
                 continue
-            out, wall_ms, failure = proc.ask(vec["n"], args.timeout)
+            out, wall_ms, failure = _time_one(proc, vec["n"], args.timeout)
             if failure:
-                cutoff_digits = vec["digits"]
+                if first_timeout_digits is None:
+                    first_timeout_digits = d
+                bucket_timeouts[d] = bucket_timeouts.get(d, 0) + 1
                 row.update(status="timeout" if failure == "timeout" else "crash", wall_ms=round(wall_ms, 1))
-                print(f"  {vec['digits']:>2}d {vec['id']:<14} {failure.upper()} (> {args.timeout:g}s) - finishing this bucket, higher buckets skipped", flush=True)
+                size = tier_of(tiers, d)["per_digit"]
+                # Majority of the full bucket timed out (or we've already seen more than half).
+                if bucket_timeouts[d] > size / 2:
+                    cutoff_digits = d
+                    print(f"  {d:>2}d {vec['id']:<14} {failure.upper()} (> {args.timeout:g}s) - majority timeout ({bucket_timeouts[d]}/{size}), higher buckets skipped", flush=True)
+                else:
+                    print(f"  {d:>2}d {vec['id']:<14} {failure.upper()} (> {args.timeout:g}s) - continuing bucket ({bucket_timeouts[d]}/{size} timeouts)", flush=True)
                 proc.close()
                 proc = _start_warm(lang, warmup, args)
             else:
@@ -254,11 +303,11 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
                     elapsed_ms=out.get("elapsed_ms"), wall_ms=round(wall_ms, 3),
                     stage_ms=stats.get("stage_ms"), counters=stats.get("counters"),
                 )
-                print(f"  {vec['digits']:>2}d {vec['id']:<14} {row['status']:6} inner {out.get('elapsed_ms')} ms", flush=True)
+                print(f"  {d:>2}d {vec['id']:<14} {row['status']:6} inner {out.get('elapsed_ms')} ms", flush=True)
             results.append(row)
     finally:
         proc.close()
-    return {"version": version, "vectors": results, "buckets": aggregate(results, tiers), **summarize(results)}
+    return {"version": version, "vectors": results, "buckets": aggregate(results, tiers), **summarize(results, tiers), "first_timeout_digits": first_timeout_digits}
 
 
 def _spread(values: list[float]) -> dict:
@@ -276,12 +325,16 @@ def aggregate(results: list[dict], tiers: list[dict]) -> list[dict]:
         rows = [r for r in results if r["digits"] == d]
         ok = [r for r in rows if r["status"] == "ok"]
         b: dict = {"digits": d, "total": len(rows), "solved": len(ok)}
+        size = tier_of(tiers, d)["per_digit"]
+        timeouts = sum(1 for r in rows if r["status"] in ("timeout", "crash"))
         if all(r["status"] == "skipped" for r in rows):
             b["status"] = "skipped"
+        elif timeouts > size / 2:
+            b["status"] = "cutoff"
         elif len(ok) == len(rows):
             b["status"] = "ok"
-        elif any(r["status"] in ("timeout", "crash") for r in rows):
-            b["status"] = "cutoff"
+        elif len(ok) > size / 2:
+            b["status"] = "ok"  # majority passed under the timeout (some vectors still timed out)
         else:
             b["status"] = "partial"
         if ok:
@@ -301,16 +354,29 @@ def aggregate(results: list[dict], tiers: list[dict]) -> list[dict]:
     return buckets
 
 
-def summarize(results: list[dict]) -> dict:
-    """max_digits_solved = highest digit count d with every vector of 1..d solved (a contiguous prefix)."""
+def summarize(results: list[dict], tiers: list[dict]) -> dict:
+    """max_digits_solved = highest digit count d where a majority of that bucket's vectors passed under the timeout.
+
+    A contiguous prefix: the first bucket where timeouts > size/2 (or crashes dominate) is the cutoff.
+    """
     solved_through, cutoff = None, None
     by_d: dict[int, list[dict]] = {}
     for r in results:
         by_d.setdefault(r["digits"], []).append(r)
     for d in sorted(by_d):
-        if all(r["status"] == "ok" for r in by_d[d]):
+        rows = by_d[d]
+        if all(r["status"] == "skipped" for r in rows):
+            break
+        size = tier_of(tiers, d)["per_digit"]
+        timeouts = sum(1 for r in rows if r["status"] in ("timeout", "crash"))
+        ok = sum(1 for r in rows if r["status"] == "ok")
+        if timeouts > size / 2:
+            cutoff = d
+            break
+        if ok > size / 2:
             solved_through = d
         else:
+            # Partial bucket that neither majority-passed nor majority-timed-out (e.g. mostly failed).
             cutoff = d
             break
     return {"max_digits_solved": solved_through, "cutoff_digits": cutoff}
@@ -325,10 +391,10 @@ def main() -> int:
     ap.add_argument("--low-until", type=int, default=20, help="last digit of the trimmed low tier (default 20)")
     ap.add_argument("--low-per-bucket", type=int, default=10, help="vectors per digit in the low tier (default 10)")
     ap.add_argument("--trim", type=int, default=1, help="fastest AND slowest vectors dropped from low-tier bucket statistics (default 1)")
-    ap.add_argument("--mid-until", type=int, default=30, help="last digit of the mid tier (default 30)")
+    ap.add_argument("--mid-until", type=int, default=35, help="last digit of the mid tier (default 35)")
     ap.add_argument("--mid-per-bucket", type=int, default=5, help="vectors per digit in the mid tier (default 5)")
     ap.add_argument("--per-bucket", type=int, default=3, help="vectors per digit above the mid tier (default 3)")
-    ap.add_argument("--timeout", type=float, default=15.0, help="seconds per vector (default 15)")
+    ap.add_argument("--timeout", type=float, default=20.0, help="seconds per vector (default 20)")
     ap.add_argument("--warmup-passes", type=int, default=2)
     ap.add_argument("--record", action="store_true", help="write metrics/sweep.json")
     ap.add_argument("--note", metavar="TEXT")
@@ -345,7 +411,7 @@ def main() -> int:
         VECTORS_OUT.write_text(json.dumps({
             "schema_version": SCHEMA_VERSION, "seed": seed, "balance": BALANCE, "tiers": tiers,
             "min_digits": args.min_digits, "max_digits": args.max_digits,
-            "description": "Deterministic N-digit sweep ladder (core/sweep.py): balanced semiprimes p*q, distinct odd primes, p < q <= 6p. Regenerate with 'python3 core/sweep.py'.",
+            "description": "Deterministic N-digit sweep ladder (core/sweep.py): balanced semiprimes p*q, distinct odd primes, p < q <= 2p. Regenerate with 'python3 core/sweep.py'.",
             "vectors": vectors,
         }, indent=1) + "\n")
 

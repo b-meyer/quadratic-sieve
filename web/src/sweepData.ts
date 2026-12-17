@@ -29,7 +29,7 @@ export interface Bucket {
   raw: number;
 }
 
-/** "3–20d ×10 (fastest + slowest trimmed) · 21–30d ×5 · 31–45d ×3" */
+/** "3–20d ×10 (fastest + slowest trimmed) · 21–35d ×5 · 36–45d ×3" */
 export function describeTiers(tiers: Tier[] | undefined): string {
   if (!tiers?.length) return "";
   return tiers.map((t) => `${t.from}–${t.to}d ×${t.per_digit}${t.trim ? ` (fastest + slowest ${t.trim > 1 ? t.trim + " " : ""}trimmed)` : ""}`).join(" · ");

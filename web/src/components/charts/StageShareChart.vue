@@ -88,7 +88,7 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
           <rect v-for="s in c.segs" :key="s.stage" :x="bx(c.digits) + 1.5" :y="sy(s.y0 + s.share)" :width="Math.max(slot - 3, 2)" :height="plotH * s.share" :fill="STAGE_COLOR[s.stage]" />
           <rect :x="bx(c.digits)" :y="M.t" :width="slot" :height="plotH" fill="transparent" />
         </g>
-        <text v-if="ends[l] != null" :x="bx(ends[l]!) + slot / 2" :y="M.t + plotH / 2 + 5" text-anchor="middle" :style="{ fill: colors[l], fontSize: '15px', fontWeight: 700 }"><title>{{ l }} timed out at {{ sweep?.languages[l]?.cutoff_digits }}d (&gt; {{ sweep?.timeout_s ?? 15 }} s); higher digit counts skipped</title>✕</text>
+        <text v-if="ends[l] != null" :x="bx(ends[l]!) + slot / 2" :y="M.t + plotH / 2 + 5" text-anchor="middle" :style="{ fill: colors[l], fontSize: '15px', fontWeight: 700 }"><title>{{ l }} timed out at {{ sweep?.languages[l]?.cutoff_digits }}d (&gt; {{ sweep?.timeout_s ?? 20 }} s); higher digit counts skipped</title>✕</text>
         <text v-for="d in labelDigits" :key="'d' + d" class="axis-text" :x="bx(d) + slot / 2" :y="PH - 7" text-anchor="middle">{{ d }}</text>
       </svg>
       <div class="x-title axis-title">digits of N</div>
@@ -96,7 +96,7 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
     <div v-else class="empty">No per-stage timings recorded for this source.</div>
 
     <div class="legend">
-      <span v-for="l in shown.filter((x) => ends[x] != null)" :key="'cut' + l" class="legend-item" style="cursor: default"><b :style="{ color: colors[l] }">✕</b> {{ l }} timed out at {{ sweep?.languages[l]?.cutoff_digits }}d (&gt; {{ sweep?.timeout_s ?? 15 }} s)</span>
+      <span v-for="l in shown.filter((x) => ends[x] != null)" :key="'cut' + l" class="legend-item" style="cursor: default"><b :style="{ color: colors[l] }">✕</b> {{ l }} timed out at {{ sweep?.languages[l]?.cutoff_digits }}d (&gt; {{ sweep?.timeout_s ?? 20 }} s)</span>
       <span v-for="s in STAGES" :key="s" class="legend-item" style="cursor: default"><span class="dot" :style="{ background: STAGE_COLOR[s] }"></span> {{ STAGE_LABELS[s] }}</span>
     </div>
 

@@ -22,7 +22,7 @@ const shownPresets = computed<{ id: Scope; label: string; title: string }[]>(() 
   if (props.sweep) {
     const who = ceilings.value.map((c) => `${c.name} ${c.top}d`).join(" · ") || "each language's ceiling";
     out.push({ id: "ge12", label: "Sweep ≥ 12d", title: `every solved vector from 12 digits up to each language's ceiling (${who})` });
-    out.push({ id: "max", label: "Max", title: `each language at its own max digits solved under ${props.sweep.timeout_s ?? 15} s: ${who}` });
+    out.push({ id: "max", label: "Max", title: `each language at its own max digits solved under ${props.sweep.timeout_s ?? 20} s: ${who}` });
   }
   out.push({ id: "conf", label: "Validation", title: `${confCount.value} timed conformance vectors, one cold process each` });
   return out;
@@ -45,7 +45,7 @@ const scopeText = computed(() => {
   if (scope.value === "conf") return `Validation: the ${confCount.value} timed conformance vectors, one cold process each (includes start-up / JIT)`;
   if (scope.value === "max") {
     const who = ceilings.value.map((c) => `${c.name} ${c.top}d`).join(" · ");
-    return `Each language at its own max digits solved under ${props.sweep?.timeout_s ?? 15} s (${who}) · all solved vectors, no trimming · counters are per-ceiling, not compared across languages`;
+    return `Each language at its own max digits solved under ${props.sweep?.timeout_s ?? 20} s (${who}) · all solved vectors, no trimming · counters are per-ceiling, not compared across languages`;
   }
   const who = ceilings.value.map((c) => `${c.name} ${c.top}d`).join(" · ");
   return `12d → each language's max solved digit (${who}) · stage time summed over solved vectors · 12–20d buckets drop their fastest + slowest vector (middle 8 of 10)`;
@@ -128,7 +128,7 @@ function legendPos(p: number): string {
             <div class="h-sum h-sep mono">{{ fmtMs(r.totalMs) }}</div>
             <div class="h-meta mono">
               <template v-if="showMaxDigits">
-                <span v-if="r.to != null" class="digit-badge" :style="{ borderColor: colors[r.lang], color: colors[r.lang] }" :title="r.lang + ' max digits solved under ' + (sweep?.timeout_s ?? 15) + ' s'">{{ r.to }}d</span>
+                <span v-if="r.to != null" class="digit-badge" :style="{ borderColor: colors[r.lang], color: colors[r.lang] }" :title="r.lang + ' max digits solved under ' + (sweep?.timeout_s ?? 20) + ' s'">{{ r.to }}d</span>
                 <span v-else class="lsub">—</span>
               </template>
               <template v-else>
@@ -146,7 +146,7 @@ function legendPos(p: number): string {
               <span v-if="!atOwnCeiling && r.divergent[k]" class="ne">≠{{ r.divergent[k] }}</span>
             </div>
           </template>
-          <div v-else class="h-none">No timed vectors in this scope: {{ r.lang }} timed out (&gt; {{ sweep?.timeout_s ?? 15 }} s per vector) at a lower digit count, so this bucket was skipped.</div>
+          <div v-else class="h-none">No timed vectors in this scope: {{ r.lang }} timed out (&gt; {{ sweep?.timeout_s ?? 20 }} s per vector) at a lower digit count, so this bucket was skipped.</div>
         </template>
       </div>
     </div>

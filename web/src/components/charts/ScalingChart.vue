@@ -14,8 +14,8 @@ const plotW = W - M.l - M.r;
 const plotH = H - M.t - M.b;
 
 const yMode = ref<"log" | "linear">("log");
-const showBand = ref(true);
-const showRef = ref(false);
+const showBand = ref(false);
+const showRef = ref(true);
 const colors = computed(() => langColors(props.langs));
 
 const data = computed(() => samplesFor(props.source, props.langs, props.run, props.sweep));
@@ -24,7 +24,7 @@ const tiers = computed(() => (props.source === "warm" ? props.sweep?.tiers : und
 const series = computed(() => Object.fromEntries(shown.value.map((l) => [l, bucketize(data.value[l], props.metric, tiers.value)])));
 
 // Warm sweep: the digit bucket where a language first exceeded the per-vector timeout (null for cold / no cutoff).
-const timeoutS = computed(() => props.sweep?.timeout_s ?? 15);
+const timeoutS = computed(() => props.sweep?.timeout_s ?? 20);
 const cutoffs = computed(() =>
   props.source !== "warm"
     ? []
