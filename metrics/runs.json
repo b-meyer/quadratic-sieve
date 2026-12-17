@@ -5579,6 +5579,5777 @@
           ]
         }
       }
+    },
+    {
+      "id": "20261217T100632-647291",
+      "recorded_at": "2026-12-17T16:06:32+00:00",
+      "git_commit": "9adcb4dac474a27649cb47f3adf8b295f273f06a",
+      "git_subject": "sweep: RSA-like q\u22642p, tiers 3\u201320d\u00d710 (trim) / 21\u201335d\u00d75 / 36\u201345d\u00d73, 20s majority-timeout cutoff, <5ms median-of-3; recorded ceilings python=csharp=41d (cutoff 42d); ScalingChart defaults Log + L_N shape on, min-max band off; UI copy 20s",
+      "spec_version": 2,
+      "tier": "all",
+      "note": "Multi-runtime C#: .NET 8 / 9 / 10 / 11 (QSP.Cli multi-targeted) + Python",
+      "machine": {
+        "os": "Linux 6.12.115+",
+        "arch": "x86_64",
+        "cpu": "Intel(R) Xeon(R) Processor"
+      },
+      "languages": {
+        "python": {
+          "family": "python",
+          "label": "Python",
+          "runtime": "CPython 3.x",
+          "headline": true,
+          "version": "Python 3.13.5",
+          "pass": 44,
+          "xpass": 0,
+          "xfail": 0,
+          "fail": 0,
+          "timeout": 0,
+          "total": 44,
+          "wall_ms": 1766.6,
+          "inner_ms": 81.3,
+          "vectors": [
+            {
+              "id": "semiprime-15",
+              "n": "15",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.024,
+              "wall_ms": 39.5,
+              "factors": [
+                "3",
+                "5"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0077,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-21",
+              "n": "21",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.017,
+              "wall_ms": 36.6,
+              "factors": [
+                "3",
+                "7"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0058,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-35",
+              "n": "35",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.018,
+              "wall_ms": 34.9,
+              "factors": [
+                "5",
+                "7"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0063,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-77",
+              "n": "77",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.017,
+              "wall_ms": 37.8,
+              "factors": [
+                "7",
+                "11"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0061,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-143",
+              "n": "143",
+              "digits": 3,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.018,
+              "wall_ms": 39.0,
+              "factors": [
+                "11",
+                "13"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0063,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-221",
+              "n": "221",
+              "digits": 3,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.025,
+              "wall_ms": 46.0,
+              "factors": [
+                "13",
+                "17"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0088,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-69",
+              "n": "69",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.019,
+              "wall_ms": 37.1,
+              "factors": [
+                "3",
+                "23"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0065,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-2743",
+              "n": "2743",
+              "digits": 4,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.022,
+              "wall_ms": 37.1,
+              "factors": [
+                "13",
+                "211"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0077,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-10403",
+              "n": "10403",
+              "digits": 5,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.264,
+              "wall_ms": 38.4,
+              "factors": [
+                "101",
+                "103"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.026,
+                "factor_base": 0.0423,
+                "sieve": 0.1291,
+                "gf2": 0.0014,
+                "extract": 0.0262
+              },
+              "counters": {
+                "B": 30,
+                "fb_size": 4,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-14351",
+              "n": "14351",
+              "digits": 5,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.342,
+              "wall_ms": 48.5,
+              "factors": [
+                "113",
+                "127"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0133,
+                "factor_base": 0.0434,
+                "sieve": 0.2196,
+                "gf2": 0.0015,
+                "extract": 0.0181
+              },
+              "counters": {
+                "B": 31,
+                "fb_size": 6,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-3000009",
+              "n": "3000009",
+              "digits": 7,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.016,
+              "wall_ms": 37.4,
+              "factors": [
+                "3",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0062,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-1022117",
+              "n": "1022117",
+              "digits": 7,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.263,
+              "wall_ms": 37.9,
+              "factors": [
+                "1009",
+                "1013"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0155,
+                "factor_base": 0.0514,
+                "sieve": 0.1393,
+                "gf2": 0.0015,
+                "extract": 0.0157
+              },
+              "counters": {
+                "B": 62,
+                "fb_size": 6,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-100160063",
+              "n": "100160063",
+              "digits": 9,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.259,
+              "wall_ms": 38.8,
+              "factors": [
+                "10007",
+                "10009"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0124,
+                "factor_base": 0.0538,
+                "sieve": 0.1397,
+                "gf2": 0.0011,
+                "extract": 0.0156
+              },
+              "counters": {
+                "B": 117,
+                "fb_size": 14,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-4294049777",
+              "n": "4294049777",
+              "digits": 10,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.293,
+              "wall_ms": 34.7,
+              "factors": [
+                "65521",
+                "65537"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.021,
+                "factor_base": 0.0725,
+                "sieve": 0.1435,
+                "gf2": 0.0012,
+                "extract": 0.0168
+              },
+              "counters": {
+                "B": 190,
+                "fb_size": 23,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-10002200057",
+              "n": "10002200057",
+              "digits": 11,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.308,
+              "wall_ms": 36.3,
+              "factors": [
+                "100003",
+                "100019"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0321,
+                "factor_base": 0.0764,
+                "sieve": 0.1448,
+                "gf2": 0.001,
+                "extract": 0.0164
+              },
+              "counters": {
+                "B": 211,
+                "fb_size": 23,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-1000036000099",
+              "n": "1000036000099",
+              "digits": 13,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.416,
+              "wall_ms": 43.9,
+              "factors": [
+                "1000003",
+                "1000033"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0186,
+                "factor_base": 0.1194,
+                "sieve": 0.2183,
+                "gf2": 0.0012,
+                "extract": 0.0188
+              },
+              "counters": {
+                "B": 361,
+                "fb_size": 38,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-2000237000351",
+              "n": "2000237000351",
+              "digits": 13,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 8.395,
+              "wall_ms": 44.3,
+              "factors": [
+                "1000117",
+                "2000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0193,
+                "factor_base": 0.1173,
+                "sieve": 7.8323,
+                "gf2": 0.0394,
+                "extract": 0.1521
+              },
+              "counters": {
+                "B": 390,
+                "fb_size": 34,
+                "relations": 35,
+                "deps_tried": 4
+              }
+            },
+            {
+              "id": "semiprime-100010280019171",
+              "n": "100010280019171",
+              "digits": 15,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 0.618,
+              "wall_ms": 36.9,
+              "factors": [
+                "10000019",
+                "10001009"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0246,
+                "factor_base": 0.235,
+                "sieve": 0.2759,
+                "gf2": 0.0016,
+                "extract": 0.0267
+              },
+              "counters": {
+                "B": 596,
+                "fb_size": 54,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-7944981602881637",
+              "n": "7944981602881637",
+              "digits": 16,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 13.463,
+              "wall_ms": 55.7,
+              "factors": [
+                "93872281",
+                "84636077"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0261,
+                "factor_base": 0.3417,
+                "sieve": 12.3999,
+                "gf2": 0.1143,
+                "extract": 0.1283
+              },
+              "counters": {
+                "B": 934,
+                "fb_size": 81,
+                "relations": 74,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-3000001570000187",
+              "n": "3000001570000187",
+              "digits": 16,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 8.024,
+              "wall_ms": 52.5,
+              "factors": [
+                "60000011",
+                "50000017"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0204,
+                "factor_base": 0.2372,
+                "sieve": 6.9344,
+                "gf2": 0.1157,
+                "extract": 0.3802
+              },
+              "counters": {
+                "B": 847,
+                "fb_size": 78,
+                "relations": 76,
+                "deps_tried": 2
+              }
+            },
+            {
+              "id": "semiprime-140739635773439",
+              "n": "140739635773439",
+              "digits": 15,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 15.67,
+              "wall_ms": 56.0,
+              "factors": [
+                "2147483647",
+                "65537"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0193,
+                "factor_base": 0.2319,
+                "sieve": 9.4276,
+                "gf2": 0.0732,
+                "extract": 5.6094
+              },
+              "counters": {
+                "B": 618,
+                "fb_size": 57,
+                "relations": 64,
+                "deps_tried": 93
+              }
+            },
+            {
+              "id": "semiprime-100010000300019000209",
+              "n": "100010000300019000209",
+              "digits": 21,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 32.173,
+              "wall_ms": 76.7,
+              "factors": [
+                "10000000019",
+                "10001000011"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0348,
+                "factor_base": 0.5665,
+                "sieve": 29.3108,
+                "gf2": 0.2836,
+                "extract": 1.3716
+              },
+              "counters": {
+                "B": 2296,
+                "fb_size": 184,
+                "relations": 169,
+                "deps_tried": 2
+              }
+            },
+            {
+              "id": "prime-2",
+              "n": "2",
+              "digits": 1,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.015,
+              "wall_ms": 43.5,
+              "factors": [
+                "1",
+                "2"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0039,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-3",
+              "n": "3",
+              "digits": 1,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.02,
+              "wall_ms": 44.1,
+              "factors": [
+                "1",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0059,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-97",
+              "n": "97",
+              "digits": 2,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.028,
+              "wall_ms": 41.0,
+              "factors": [
+                "1",
+                "97"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.016,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-7919",
+              "n": "7919",
+              "digits": 4,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.036,
+              "wall_ms": 35.5,
+              "factors": [
+                "1",
+                "7919"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0227,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-1000003",
+              "n": "1000003",
+              "digits": 7,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.034,
+              "wall_ms": 34.9,
+              "factors": [
+                "1",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0224,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-2305843009213693951",
+              "n": "2305843009213693951",
+              "digits": 19,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.149,
+              "wall_ms": 34.5,
+              "factors": [
+                "1",
+                "2305843009213693951"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.1384,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-618970019642690137449562111",
+              "n": "618970019642690137449562111",
+              "digits": 27,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.177,
+              "wall_ms": 37.8,
+              "factors": [
+                "1",
+                "618970019642690137449562111"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.1663,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-4",
+              "n": "4",
+              "digits": 1,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.015,
+              "wall_ms": 35.8,
+              "factors": [
+                "2",
+                "2"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0051,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-6",
+              "n": "6",
+              "digits": 1,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.019,
+              "wall_ms": 39.9,
+              "factors": [
+                "2",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0061,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-100",
+              "n": "100",
+              "digits": 3,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.016,
+              "wall_ms": 36.5,
+              "factors": [
+                "2",
+                "50"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0047,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-1000000",
+              "n": "1000000",
+              "digits": 7,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.023,
+              "wall_ms": 39.2,
+              "factors": [
+                "2",
+                "500000"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.007,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-9",
+              "n": "9",
+              "digits": 1,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.017,
+              "wall_ms": 36.1,
+              "factors": [
+                "3",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0055,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-25",
+              "n": "25",
+              "digits": 2,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.017,
+              "wall_ms": 37.6,
+              "factors": [
+                "5",
+                "5"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.006,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-10201",
+              "n": "10201",
+              "digits": 5,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.026,
+              "wall_ms": 35.1,
+              "factors": [
+                "101",
+                "101"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0157,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-1000006000009",
+              "n": "1000006000009",
+              "digits": 13,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 0.033,
+              "wall_ms": 33.4,
+              "factors": [
+                "1000003",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.0212,
+                "factor_base": 0.0,
+                "sieve": 0.0,
+                "gf2": 0.0,
+                "extract": 0.0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "invalid-0",
+              "n": "0",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 37.3,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-1",
+              "n": "1",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 39.0,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid--7",
+              "n": "-7",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 37.3,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-abc",
+              "n": "abc",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 33.5,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-12.5",
+              "n": "12.5",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 38.4,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-1e3",
+              "n": "1e3",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 34.4,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-empty",
+              "n": "",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 36.0,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            }
+          ]
+        },
+        "csharp-net8": {
+          "family": "csharp",
+          "label": "C# (.NET 8)",
+          "runtime": "net8.0",
+          "headline": false,
+          "version": ".NET 8.0.34 (net8.0)",
+          "pass": 44,
+          "xpass": 0,
+          "xfail": 0,
+          "fail": 0,
+          "timeout": 0,
+          "total": 44,
+          "wall_ms": 4835.8,
+          "inner_ms": 330.3,
+          "vectors": [
+            {
+              "id": "semiprime-15",
+              "n": "15",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.394,
+              "wall_ms": 106.5,
+              "factors": [
+                "3",
+                "5"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9169,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-21",
+              "n": "21",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.303,
+              "wall_ms": 107.9,
+              "factors": [
+                "3",
+                "7"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8621,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-35",
+              "n": "35",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.649,
+              "wall_ms": 118.3,
+              "factors": [
+                "5",
+                "7"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.3709,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-77",
+              "n": "77",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.068,
+              "wall_ms": 102.8,
+              "factors": [
+                "7",
+                "11"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8688,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-143",
+              "n": "143",
+              "digits": 3,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 5.262,
+              "wall_ms": 104.8,
+              "factors": [
+                "11",
+                "13"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.0787,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-221",
+              "n": "221",
+              "digits": 3,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.029,
+              "wall_ms": 110.5,
+              "factors": [
+                "13",
+                "17"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8227,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-69",
+              "n": "69",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.095,
+              "wall_ms": 103.3,
+              "factors": [
+                "3",
+                "23"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8658,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-2743",
+              "n": "2743",
+              "digits": 4,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.307,
+              "wall_ms": 122.3,
+              "factors": [
+                "13",
+                "211"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9281,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-10403",
+              "n": "10403",
+              "digits": 5,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 12.852,
+              "wall_ms": 133.6,
+              "factors": [
+                "101",
+                "103"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.5424,
+                "factor_base": 1.154,
+                "sieve": 1.0096,
+                "gf2": 0.3783,
+                "extract": 1.0308
+              },
+              "counters": {
+                "B": 30,
+                "fb_size": 4,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-14351",
+              "n": "14351",
+              "digits": 5,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 11.357,
+              "wall_ms": 112.6,
+              "factors": [
+                "113",
+                "127"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.4537,
+                "factor_base": 1.0906,
+                "sieve": 0.8444,
+                "gf2": 0.2738,
+                "extract": 0.9117
+              },
+              "counters": {
+                "B": 31,
+                "fb_size": 6,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-3000009",
+              "n": "3000009",
+              "digits": 7,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.127,
+              "wall_ms": 104.0,
+              "factors": [
+                "3",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8508,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-1022117",
+              "n": "1022117",
+              "digits": 7,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 11.353,
+              "wall_ms": 122.3,
+              "factors": [
+                "1009",
+                "1013"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.4198,
+                "factor_base": 1.0022,
+                "sieve": 0.909,
+                "gf2": 0.2739,
+                "extract": 0.9178
+              },
+              "counters": {
+                "B": 62,
+                "fb_size": 6,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-100160063",
+              "n": "100160063",
+              "digits": 9,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 16.9,
+              "wall_ms": 128.7,
+              "factors": [
+                "10007",
+                "10009"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 2.0254,
+                "factor_base": 1.4919,
+                "sieve": 1.4162,
+                "gf2": 0.5767,
+                "extract": 1.2511
+              },
+              "counters": {
+                "B": 117,
+                "fb_size": 14,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-4294049777",
+              "n": "4294049777",
+              "digits": 10,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 16.912,
+              "wall_ms": 150.4,
+              "factors": [
+                "65521",
+                "65537"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 2.0802,
+                "factor_base": 1.55,
+                "sieve": 1.3963,
+                "gf2": 0.3641,
+                "extract": 1.4831
+              },
+              "counters": {
+                "B": 190,
+                "fb_size": 23,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-10002200057",
+              "n": "10002200057",
+              "digits": 11,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 16.988,
+              "wall_ms": 117.0,
+              "factors": [
+                "100003",
+                "100019"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 5.1524,
+                "factor_base": 1.0806,
+                "sieve": 0.8309,
+                "gf2": 0.2725,
+                "extract": 0.9943
+              },
+              "counters": {
+                "B": 211,
+                "fb_size": 23,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-1000036000099",
+              "n": "1000036000099",
+              "digits": 13,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 13.595,
+              "wall_ms": 104.2,
+              "factors": [
+                "1000003",
+                "1000033"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.5298,
+                "factor_base": 1.1796,
+                "sieve": 0.8219,
+                "gf2": 0.2585,
+                "extract": 1.076
+              },
+              "counters": {
+                "B": 361,
+                "fb_size": 38,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-2000237000351",
+              "n": "2000237000351",
+              "digits": 13,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 19.486,
+              "wall_ms": 120.1,
+              "factors": [
+                "1000117",
+                "2000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.5771,
+                "factor_base": 1.1006,
+                "sieve": 5.9275,
+                "gf2": 0.4126,
+                "extract": 1.166
+              },
+              "counters": {
+                "B": 390,
+                "fb_size": 34,
+                "relations": 35,
+                "deps_tried": 4
+              }
+            },
+            {
+              "id": "semiprime-100010280019171",
+              "n": "100010280019171",
+              "digits": 15,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 14.032,
+              "wall_ms": 102.1,
+              "factors": [
+                "10000019",
+                "10001009"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.8895,
+                "factor_base": 1.176,
+                "sieve": 0.894,
+                "gf2": 0.2624,
+                "extract": 0.9035
+              },
+              "counters": {
+                "B": 596,
+                "fb_size": 54,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-7944981602881637",
+              "n": "7944981602881637",
+              "digits": 16,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 20.837,
+              "wall_ms": 106.7,
+              "factors": [
+                "93872281",
+                "84636077"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.7899,
+                "factor_base": 1.1489,
+                "sieve": 6.5195,
+                "gf2": 0.5393,
+                "extract": 1.2178
+              },
+              "counters": {
+                "B": 934,
+                "fb_size": 81,
+                "relations": 74,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-3000001570000187",
+              "n": "3000001570000187",
+              "digits": 16,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 21.42,
+              "wall_ms": 137.0,
+              "factors": [
+                "60000011",
+                "50000017"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.8337,
+                "factor_base": 1.151,
+                "sieve": 7.074,
+                "gf2": 0.5676,
+                "extract": 1.338
+              },
+              "counters": {
+                "B": 847,
+                "fb_size": 78,
+                "relations": 76,
+                "deps_tried": 2
+              }
+            },
+            {
+              "id": "semiprime-140739635773439",
+              "n": "140739635773439",
+              "digits": 15,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 36.335,
+              "wall_ms": 154.6,
+              "factors": [
+                "2147483647",
+                "65537"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 5.2526,
+                "factor_base": 1.6973,
+                "sieve": 9.1176,
+                "gf2": 0.9774,
+                "extract": 8.6348
+              },
+              "counters": {
+                "B": 618,
+                "fb_size": 57,
+                "relations": 64,
+                "deps_tried": 93
+              }
+            },
+            {
+              "id": "semiprime-100010000300019000209",
+              "n": "100010000300019000209",
+              "digits": 21,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 28.982,
+              "wall_ms": 140.9,
+              "factors": [
+                "10000000019",
+                "10001000011"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.4912,
+                "factor_base": 1.8496,
+                "sieve": 17.0934,
+                "gf2": 0.644,
+                "extract": 2.6823
+              },
+              "counters": {
+                "B": 2296,
+                "fb_size": 184,
+                "relations": 169,
+                "deps_tried": 2
+              }
+            },
+            {
+              "id": "prime-2",
+              "n": "2",
+              "digits": 1,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 2.957,
+              "wall_ms": 99.7,
+              "factors": [
+                "1",
+                "2"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.7689,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-3",
+              "n": "3",
+              "digits": 1,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 2.972,
+              "wall_ms": 100.1,
+              "factors": [
+                "1",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.776,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-97",
+              "n": "97",
+              "digits": 2,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.745,
+              "wall_ms": 93.9,
+              "factors": [
+                "1",
+                "97"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.3861,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-7919",
+              "n": "7919",
+              "digits": 4,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.578,
+              "wall_ms": 107.7,
+              "factors": [
+                "1",
+                "7919"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.3241,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-1000003",
+              "n": "1000003",
+              "digits": 7,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 5.256,
+              "wall_ms": 136.3,
+              "factors": [
+                "1",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 2.0031,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-2305843009213693951",
+              "n": "2305843009213693951",
+              "digits": 19,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 5.862,
+              "wall_ms": 106.9,
+              "factors": [
+                "1",
+                "2305843009213693951"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.586,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-618970019642690137449562111",
+              "n": "618970019642690137449562111",
+              "digits": 27,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.666,
+              "wall_ms": 116.1,
+              "factors": [
+                "1",
+                "618970019642690137449562111"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.6348,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-4",
+              "n": "4",
+              "digits": 1,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.11,
+              "wall_ms": 99.6,
+              "factors": [
+                "2",
+                "2"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8578,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-6",
+              "n": "6",
+              "digits": 1,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 2.957,
+              "wall_ms": 103.3,
+              "factors": [
+                "2",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.7786,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-100",
+              "n": "100",
+              "digits": 3,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 2.98,
+              "wall_ms": 113.3,
+              "factors": [
+                "2",
+                "50"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.7713,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-1000000",
+              "n": "1000000",
+              "digits": 7,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.877,
+              "wall_ms": 115.4,
+              "factors": [
+                "2",
+                "500000"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.002,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-9",
+              "n": "9",
+              "digits": 1,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.427,
+              "wall_ms": 107.0,
+              "factors": [
+                "3",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9093,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-25",
+              "n": "25",
+              "digits": 2,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.084,
+              "wall_ms": 107.9,
+              "factors": [
+                "5",
+                "5"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8642,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-10201",
+              "n": "10201",
+              "digits": 5,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 3.702,
+              "wall_ms": 105.0,
+              "factors": [
+                "101",
+                "101"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.4826,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-1000006000009",
+              "n": "1000006000009",
+              "digits": 13,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 5.849,
+              "wall_ms": 108.4,
+              "factors": [
+                "1000003",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.6792,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "invalid-0",
+              "n": "0",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 77.5,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-1",
+              "n": "1",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 91.3,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid--7",
+              "n": "-7",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 95.4,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-abc",
+              "n": "abc",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 90.4,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-12.5",
+              "n": "12.5",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 79.4,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-1e3",
+              "n": "1e3",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 93.5,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-empty",
+              "n": "",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 76.9,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            }
+          ]
+        },
+        "csharp-net9": {
+          "family": "csharp",
+          "label": "C# (.NET 9)",
+          "runtime": "net9.0",
+          "headline": false,
+          "version": ".NET 9.0.23 (net9.0)",
+          "pass": 44,
+          "xpass": 0,
+          "xfail": 0,
+          "fail": 0,
+          "timeout": 0,
+          "total": 44,
+          "wall_ms": 4115.3,
+          "inner_ms": 463.3,
+          "vectors": [
+            {
+              "id": "semiprime-15",
+              "n": "15",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.808,
+              "wall_ms": 93.5,
+              "factors": [
+                "3",
+                "5"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8892,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-21",
+              "n": "21",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.532,
+              "wall_ms": 90.1,
+              "factors": [
+                "3",
+                "7"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8761,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-35",
+              "n": "35",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 11.238,
+              "wall_ms": 95.9,
+              "factors": [
+                "5",
+                "7"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.917,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-77",
+              "n": "77",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.72,
+              "wall_ms": 91.2,
+              "factors": [
+                "7",
+                "11"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8844,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-143",
+              "n": "143",
+              "digits": 3,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.311,
+              "wall_ms": 85.0,
+              "factors": [
+                "11",
+                "13"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8401,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-221",
+              "n": "221",
+              "digits": 3,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.282,
+              "wall_ms": 86.3,
+              "factors": [
+                "13",
+                "17"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8305,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-69",
+              "n": "69",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 7.467,
+              "wall_ms": 97.0,
+              "factors": [
+                "3",
+                "23"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8872,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-2743",
+              "n": "2743",
+              "digits": 4,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.135,
+              "wall_ms": 87.0,
+              "factors": [
+                "13",
+                "211"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8168,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-10403",
+              "n": "10403",
+              "digits": 5,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 14.746,
+              "wall_ms": 94.5,
+              "factors": [
+                "101",
+                "103"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.4453,
+                "factor_base": 0.9016,
+                "sieve": 1.0468,
+                "gf2": 0.2903,
+                "extract": 0.9678
+              },
+              "counters": {
+                "B": 30,
+                "fb_size": 4,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-14351",
+              "n": "14351",
+              "digits": 5,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 16.528,
+              "wall_ms": 120.5,
+              "factors": [
+                "113",
+                "127"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.9159,
+                "factor_base": 1.1271,
+                "sieve": 1.0268,
+                "gf2": 0.2913,
+                "extract": 0.973
+              },
+              "counters": {
+                "B": 31,
+                "fb_size": 6,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-3000009",
+              "n": "3000009",
+              "digits": 7,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 8.855,
+              "wall_ms": 106.3,
+              "factors": [
+                "3",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.1136,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-1022117",
+              "n": "1022117",
+              "digits": 7,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 16.112,
+              "wall_ms": 92.9,
+              "factors": [
+                "1009",
+                "1013"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.6422,
+                "factor_base": 0.8602,
+                "sieve": 1.0041,
+                "gf2": 0.2951,
+                "extract": 0.7606
+              },
+              "counters": {
+                "B": 62,
+                "fb_size": 6,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-100160063",
+              "n": "100160063",
+              "digits": 9,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 14.14,
+              "wall_ms": 91.3,
+              "factors": [
+                "10007",
+                "10009"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.3705,
+                "factor_base": 0.8839,
+                "sieve": 1.0248,
+                "gf2": 0.3128,
+                "extract": 0.7682
+              },
+              "counters": {
+                "B": 117,
+                "fb_size": 14,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-4294049777",
+              "n": "4294049777",
+              "digits": 10,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 15.431,
+              "wall_ms": 96.3,
+              "factors": [
+                "65521",
+                "65537"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.4037,
+                "factor_base": 0.9899,
+                "sieve": 1.0372,
+                "gf2": 0.3418,
+                "extract": 0.8759
+              },
+              "counters": {
+                "B": 190,
+                "fb_size": 23,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-10002200057",
+              "n": "10002200057",
+              "digits": 11,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 17.246,
+              "wall_ms": 95.1,
+              "factors": [
+                "100003",
+                "100019"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.5525,
+                "factor_base": 0.9041,
+                "sieve": 1.1309,
+                "gf2": 0.2269,
+                "extract": 0.8349
+              },
+              "counters": {
+                "B": 211,
+                "fb_size": 23,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-1000036000099",
+              "n": "1000036000099",
+              "digits": 13,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 18.677,
+              "wall_ms": 115.1,
+              "factors": [
+                "1000003",
+                "1000033"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.9023,
+                "factor_base": 1.0534,
+                "sieve": 1.0496,
+                "gf2": 0.2205,
+                "extract": 0.9111
+              },
+              "counters": {
+                "B": 361,
+                "fb_size": 38,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-2000237000351",
+              "n": "2000237000351",
+              "digits": 13,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 23.822,
+              "wall_ms": 108.0,
+              "factors": [
+                "1000117",
+                "2000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.2597,
+                "factor_base": 0.9484,
+                "sieve": 7.3419,
+                "gf2": 0.392,
+                "extract": 1.1478
+              },
+              "counters": {
+                "B": 390,
+                "fb_size": 34,
+                "relations": 35,
+                "deps_tried": 4
+              }
+            },
+            {
+              "id": "semiprime-100010280019171",
+              "n": "100010280019171",
+              "digits": 15,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 19.856,
+              "wall_ms": 102.8,
+              "factors": [
+                "10000019",
+                "10001009"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.783,
+                "factor_base": 0.9969,
+                "sieve": 1.2958,
+                "gf2": 0.3154,
+                "extract": 1.3759
+              },
+              "counters": {
+                "B": 596,
+                "fb_size": 54,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-7944981602881637",
+              "n": "7944981602881637",
+              "digits": 16,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 24.597,
+              "wall_ms": 104.6,
+              "factors": [
+                "93872281",
+                "84636077"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.2885,
+                "factor_base": 0.9562,
+                "sieve": 8.1136,
+                "gf2": 0.4745,
+                "extract": 1.0752
+              },
+              "counters": {
+                "B": 934,
+                "fb_size": 81,
+                "relations": 74,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-3000001570000187",
+              "n": "3000001570000187",
+              "digits": 16,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 24.362,
+              "wall_ms": 109.3,
+              "factors": [
+                "60000011",
+                "50000017"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.3647,
+                "factor_base": 1.0035,
+                "sieve": 7.6714,
+                "gf2": 0.4668,
+                "extract": 1.1422
+              },
+              "counters": {
+                "B": 847,
+                "fb_size": 78,
+                "relations": 76,
+                "deps_tried": 2
+              }
+            },
+            {
+              "id": "semiprime-140739635773439",
+              "n": "140739635773439",
+              "digits": 15,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 36.552,
+              "wall_ms": 127.8,
+              "factors": [
+                "2147483647",
+                "65537"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.4675,
+                "factor_base": 1.406,
+                "sieve": 9.0413,
+                "gf2": 0.574,
+                "extract": 9.2486
+              },
+              "counters": {
+                "B": 618,
+                "fb_size": 57,
+                "relations": 64,
+                "deps_tried": 93
+              }
+            },
+            {
+              "id": "semiprime-100010000300019000209",
+              "n": "100010000300019000209",
+              "digits": 21,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 36.719,
+              "wall_ms": 114.6,
+              "factors": [
+                "10000000019",
+                "10001000011"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.4685,
+                "factor_base": 1.838,
+                "sieve": 20.3802,
+                "gf2": 0.6942,
+                "extract": 3.292
+              },
+              "counters": {
+                "B": 2296,
+                "fb_size": 184,
+                "relations": 169,
+                "deps_tried": 2
+              }
+            },
+            {
+              "id": "prime-2",
+              "n": "2",
+              "digits": 1,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 8.033,
+              "wall_ms": 114.0,
+              "factors": [
+                "1",
+                "2"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.0384,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-3",
+              "n": "3",
+              "digits": 1,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.148,
+              "wall_ms": 84.5,
+              "factors": [
+                "1",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.7492,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-97",
+              "n": "97",
+              "digits": 2,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.578,
+              "wall_ms": 84.0,
+              "factors": [
+                "1",
+                "97"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.2211,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-7919",
+              "n": "7919",
+              "digits": 4,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.502,
+              "wall_ms": 87.0,
+              "factors": [
+                "1",
+                "7919"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.2207,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-1000003",
+              "n": "1000003",
+              "digits": 7,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.628,
+              "wall_ms": 90.2,
+              "factors": [
+                "1",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.238,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-2305843009213693951",
+              "n": "2305843009213693951",
+              "digits": 19,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 14.258,
+              "wall_ms": 126.9,
+              "factors": [
+                "1",
+                "2305843009213693951"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 4.9083,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-618970019642690137449562111",
+              "n": "618970019642690137449562111",
+              "digits": 27,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 7.506,
+              "wall_ms": 88.4,
+              "factors": [
+                "1",
+                "618970019642690137449562111"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.5512,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-4",
+              "n": "4",
+              "digits": 1,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 7.174,
+              "wall_ms": 92.4,
+              "factors": [
+                "2",
+                "2"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.7875,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-6",
+              "n": "6",
+              "digits": 1,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.812,
+              "wall_ms": 89.5,
+              "factors": [
+                "2",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.0808,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-100",
+              "n": "100",
+              "digits": 3,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.548,
+              "wall_ms": 96.1,
+              "factors": [
+                "2",
+                "50"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9098,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-1000000",
+              "n": "1000000",
+              "digits": 7,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 10.098,
+              "wall_ms": 112.0,
+              "factors": [
+                "2",
+                "500000"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8624,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-9",
+              "n": "9",
+              "digits": 1,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 8.678,
+              "wall_ms": 114.6,
+              "factors": [
+                "3",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.1477,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-25",
+              "n": "25",
+              "digits": 2,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.36,
+              "wall_ms": 87.9,
+              "factors": [
+                "5",
+                "5"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8368,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-10201",
+              "n": "10201",
+              "digits": 5,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 7.1,
+              "wall_ms": 88.9,
+              "factors": [
+                "101",
+                "101"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.4683,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-1000006000009",
+              "n": "1000006000009",
+              "digits": 13,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 9.733,
+              "wall_ms": 93.5,
+              "factors": [
+                "1000003",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 3.2945,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "invalid-0",
+              "n": "0",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 63.3,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-1",
+              "n": "1",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 68.5,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid--7",
+              "n": "-7",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 65.9,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-abc",
+              "n": "abc",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 60.8,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-12.5",
+              "n": "12.5",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 71.3,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-1e3",
+              "n": "1e3",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 64.6,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-empty",
+              "n": "",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 66.2,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            }
+          ]
+        },
+        "csharp-net10": {
+          "family": "csharp",
+          "label": "C# (.NET 10)",
+          "runtime": "net10.0",
+          "headline": false,
+          "version": ".NET 10.0.16 (net10.0)",
+          "pass": 44,
+          "xpass": 0,
+          "xfail": 0,
+          "fail": 0,
+          "timeout": 0,
+          "total": 44,
+          "wall_ms": 3718.3,
+          "inner_ms": 367.0,
+          "vectors": [
+            {
+              "id": "semiprime-15",
+              "n": "15",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 5.145,
+              "wall_ms": 85.7,
+              "factors": [
+                "3",
+                "5"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.0568,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-21",
+              "n": "21",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.974,
+              "wall_ms": 88.4,
+              "factors": [
+                "3",
+                "7"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.0735,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-35",
+              "n": "35",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.427,
+              "wall_ms": 78.6,
+              "factors": [
+                "5",
+                "7"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9566,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-77",
+              "n": "77",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.252,
+              "wall_ms": 76.9,
+              "factors": [
+                "7",
+                "11"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9189,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-143",
+              "n": "143",
+              "digits": 3,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 5.308,
+              "wall_ms": 81.4,
+              "factors": [
+                "11",
+                "13"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.1065,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-221",
+              "n": "221",
+              "digits": 3,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.838,
+              "wall_ms": 76.8,
+              "factors": [
+                "13",
+                "17"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.2674,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-69",
+              "n": "69",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.013,
+              "wall_ms": 93.2,
+              "factors": [
+                "3",
+                "23"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.2989,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-2743",
+              "n": "2743",
+              "digits": 4,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.428,
+              "wall_ms": 76.9,
+              "factors": [
+                "13",
+                "211"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9108,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-10403",
+              "n": "10403",
+              "digits": 5,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 10.412,
+              "wall_ms": 81.9,
+              "factors": [
+                "101",
+                "103"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.6706,
+                "factor_base": 0.7183,
+                "sieve": 0.5504,
+                "gf2": 0.3439,
+                "extract": 0.8533
+              },
+              "counters": {
+                "B": 30,
+                "fb_size": 4,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-14351",
+              "n": "14351",
+              "digits": 5,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 10.744,
+              "wall_ms": 91.5,
+              "factors": [
+                "113",
+                "127"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.7671,
+                "factor_base": 0.7797,
+                "sieve": 0.5735,
+                "gf2": 0.3466,
+                "extract": 0.8294
+              },
+              "counters": {
+                "B": 31,
+                "fb_size": 6,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-3000009",
+              "n": "3000009",
+              "digits": 7,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.442,
+              "wall_ms": 80.7,
+              "factors": [
+                "3",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9193,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-1022117",
+              "n": "1022117",
+              "digits": 7,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 10.376,
+              "wall_ms": 87.4,
+              "factors": [
+                "1009",
+                "1013"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.8622,
+                "factor_base": 0.6364,
+                "sieve": 0.5208,
+                "gf2": 0.3171,
+                "extract": 0.8301
+              },
+              "counters": {
+                "B": 62,
+                "fb_size": 6,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-100160063",
+              "n": "100160063",
+              "digits": 9,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 10.373,
+              "wall_ms": 82.1,
+              "factors": [
+                "10007",
+                "10009"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.7053,
+                "factor_base": 0.6649,
+                "sieve": 0.5378,
+                "gf2": 0.3191,
+                "extract": 0.802
+              },
+              "counters": {
+                "B": 117,
+                "fb_size": 14,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-4294049777",
+              "n": "4294049777",
+              "digits": 10,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 15.263,
+              "wall_ms": 92.4,
+              "factors": [
+                "65521",
+                "65537"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 5.2973,
+                "factor_base": 0.7476,
+                "sieve": 0.5536,
+                "gf2": 0.3439,
+                "extract": 0.8652
+              },
+              "counters": {
+                "B": 190,
+                "fb_size": 23,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-10002200057",
+              "n": "10002200057",
+              "digits": 11,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 17.561,
+              "wall_ms": 110.8,
+              "factors": [
+                "100003",
+                "100019"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 2.7386,
+                "factor_base": 1.1219,
+                "sieve": 0.8643,
+                "gf2": 0.5569,
+                "extract": 1.2912
+              },
+              "counters": {
+                "B": 211,
+                "fb_size": 23,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-1000036000099",
+              "n": "1000036000099",
+              "digits": 13,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 12.063,
+              "wall_ms": 90.8,
+              "factors": [
+                "1000003",
+                "1000033"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.8046,
+                "factor_base": 0.8342,
+                "sieve": 0.5758,
+                "gf2": 0.3601,
+                "extract": 0.8526
+              },
+              "counters": {
+                "B": 361,
+                "fb_size": 38,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-2000237000351",
+              "n": "2000237000351",
+              "digits": 13,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 21.034,
+              "wall_ms": 97.3,
+              "factors": [
+                "1000117",
+                "2000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.8489,
+                "factor_base": 0.7267,
+                "sieve": 9.622,
+                "gf2": 0.5111,
+                "extract": 0.7872
+              },
+              "counters": {
+                "B": 390,
+                "fb_size": 34,
+                "relations": 35,
+                "deps_tried": 4
+              }
+            },
+            {
+              "id": "semiprime-100010280019171",
+              "n": "100010280019171",
+              "digits": 15,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 11.591,
+              "wall_ms": 91.0,
+              "factors": [
+                "10000019",
+                "10001009"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.7227,
+                "factor_base": 0.7488,
+                "sieve": 0.5492,
+                "gf2": 0.3646,
+                "extract": 0.8431
+              },
+              "counters": {
+                "B": 596,
+                "fb_size": 54,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-7944981602881637",
+              "n": "7944981602881637",
+              "digits": 16,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 28.162,
+              "wall_ms": 110.4,
+              "factors": [
+                "93872281",
+                "84636077"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 2.235,
+                "factor_base": 1.0149,
+                "sieve": 13.6775,
+                "gf2": 0.8193,
+                "extract": 0.6264
+              },
+              "counters": {
+                "B": 934,
+                "fb_size": 81,
+                "relations": 74,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-3000001570000187",
+              "n": "3000001570000187",
+              "digits": 16,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 20.66,
+              "wall_ms": 95.1,
+              "factors": [
+                "60000011",
+                "50000017"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.6736,
+                "factor_base": 1.1005,
+                "sieve": 8.94,
+                "gf2": 0.6289,
+                "extract": 0.7288
+              },
+              "counters": {
+                "B": 847,
+                "fb_size": 78,
+                "relations": 76,
+                "deps_tried": 2
+              }
+            },
+            {
+              "id": "semiprime-140739635773439",
+              "n": "140739635773439",
+              "digits": 15,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 31.989,
+              "wall_ms": 104.9,
+              "factors": [
+                "2147483647",
+                "65537"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.6082,
+                "factor_base": 0.7558,
+                "sieve": 13.3557,
+                "gf2": 0.6035,
+                "extract": 8.48
+              },
+              "counters": {
+                "B": 618,
+                "fb_size": 57,
+                "relations": 64,
+                "deps_tried": 93
+              }
+            },
+            {
+              "id": "semiprime-100010000300019000209",
+              "n": "100010000300019000209",
+              "digits": 21,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 43.565,
+              "wall_ms": 121.2,
+              "factors": [
+                "10000000019",
+                "10001000011"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.6972,
+                "factor_base": 1.281,
+                "sieve": 25.6403,
+                "gf2": 0.785,
+                "extract": 7.2877
+              },
+              "counters": {
+                "B": 2296,
+                "fb_size": 184,
+                "relations": 169,
+                "deps_tried": 2
+              }
+            },
+            {
+              "id": "prime-2",
+              "n": "2",
+              "digits": 1,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.503,
+              "wall_ms": 78.6,
+              "factors": [
+                "1",
+                "2"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9792,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-3",
+              "n": "3",
+              "digits": 1,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.502,
+              "wall_ms": 79.0,
+              "factors": [
+                "1",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8869,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-97",
+              "n": "97",
+              "digits": 2,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.952,
+              "wall_ms": 79.3,
+              "factors": [
+                "1",
+                "97"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.4755,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-7919",
+              "n": "7919",
+              "digits": 4,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.867,
+              "wall_ms": 85.4,
+              "factors": [
+                "1",
+                "7919"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.4572,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-1000003",
+              "n": "1000003",
+              "digits": 7,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.581,
+              "wall_ms": 98.0,
+              "factors": [
+                "1",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 2.0542,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-2305843009213693951",
+              "n": "2305843009213693951",
+              "digits": 19,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 5.997,
+              "wall_ms": 78.1,
+              "factors": [
+                "1",
+                "2305843009213693951"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.5368,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-618970019642690137449562111",
+              "n": "618970019642690137449562111",
+              "digits": 27,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.511,
+              "wall_ms": 88.1,
+              "factors": [
+                "1",
+                "618970019642690137449562111"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.7157,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-4",
+              "n": "4",
+              "digits": 1,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 7.057,
+              "wall_ms": 87.3,
+              "factors": [
+                "2",
+                "2"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 2.0054,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-6",
+              "n": "6",
+              "digits": 1,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.499,
+              "wall_ms": 81.4,
+              "factors": [
+                "2",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9046,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-100",
+              "n": "100",
+              "digits": 3,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.381,
+              "wall_ms": 79.5,
+              "factors": [
+                "2",
+                "50"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.906,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-1000000",
+              "n": "1000000",
+              "digits": 7,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.409,
+              "wall_ms": 81.7,
+              "factors": [
+                "2",
+                "500000"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9207,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-9",
+              "n": "9",
+              "digits": 1,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.947,
+              "wall_ms": 81.0,
+              "factors": [
+                "3",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.0862,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-25",
+              "n": "25",
+              "digits": 2,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.368,
+              "wall_ms": 77.1,
+              "factors": [
+                "5",
+                "5"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9165,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-10201",
+              "n": "10201",
+              "digits": 5,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 5.198,
+              "wall_ms": 79.3,
+              "factors": [
+                "101",
+                "101"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.7241,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-1000006000009",
+              "n": "1000006000009",
+              "digits": 13,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.584,
+              "wall_ms": 93.3,
+              "factors": [
+                "1000003",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.7083,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "invalid-0",
+              "n": "0",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 63.7,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-1",
+              "n": "1",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 63.9,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid--7",
+              "n": "-7",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 72.0,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-abc",
+              "n": "abc",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 62.3,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-12.5",
+              "n": "12.5",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 66.1,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-1e3",
+              "n": "1e3",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 75.6,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-empty",
+              "n": "",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 72.3,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            }
+          ]
+        },
+        "csharp-net11": {
+          "family": "csharp",
+          "label": "C# (.NET 11)",
+          "runtime": "net11.0",
+          "headline": true,
+          "version": ".NET 11.0.1 (net11.0)",
+          "pass": 44,
+          "xpass": 0,
+          "xfail": 0,
+          "fail": 0,
+          "timeout": 0,
+          "total": 44,
+          "wall_ms": 3182.4,
+          "inner_ms": 380.8,
+          "vectors": [
+            {
+              "id": "semiprime-15",
+              "n": "15",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.991,
+              "wall_ms": 105.4,
+              "factors": [
+                "3",
+                "5"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.3374,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-21",
+              "n": "21",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 5.588,
+              "wall_ms": 67.8,
+              "factors": [
+                "3",
+                "7"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.1235,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-35",
+              "n": "35",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.603,
+              "wall_ms": 67.4,
+              "factors": [
+                "5",
+                "7"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8814,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-77",
+              "n": "77",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.475,
+              "wall_ms": 64.4,
+              "factors": [
+                "7",
+                "11"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9226,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-143",
+              "n": "143",
+              "digits": 3,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 6.255,
+              "wall_ms": 90.6,
+              "factors": [
+                "11",
+                "13"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.2662,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-221",
+              "n": "221",
+              "digits": 3,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.743,
+              "wall_ms": 69.6,
+              "factors": [
+                "13",
+                "17"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.965,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-69",
+              "n": "69",
+              "digits": 2,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 5.95,
+              "wall_ms": 103.6,
+              "factors": [
+                "3",
+                "23"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.0649,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-2743",
+              "n": "2743",
+              "digits": 4,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.558,
+              "wall_ms": 65.0,
+              "factors": [
+                "13",
+                "211"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8888,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-10403",
+              "n": "10403",
+              "digits": 5,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 10.673,
+              "wall_ms": 69.1,
+              "factors": [
+                "101",
+                "103"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.1986,
+                "factor_base": 0.6874,
+                "sieve": 0.605,
+                "gf2": 0.3277,
+                "extract": 0.8355
+              },
+              "counters": {
+                "B": 30,
+                "fb_size": 4,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-14351",
+              "n": "14351",
+              "digits": 5,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 10.438,
+              "wall_ms": 69.9,
+              "factors": [
+                "113",
+                "127"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.2054,
+                "factor_base": 0.796,
+                "sieve": 0.5695,
+                "gf2": 0.3098,
+                "extract": 0.8203
+              },
+              "counters": {
+                "B": 31,
+                "fb_size": 6,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-3000009",
+              "n": "3000009",
+              "digits": 7,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.533,
+              "wall_ms": 66.0,
+              "factors": [
+                "3",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9131,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "semiprime-1022117",
+              "n": "1022117",
+              "digits": 7,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 10.933,
+              "wall_ms": 74.1,
+              "factors": [
+                "1009",
+                "1013"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.2477,
+                "factor_base": 0.6855,
+                "sieve": 0.599,
+                "gf2": 0.4226,
+                "extract": 0.8408
+              },
+              "counters": {
+                "B": 62,
+                "fb_size": 6,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-100160063",
+              "n": "100160063",
+              "digits": 9,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 10.731,
+              "wall_ms": 75.0,
+              "factors": [
+                "10007",
+                "10009"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.256,
+                "factor_base": 0.7339,
+                "sieve": 0.5997,
+                "gf2": 0.3057,
+                "extract": 0.8112
+              },
+              "counters": {
+                "B": 117,
+                "fb_size": 14,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-4294049777",
+              "n": "4294049777",
+              "digits": 10,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 14.122,
+              "wall_ms": 78.0,
+              "factors": [
+                "65521",
+                "65537"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.7609,
+                "factor_base": 0.8143,
+                "sieve": 0.5766,
+                "gf2": 0.3176,
+                "extract": 2.7771
+              },
+              "counters": {
+                "B": 190,
+                "fb_size": 23,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-10002200057",
+              "n": "10002200057",
+              "digits": 11,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 12.829,
+              "wall_ms": 75.2,
+              "factors": [
+                "100003",
+                "100019"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.2276,
+                "factor_base": 0.7783,
+                "sieve": 0.8345,
+                "gf2": 0.3254,
+                "extract": 2.5872
+              },
+              "counters": {
+                "B": 211,
+                "fb_size": 23,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-1000036000099",
+              "n": "1000036000099",
+              "digits": 13,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 15.144,
+              "wall_ms": 78.8,
+              "factors": [
+                "1000003",
+                "1000033"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 2.0435,
+                "factor_base": 0.8463,
+                "sieve": 0.6091,
+                "gf2": 0.2996,
+                "extract": 2.95
+              },
+              "counters": {
+                "B": 361,
+                "fb_size": 38,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-2000237000351",
+              "n": "2000237000351",
+              "digits": 13,
+              "kind": "semiprime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 22.736,
+              "wall_ms": 89.2,
+              "factors": [
+                "1000117",
+                "2000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.1899,
+                "factor_base": 0.7957,
+                "sieve": 10.2364,
+                "gf2": 0.5029,
+                "extract": 2.9884
+              },
+              "counters": {
+                "B": 390,
+                "fb_size": 34,
+                "relations": 35,
+                "deps_tried": 4
+              }
+            },
+            {
+              "id": "semiprime-100010280019171",
+              "n": "100010280019171",
+              "digits": 15,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 12.443,
+              "wall_ms": 73.9,
+              "factors": [
+                "10000019",
+                "10001009"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.2117,
+                "factor_base": 0.8937,
+                "sieve": 0.6081,
+                "gf2": 0.2849,
+                "extract": 2.6147
+              },
+              "counters": {
+                "B": 596,
+                "fb_size": 54,
+                "relations": 1,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-7944981602881637",
+              "n": "7944981602881637",
+              "digits": 16,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 22.764,
+              "wall_ms": 93.3,
+              "factors": [
+                "93872281",
+                "84636077"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.2699,
+                "factor_base": 0.8623,
+                "sieve": 10.5055,
+                "gf2": 0.5716,
+                "extract": 2.3586
+              },
+              "counters": {
+                "B": 934,
+                "fb_size": 81,
+                "relations": 74,
+                "deps_tried": 1
+              }
+            },
+            {
+              "id": "semiprime-3000001570000187",
+              "n": "3000001570000187",
+              "digits": 16,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 23.825,
+              "wall_ms": 84.2,
+              "factors": [
+                "60000011",
+                "50000017"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.2393,
+                "factor_base": 0.9194,
+                "sieve": 11.7191,
+                "gf2": 0.5939,
+                "extract": 2.3939
+              },
+              "counters": {
+                "B": 847,
+                "fb_size": 78,
+                "relations": 76,
+                "deps_tried": 2
+              }
+            },
+            {
+              "id": "semiprime-140739635773439",
+              "n": "140739635773439",
+              "digits": 15,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 41.933,
+              "wall_ms": 108.6,
+              "factors": [
+                "2147483647",
+                "65537"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.3724,
+                "factor_base": 0.833,
+                "sieve": 10.5354,
+                "gf2": 0.8049,
+                "extract": 21.0312
+              },
+              "counters": {
+                "B": 618,
+                "fb_size": 57,
+                "relations": 64,
+                "deps_tried": 93
+              }
+            },
+            {
+              "id": "semiprime-100010000300019000209",
+              "n": "100010000300019000209",
+              "digits": 21,
+              "kind": "semiprime",
+              "tier": "standard",
+              "status": "PASS",
+              "inner_ms": 47.892,
+              "wall_ms": 110.1,
+              "factors": [
+                "10000000019",
+                "10001000011"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 6.3011,
+                "factor_base": 1.3466,
+                "sieve": 21.7354,
+                "gf2": 0.7125,
+                "extract": 11.6097
+              },
+              "counters": {
+                "B": 2296,
+                "fb_size": 184,
+                "relations": 169,
+                "deps_tried": 2
+              }
+            },
+            {
+              "id": "prime-2",
+              "n": "2",
+              "digits": 1,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.683,
+              "wall_ms": 68.8,
+              "factors": [
+                "1",
+                "2"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.934,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-3",
+              "n": "3",
+              "digits": 1,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.494,
+              "wall_ms": 69.8,
+              "factors": [
+                "1",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9097,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-97",
+              "n": "97",
+              "digits": 2,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.67,
+              "wall_ms": 68.7,
+              "factors": [
+                "1",
+                "97"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.0239,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-7919",
+              "n": "7919",
+              "digits": 4,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.624,
+              "wall_ms": 74.1,
+              "factors": [
+                "1",
+                "7919"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.0447,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-1000003",
+              "n": "1000003",
+              "digits": 7,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.741,
+              "wall_ms": 67.7,
+              "factors": [
+                "1",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.0855,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-2305843009213693951",
+              "n": "2305843009213693951",
+              "digits": 19,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.904,
+              "wall_ms": 71.1,
+              "factors": [
+                "1",
+                "2305843009213693951"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.1217,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "prime-618970019642690137449562111",
+              "n": "618970019642690137449562111",
+              "digits": 27,
+              "kind": "prime",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 10.283,
+              "wall_ms": 72.0,
+              "factors": [
+                "1",
+                "618970019642690137449562111"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 6.3503,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-4",
+              "n": "4",
+              "digits": 1,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.549,
+              "wall_ms": 74.1,
+              "factors": [
+                "2",
+                "2"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8165,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-6",
+              "n": "6",
+              "digits": 1,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.418,
+              "wall_ms": 66.5,
+              "factors": [
+                "2",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8889,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-100",
+              "n": "100",
+              "digits": 3,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.647,
+              "wall_ms": 67.6,
+              "factors": [
+                "2",
+                "50"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8476,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "even-1000000",
+              "n": "1000000",
+              "digits": 7,
+              "kind": "even_composite",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.682,
+              "wall_ms": 66.2,
+              "factors": [
+                "2",
+                "500000"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8284,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-9",
+              "n": "9",
+              "digits": 1,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 4.465,
+              "wall_ms": 66.6,
+              "factors": [
+                "3",
+                "3"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.8805,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-25",
+              "n": "25",
+              "digits": 2,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 5.188,
+              "wall_ms": 65.8,
+              "factors": [
+                "5",
+                "5"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 0.9157,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-10201",
+              "n": "10201",
+              "digits": 5,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 5.306,
+              "wall_ms": 66.3,
+              "factors": [
+                "101",
+                "101"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.3031,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "square-1000006000009",
+              "n": "1000006000009",
+              "digits": 13,
+              "kind": "perfect_square",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": 5.01,
+              "wall_ms": 64.2,
+              "factors": [
+                "1000003",
+                "1000003"
+              ],
+              "error": null,
+              "stage_ms": {
+                "guards": 1.2685,
+                "factor_base": 0,
+                "sieve": 0,
+                "gf2": 0,
+                "extract": 0
+              },
+              "counters": {
+                "B": 0,
+                "fb_size": 0,
+                "relations": 0,
+                "deps_tried": 0
+              }
+            },
+            {
+              "id": "invalid-0",
+              "n": "0",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 54.4,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-1",
+              "n": "1",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 51.5,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid--7",
+              "n": "-7",
+              "digits": 1,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 52.8,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-abc",
+              "n": "abc",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 50.1,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-12.5",
+              "n": "12.5",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 49.7,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-1e3",
+              "n": "1e3",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 62.7,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            },
+            {
+              "id": "invalid-empty",
+              "n": "",
+              "digits": null,
+              "kind": "invalid",
+              "tier": "fast",
+              "status": "PASS",
+              "inner_ms": null,
+              "wall_ms": 52.8,
+              "factors": null,
+              "error": null,
+              "stage_ms": null,
+              "counters": null
+            }
+          ]
+        }
+      }
     }
   ]
 }

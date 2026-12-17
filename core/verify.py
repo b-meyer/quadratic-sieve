@@ -122,6 +122,20 @@ def _runtime_version(lang: dict):
     cmd = lang.get("cmd") or []
     if not cmd:
         return None
+    runtime = str(lang.get("runtime") or "")
+    if Path(cmd[0]).name.startswith("dotnet") and runtime.startswith("net"):
+        # 'dotnet --version' reports the SDK; report the shared runtime this TFM actually rolls forward to.
+        major = runtime[3:].split(".")[0]
+        try:
+            p = subprocess.run([cmd[0], "--list-runtimes"], capture_output=True, text=True, timeout=15,
+                               env=dict(os.environ, **lang.get("env", {})))
+            vers = [ln.split()[1] for ln in p.stdout.splitlines()
+                    if ln.startswith("Microsoft.NETCore.App ") and ln.split()[1].split(".")[0] == major]
+            if vers:
+                best = max(vers, key=lambda v: [int(x) if x.isdigit() else -1 for x in v.split("-")[0].split(".")])
+                return f".NET {best} ({runtime})"
+        except Exception:
+            pass
     for flag in ("--version", "version"):
         try:
             p = subprocess.run([cmd[0], flag], cwd=ROOT / lang["cwd"],
@@ -133,6 +147,20 @@ def _runtime_version(lang: dict):
         except Exception:
             continue
     return None
+
+
+META_KEYS = ("family", "label", "runtime", "headline")
+
+
+def lang_meta(name: str, lang: dict) -> dict:
+    """family / label / runtime / headline for a registered target (core/langs.json); inferred when absent."""
+    family = lang.get("family") or name.split("-", 1)[0]
+    return {
+        "family": family,
+        "label": lang.get("label") or name,
+        "runtime": lang.get("runtime"),
+        "headline": bool(lang.get("headline", True)),
+    }
 
 
 def _spec_version():
@@ -208,7 +236,8 @@ def main() -> int:
         snapshot_vectors = []
         print(f"== {name}  ({len(vectors)} vectors, tier={args.tier}) ==")
         for vec in vectors:
-            known = vec.get("known_failures", {}).get(name)
+            kf = vec.get("known_failures", {})
+            known = kf.get(name, kf.get(lang_meta(name, langs[name])["family"]))  # per target, else per family
             self_ms = None
             factors = None
             stats = None
@@ -248,6 +277,7 @@ def main() -> int:
         failed |= bool(counts[FAIL] or counts[TIMEOUT])
         total = sum(counts.values())
         lang_summaries[name] = {
+            **lang_meta(name, langs[name]),
             "version": _runtime_version(langs[name]),
             "pass": counts[PASS], "xpass": counts[XPASS], "xfail": counts[XFAIL],
             "fail": counts[FAIL], "timeout": counts[TIMEOUT], "total": total,

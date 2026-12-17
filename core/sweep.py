@@ -46,7 +46,7 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from verify import _cpu_model, _git, _machine_info, _runtime_version, _spec_version, load_languages  # noqa: E402
+from verify import _cpu_model, _git, _machine_info, _runtime_version, _spec_version, lang_meta, load_languages  # noqa: E402
 
 CORE = Path(__file__).resolve().parent
 ROOT = CORE.parent
@@ -307,7 +307,7 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
             results.append(row)
     finally:
         proc.close()
-    return {"version": version, "vectors": results, "buckets": aggregate(results, tiers), **summarize(results, tiers), "first_timeout_digits": first_timeout_digits}
+    return {**lang_meta(name, lang), "version": version, "vectors": results, "buckets": aggregate(results, tiers), **summarize(results, tiers), "first_timeout_digits": first_timeout_digits}
 
 
 def _spread(values: list[float]) -> dict:

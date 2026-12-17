@@ -1,8 +1,12 @@
 {
   "spec_version": 2,
-  "description": "Registry of language implementations for core/verify.py. 'cwd' is relative to the repo root; 'cmd' receives N as its final argument (see spec/cli.md). Set 'cmd' to null for a language without a CLI yet.",
+  "description": "Registry of language implementations for core/verify.py. 'cwd' is relative to the repo root; 'cmd' receives N as its final argument (see spec/cli.md). Set 'cmd' to null for a language without a CLI yet. Optional metadata per target: 'family' (language family; several runtimes of one language share it), 'label' (display name), 'runtime' (interpreter / target framework), 'headline' (true for the one target per family shown in the default 'Latest per language' dashboard view). Older recorded runs keyed 'python' / 'csharp' carry no metadata; readers infer family from the key.",
   "languages": {
     "python": {
+      "family": "python",
+      "label": "Python",
+      "runtime": "CPython 3.x",
+      "headline": true,
       "cwd": "langs/python",
       "cmd": [
         "python3",
@@ -14,7 +18,45 @@
       },
       "notes": "stdlib only; arbitrary precision"
     },
-    "csharp": {
+    "csharp-net8": {
+      "family": "csharp",
+      "label": "C# (.NET 8)",
+      "runtime": "net8.0",
+      "headline": false,
+      "cwd": "langs/csharp",
+      "cmd": [
+        "dotnet",
+        "QSP.Cli/bin/Release/net8.0/QSP.Cli.dll"
+      ],
+      "env": {
+        "DOTNET_NOLOGO": "1",
+        "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
+      },
+      "build": "dotnet build QSP.sln -c Release",
+      "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'. Same QSP.Core build multi-targeted to net8.0 (QSP.Cli TargetFrameworks net8.0;net9.0;net10.0;net11.0)."
+    },
+    "csharp-net9": {
+      "family": "csharp",
+      "label": "C# (.NET 9)",
+      "runtime": "net9.0",
+      "headline": false,
+      "cwd": "langs/csharp",
+      "cmd": [
+        "dotnet",
+        "QSP.Cli/bin/Release/net9.0/QSP.Cli.dll"
+      ],
+      "env": {
+        "DOTNET_NOLOGO": "1",
+        "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
+      },
+      "build": "dotnet build QSP.sln -c Release",
+      "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'. Same QSP.Core build multi-targeted to net9.0 (QSP.Cli TargetFrameworks net8.0;net9.0;net10.0;net11.0)."
+    },
+    "csharp-net10": {
+      "family": "csharp",
+      "label": "C# (.NET 10)",
+      "runtime": "net10.0",
+      "headline": false,
       "cwd": "langs/csharp",
       "cmd": [
         "dotnet",
@@ -25,7 +67,24 @@
         "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
       },
       "build": "dotnet build QSP.sln -c Release",
-      "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'"
+      "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'. Same QSP.Core build multi-targeted to net10.0 (QSP.Cli TargetFrameworks net8.0;net9.0;net10.0;net11.0)."
+    },
+    "csharp-net11": {
+      "family": "csharp",
+      "label": "C# (.NET 11)",
+      "runtime": "net11.0",
+      "headline": true,
+      "cwd": "langs/csharp",
+      "cmd": [
+        "dotnet",
+        "QSP.Cli/bin/Release/net11.0/QSP.Cli.dll"
+      ],
+      "env": {
+        "DOTNET_NOLOGO": "1",
+        "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
+      },
+      "build": "dotnet build QSP.sln -c Release",
+      "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'. Same QSP.Core build multi-targeted to net11.0 (QSP.Cli TargetFrameworks net8.0;net9.0;net10.0;net11.0)."
     }
   }
 }
