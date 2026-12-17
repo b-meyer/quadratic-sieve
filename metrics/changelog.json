@@ -4,6 +4,24 @@
   "generated_from": "git log",
   "entries": [
     {
+      "id": "spec-v3a-one-large-prime",
+      "timestamp": "2026-12-17T16:36:56-06:00",
+      "category": "algorithm",
+      "kind": "spec",
+      "title": "One Large Prime variation (1LP)",
+      "summary": "Stage 3c keeps a sieve hit whose cofactor c after trial division satisfies 1 < c <= min(B^2, 30*B); that c is prime (every prime <= B outside the factor base is a Legendre non-residue). Partials are paired hub/star: the first partial per c is the hub, each later one combines with it into a full relation X=x1*x2 mod N with c carried into Y (no modular inverse). LP_MULTIPLIER=30, LP_SLACK_FACTOR=0 (no extra sieve slack) won an A/B over multipliers 20-128 and slack 0-150%. New counters partial_relations and combined_relations stay bit-exact across Python and C#. Spec v3a (docs/upgrades.md phase 1); the integer spec_version bump is reserved for SIQS in phase 2.",
+      "commit": "40dbf98",
+      "spec_version": 2,
+      "language": null,
+      "highlights": [
+        "42d-43d median on PyPy 3: 4300/7314 ms -> 4127/6184 ms; .NET 11: 2775/4564 ms -> 1380/2397 ms",
+        "44/44 conformance PASS on all 8 targets; six counters identical PyPy <-> .NET 11 and across all runtimes on every sieved vector",
+        "78/78 Python unit tests per runtime (4 runtimes); 78/78 C# tests per TFM (4 TFMs), 0 warnings",
+        "LP_MULTIPLIER=0 reproduces the exact v2 sieve (guarded by a disabled-path test in both languages)"
+      ],
+      "metrics_commit": null
+    },
+    {
       "id": "spec-v2-stage-3-tuning-pass",
       "timestamp": "2026-12-17T14:14:59-06:00",
       "category": "algorithm",
