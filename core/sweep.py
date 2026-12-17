@@ -29,13 +29,18 @@ three runs (by elapsed_ms) is recorded so tiny-N timings are free of single-shot
 Modes (--mode full|quick, --quick = --mode quick):
   full   (default) the ladder above -> metrics/sweep.json + core/vectors/sweep.json
   quick  "Quick bench": 7 sparse anchor digits (12, 18, 24, 28, 32, 36, 39) x 3 rotated seeds, 1 vector per seed per
-         anchor (21 vectors per runtime), 10 s cutoff by default -> metrics/sweep-quick.json + core/vectors/sweep-quick.json.
+         anchor (21 vectors per runtime), 6 s cutoff by default -> metrics/sweep-quick.json + core/vectors/sweep-quick.json.
          Tracks the full sweep's slope / stage shares / speedup ratios in about a minute for all runtimes.
 
 --merge (either mode): load the existing target file and run ONLY the selected --lang target(s) (default: registered
 languages missing from the file) on its exact recorded seeds / vectors / tiers / anchor digits / timeout, then update or
 insert those entries in `languages` (core/langs.json order) and write the file back, so timings stay strictly apples to
-apples without re-running the other runtimes.
+apples without re-running the other runtimes. --merge always reuses the recorded timeout (e.g. 10 s in a file recorded
+before the 6 s quick default), so a merged entry never mixes cutoffs.
+
+--headline: shortcut for --lang python-3.14 --lang python-pypy3 --lang csharp-net11 (CPython 3.14, PyPy 3.11, .NET 11),
+about a third of the all-runtime time. Cannot be combined with --lang. With --record it needs --merge (a 3-target run
+must not replace the all-runtime file).
 
 Warm-up (discarded, deterministic): 2 vectors at each of 6..18d (warms the UInt64 path) plus 1 each at 24d and 28d so the
 BigInteger / big-int sieve loops compile and tier up (JIT runtimes: PyPy, .NET, later JVM / V8) before timing starts.
@@ -43,6 +48,7 @@ BigInteger / big-int sieve loops compile and tier up (JIT runtimes: PyPy, .NET, 
 Examples:
   python3 core/sweep.py                         # 5 fresh rotated seeds, print a summary
   python3 core/sweep.py --quick --record --note "..."   # Quick bench -> metrics/sweep-quick.json
+  python3 core/sweep.py --quick --headline              # 3 latest runtimes only, nothing written (add --merge --record to refresh them in the file)
   python3 core/sweep.py --quick --merge --lang csharp-net11 --record   # refresh one target on the recorded quick vectors
   python3 core/sweep.py --record --note "..."   # also write metrics/sweep.json + core/vectors/sweep.json
   python3 core/sweep.py --seeds 111,222,333     # exact replay of a recorded run
@@ -100,8 +106,11 @@ WARMUP_PER_DIGIT = 2  # of the 6-18d ladder (24d / 28d have 1)
 QUICK_DIGITS = (12, 18, 24, 28, 32, 36, 39)
 QUICK_SEED_COUNT = 3
 QUICK_PER_DIGIT = 3
-QUICK_TIMEOUT = 10.0
+QUICK_TIMEOUT = 6.0
 FULL_TIMEOUT = 40.0
+# --headline: the latest / distinct runtime per implementation (CPython 3.14, PyPy 3.11, .NET 11). Not the same set as
+# the dashboard's langs.json 'headline' flag (one target per family: python-3.14 + csharp-net11 only), so it is listed here.
+HEADLINE_LANGS = ("python-3.14", "python-pypy3", "csharp-net11")
 
 
 # --- vector generation ---------------------------------------------------------------------------
@@ -466,6 +475,7 @@ def main() -> int:
     ap.add_argument("--seeds", metavar="A,B,C", help="explicit comma-separated seeds (exact replay of a recorded run); overrides --seed")
     ap.add_argument("--seed-count", type=int, default=None, help=f"seeds per run for rotate / random (default {DEFAULT_SEED_COUNT}; {QUICK_SEED_COUNT} in quick mode)")
     ap.add_argument("--lang", action="append", help="language to sweep (repeatable; default: all with a CLI)")
+    ap.add_argument("--headline", action="store_true", help="sweep only the latest runtime per implementation: " + ", ".join(HEADLINE_LANGS) + " (exclusive with --lang; with --record requires --merge)")
     ap.add_argument("--min-digits", type=int, default=3)
     ap.add_argument("--max-digits", type=int, default=48)
     ap.add_argument("--low-until", type=int, default=20, help="last digit of the trimmed low tier (default 20)")
@@ -481,6 +491,12 @@ def main() -> int:
     args = ap.parse_args()
 
     mode = "quick" if args.quick else args.mode
+    if args.headline:
+        if args.lang:
+            ap.error("--headline and --lang are mutually exclusive (--headline = " + ", ".join(HEADLINE_LANGS) + ")")
+        if args.record and not args.merge:
+            ap.error("--headline --record would replace the all-runtime file with 3 targets; add --merge to refresh just those entries in place")
+        args.lang = list(HEADLINE_LANGS)
     out_path = QUICK_OUT if mode == "quick" else SWEEP_OUT
     vectors_out = QUICK_VECTORS_OUT if mode == "quick" else VECTORS_OUT
     langs = load_languages()
