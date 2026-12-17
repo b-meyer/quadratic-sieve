@@ -39,6 +39,7 @@ from qsp.primes import (  # noqa: E402
     SieveOfEratosthenesPrimeSource,
     first_primes,
 )
+from qsp.profile import Profile  # noqa: E402
 from qsp.types import Factorization, GodelRelation  # noqa: E402
 
 PRIMES_BELOW_100 = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97]
@@ -523,7 +524,10 @@ class CliTests(unittest.TestCase):
 
     def test_stats_are_zero_when_a_guard_answers(self):
         _, out = self.run_cli(["15"])
-        self.assertEqual(out["stats"]["counters"], {"B": 0, "fb_size": 0, "relations": 0, "deps_tried": 0})
+        self.assertEqual(
+            out["stats"]["counters"],
+            {"B": 0, "fb_size": 0, "relations": 0, "deps_tried": 0, "partial_relations": 0, "combined_relations": 0},
+        )
         self.assertEqual([k for k, v in out["stats"]["stage_ms"].items() if v == 0], ["factor_base", "sieve", "gf2", "extract"])
 
     def test_batch_mode_one_json_line_per_line(self):
@@ -554,6 +558,157 @@ class CliTests(unittest.TestCase):
         self.assertEqual(cli.parse_n("-5"), -5)
 
 
+
+
+def _next_prime(n: int) -> int:
+    while not is_probable_prime(n):
+        n += 1
+    return n
+
+
+class OneLargePrimeTests(unittest.TestCase):
+    N = 1000003 * 1000033  # B = 360 -> LP_bound = 10800 (LP_MULTIPLIER 30)
+
+    def setUp(self):
+        import math
+
+        self.math = math
+        self.bound = sieve.prime_bound(self.N)
+        self.primes, self.roots = sieve.build_factor_base(self.N, self.bound)
+        self.primorial = math.prod(self.primes)
+        self.limit = sieve.lp_bound(self.bound)
+
+    def scan(self, count: int):
+        """Yield (x, Q, exps, c) for every full or partial relation among the first `count` sieve points."""
+        x0 = isqrt(self.N) + 1
+        for x in range(x0, x0 + count):
+            q = x * x - self.N
+            found = sieve._factor_with_cofactor(q, self.primes, self.primorial, self.limit)
+            if found is not None:
+                yield x, q, found[0], found[1]
+
+    def test_lp_bound_never_exceeds_b_squared(self):
+        for b in (30, 31, 100, 101, 360, 934, 5000, 60000):
+            self.assertEqual(sieve.lp_bound(b), min(b * b, sieve.LP_MULTIPLIER * b))
+            self.assertLessEqual(sieve.lp_bound(b), b * b)
+
+    def test_cofactor_is_prime_and_above_bound(self):
+        partials = [(x, c) for x, _, _, c in self.scan(20000) if c > 1]
+        self.assertTrue(partials)
+        for _, c in partials:
+            self.assertTrue(is_probable_prime(c))
+            self.assertGreater(c, self.bound)
+            self.assertLessEqual(c, self.limit)
+
+    def test_slack_units_are_integers_and_scale_with_constants(self):
+        from unittest import mock
+
+        units = sieve.lp_slack_units(self.bound)
+        self.assertIsInstance(units, int)
+        self.assertEqual(units, sieve.LP_SLACK_FACTOR * (self.limit // self.bound).bit_length() * sieve.LOG_SCALE // 100)
+        # B = 360, multiplier 100: bit_length(100) = 7 bits -> 7 * 16 units at 100 %, 84 at 75 %, 0 at 0 %
+        with mock.patch.object(sieve, "LP_MULTIPLIER", 100):
+            for factor, expected in ((100, 7 * sieve.LOG_SCALE), (75, 84), (0, 0)):
+                with mock.patch.object(sieve, "LP_SLACK_FACTOR", factor):
+                    self.assertEqual(sieve.lp_slack_units(360), expected)
+
+    def test_disabled_path_matches_v2(self):
+        from unittest import mock
+
+        with mock.patch.object(sieve, "LP_MULTIPLIER", 0):
+            self.assertEqual(sieve.lp_bound(self.bound), 0)
+            self.assertEqual(sieve.lp_slack_units(self.bound), 0)
+            prof = Profile()
+            result = factorizer.QuadraticSieveFactorizer().factor(self.N, prof)
+            self.assertEqual(result.p * result.q, self.N)
+            self.assertEqual(prof.partial_relations, 0)
+            self.assertEqual(prof.combined_relations, 0)
+        for q in range(2, 3000):  # limit 0 behaves exactly like _factor_over_base
+            old = sieve._factor_over_base(q, self.primes, self.primorial)
+            new = sieve._factor_with_cofactor(q, self.primes, self.primorial, 0)
+            self.assertEqual(new, None if old is None else (old, 1))
+
+    def test_extra_units_lower_the_threshold_only(self):
+        primes, roots = sieve.build_factor_base(self.N, self.bound)
+        logs = sieve.scaled_logs(primes)
+        start, size = isqrt(self.N) + 1, 4096
+        slack = 4 + 1.1 * self.math.log2(self.bound)
+        base = sieve._sieve_block(self.N, start, size, primes, roots, logs, slack)
+        wide = sieve._sieve_block(self.N, start, size, primes, roots, logs, slack, 7 * sieve.LOG_SCALE)
+        self.assertTrue(set(base) <= set(wide))
+        # lowering the threshold by exactly 7 bits == adding 7 bits of float slack (7 * 16 integer units)
+        shifted = sieve._sieve_block(self.N, start, size, primes, roots, logs, slack + 7)
+        self.assertEqual(wide, shifted)
+        self.assertEqual(sieve._sieve_block(self.N, start, size, primes, roots, logs, slack, 0), base)
+
+    def test_hub_pairing_k_partials_give_k_minus_1_combined(self):
+        hubs: dict[int, GodelRelation] = {}
+        c = 1009
+        results = [sieve._pair_partial(self.N, hubs, x, 5 * x, (1, 0), c) for x in (10, 11, 12, 13, 14)]
+        self.assertIsNone(results[0])
+        self.assertEqual(sum(r is not None for r in results), 4)
+        self.assertEqual(hubs[c].k, 10)  # the first partial stays the hub
+        for r, x in zip(results[1:], (11, 12, 13, 14)):
+            self.assertEqual(r.k, 10 * x % self.N)
+            self.assertEqual(r.exponents, (2, 0))
+            self.assertEqual(r.cofactor, c)
+            self.assertEqual(r.r, 50 * x * 5)
+        fresh: dict[int, GodelRelation] = {}
+        again = [sieve._pair_partial(self.N, fresh, x, 5 * x, (1, 0), c) for x in (10, 11, 12, 13, 14)]
+        self.assertEqual(results, again)  # deterministic
+
+    def test_combined_relations_satisfy_congruence(self):
+        math = self.math
+        hubs: dict[int, GodelRelation] = {}
+        combined: list[GodelRelation] = []
+        for x, q, exps, c in self.scan(40000):
+            if c > 1:
+                rel = sieve._pair_partial(self.N, hubs, x, q, exps, c)
+                if rel is not None:
+                    combined.append(rel)
+        self.assertGreater(len(combined), 10)
+        for rel in combined:
+            smooth = math.prod(p**e for p, e in zip(self.primes, rel.exponents))
+            self.assertEqual(rel.r, rel.cofactor**2 * smooth)
+            self.assertEqual(pow(rel.k, 2, self.N), rel.r % self.N)
+
+    def test_square_pair_with_combined_relations(self):
+        hubs: dict[int, GodelRelation] = {}
+        relations: list[GodelRelation] = []
+        basis = gf2.IncrementalBasis()
+        tested = 0
+        for x, q, exps, c in self.scan(60000):
+            rel = GodelRelation(x, q, exps) if c == 1 else sieve._pair_partial(self.N, hubs, x, q, exps, c)
+            if rel is None:
+                continue
+            relations.append(rel)
+            dep = basis.add(rel.parity_mask())
+            if dep is not None:
+                tested += 1
+                a, b = sieve._square_pair(self.N, self.primes, relations, dep)
+                self.assertEqual(a * a % self.N, b * b % self.N)
+        self.assertGreater(tested, 0)
+        self.assertTrue(any(r.cofactor > 1 for r in relations))
+
+    def test_profile_counters(self):
+        prof = Profile()
+        result = factorizer.QuadraticSieveFactorizer().factor(self.N, prof)
+        self.assertEqual(result.p * result.q, self.N)
+        counters = prof.counters()
+        for key in ("B", "fb_size", "relations", "deps_tried", "partial_relations", "combined_relations"):
+            self.assertIn(key, counters)
+        self.assertLessEqual(counters["combined_relations"], counters["relations"])
+        self.assertLessEqual(counters["combined_relations"], counters["partial_relations"])
+
+    def test_factors_semiprimes_of_20_to_25_digits(self):
+        for p, q in ((10**10, 3 * 10**10 + 7), (10**11, 7 * 10**11 + 3), (123456789012, 987654321098)):
+            p, q = _next_prime(p), _next_prime(q)
+            n = p * q
+            with self.subTest(digits=len(str(n))):
+                result = qsp.factor(n)
+                self.assertEqual(result.p * result.q, n)
+                self.assertEqual(sorted(result.factors), [p, q])
+
+
 if __name__ == "__main__":
     unittest.main()
-

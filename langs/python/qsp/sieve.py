@@ -33,6 +33,14 @@ EXTRA_SLACK_BITS = 4.0
 SLACK_FACTOR = 1.1
 SIEVE_BUDGET_SHIFT = 16
 LOG_SCALE = 16  # log-sieve accumulators are integers: round(log2(p) * LOG_SCALE)
+
+# One Large Prime variation (1LP, docs/upgrades.md phase 1). All integer math, reproducible bit-exactly in C#.
+#   LP_bound  = min(B*B, LP_MULTIPLIER * B)      B = the bound of the current attempt (after any doubling)
+#   extra_slack_units = LP_SLACK_FACTOR * bit_length(LP_bound // B) * LOG_SCALE // 100   (1/16-bit units)
+#   threshold T = ceil((floor(log2 Q(s)) - slack) * LOG_SCALE) - extra_slack_units
+# LP_MULTIPLIER = 0 disables 1LP: LP_bound = 0, extra slack = 0, and the sieve is exactly the v2 sieve.
+LP_MULTIPLIER = 30
+LP_SLACK_FACTOR = 0  # percent of bit_length(LP_bound // B) bits added to the sieve slack
 MAX_COMBINATION_WEIGHT = 3
 MAX_COMBINATIONS_PER_DEPENDENCY = 256
 FIRST_BLOCK = 1 << 10
@@ -75,7 +83,28 @@ def scaled_logs(primes: list[int]) -> list[int]:
     return [round(math.log2(p) * LOG_SCALE) for p in primes]
 
 
-def _sieve_block(n: int, start: int, size: int, primes, roots, logs, slack: float) -> list[int]:
+def lp_bound(bound: int) -> int:
+    """1LP cofactor limit min(B^2, LP_MULTIPLIER * B); 0 when 1LP is disabled (LP_MULTIPLIER <= 0).
+
+    Every prime <= B that is missing from the factor base is a Legendre non-residue of N (or divides N, which
+    build_factor_base already reported), so it cannot divide Q(x) = x^2 - N. A cofactor c left after trial
+    division therefore has only prime factors > B; with c <= LP_bound <= B^2 it cannot have two of them, so
+    c is prime (and c > B).
+    """
+    if LP_MULTIPLIER <= 0:
+        return 0
+    return min(bound * bound, LP_MULTIPLIER * bound)
+
+
+def lp_slack_units(bound: int) -> int:
+    """Extra log-sieve slack for single-large-prime candidates, in 1/LOG_SCALE-bit units (0 when 1LP is off)."""
+    limit = lp_bound(bound)
+    if limit == 0:
+        return 0
+    return LP_SLACK_FACTOR * (limit // bound).bit_length() * LOG_SCALE // 100
+
+
+def _sieve_block(n: int, start: int, size: int, primes, roots, logs, slack: float, extra_units: int = 0) -> list[int]:
     """Stage 3 (log sieve): offsets i in [0, size) whose x = start + i accumulates enough log2(p)."""
     acc = [0] * size
     for p, r, lp in zip(primes, roots, logs):
@@ -90,7 +119,7 @@ def _sieve_block(n: int, start: int, size: int, primes, roots, logs, slack: floa
         for pos in range(j, size, p):
             acc[pos] += lp
     q_start = max(start * start - n, 1)
-    threshold = math.ceil(((q_start.bit_length() - 1) - slack) * LOG_SCALE)
+    threshold = math.ceil(((q_start.bit_length() - 1) - slack) * LOG_SCALE) - extra_units
     return [i for i, v in enumerate(acc) if v >= threshold]
 
 
@@ -114,6 +143,49 @@ def _factor_over_base(q: int, primes: list[int], primorial: int) -> tuple[int, .
     return tuple(exps)
 
 
+def _factor_with_cofactor(q: int, primes: list[int], primorial: int, limit: int) -> tuple[tuple[int, ...], int] | None:
+    """Stage 3c with 1LP: (exponents over the factor base, cofactor c) or None.
+
+    c == 1 is a full relation; 1 < c <= limit (see lp_bound) is a partial relation whose exponent vector covers
+    q / c; anything else (not smooth, cofactor too large) is None. limit == 0 reproduces _factor_over_base.
+    """
+    g = math.gcd(q, primorial)
+    rest = q
+    while g > 1:
+        rest //= g
+        g = math.gcd(rest, g)
+    if rest != 1 and rest > limit:
+        return None
+    smooth = q // rest
+    exps = [0] * len(primes)
+    left = smooth
+    for i, p in enumerate(primes):
+        while left % p == 0:
+            exps[i] += 1
+            left //= p
+        if left == 1:
+            break
+    return tuple(exps), rest
+
+
+def _pair_partial(
+    n: int, hubs: dict[int, GodelRelation], x: int, q: int, exps: tuple[int, ...], c: int
+) -> GodelRelation | None:
+    """Hub/star pairing of a partial relation (x, Q(x), e, c), visited in increasing x.
+
+    The first partial with cofactor c becomes the hub hubs[c] (never replaced) and yields None. Every later
+    partial (x2, Q2, e2, c) is merged with that hub (x1, Q1, e1, c) into one full relation:
+    X = x1 * x2 mod N, e = e1 + e2, r = Q1 * Q2 = c^2 * prod(FB^e); the cofactor c rides along so that stage 6
+    multiplies it into Y (no modular inverse). Hence X^2 = Q1 * Q2 = (c * prod FB^(e/2))^2 (mod N).
+    k partials with the same c give k - 1 combined relations.
+    """
+    hub = hubs.get(c)
+    if hub is None:
+        hubs[c] = GodelRelation(x, q, exps, c)
+        return None
+    return GodelRelation(hub.k * x % n, hub.r * q, tuple(a + b for a, b in zip(hub.exponents, exps)), c)
+
+
 def _parity(exps: tuple[int, ...]) -> int:
     mask = 0
     for i, e in enumerate(exps):
@@ -125,6 +197,7 @@ def _parity(exps: tuple[int, ...]) -> int:
 def _square_pair(n: int, primes: list[int], relations: list[GodelRelation], dependency: int) -> tuple[int, int]:
     """Stage 6 for a dependency bitset: (X, Y) with X^2 = Y^2 (mod N)."""
     x = 1
+    y = 1
     totals = [0] * len(primes)
     j = 0
     rest = dependency
@@ -132,14 +205,14 @@ def _square_pair(n: int, primes: list[int], relations: list[GodelRelation], depe
         if rest & 1:
             rel = relations[j]
             x = x * rel.k % n
+            y = y * rel.cofactor % n
             for i, e in enumerate(rel.exponents):
                 totals[i] += e
         rest >>= 1
         j += 1
-    y = 1
     for p, t in zip(primes, totals):
         y = y * pow(p, t >> 1, n) % n
-    return x, y
+    return x, y  # y includes the large-prime cofactor of every combined relation
 
 
 def _split(n: int, x: int, y: int) -> int | None:
@@ -168,21 +241,36 @@ def _attempt(n: int, bound: int, prof: Profile) -> int | None:
     basis = IncrementalBasis()
     relations: list[GodelRelation] = []
     dependencies: list[int] = []
+    limit = lp_bound(bound)
+    extra_units = lp_slack_units(bound)
+    hubs: dict[int, GodelRelation] = {}  # cofactor c -> first (hub) partial relation with that c, never replaced
     offset, size = 0, FIRST_BLOCK
     while offset < budget:
         start = x0 + offset
         t0 = perf_counter_ns()
-        hits = _sieve_block(n, start, size, primes, roots, logs, slack)
+        hits = _sieve_block(n, start, size, primes, roots, logs, slack, extra_units)
         prof.add("sieve", t0)
         for i in hits:
             t0 = perf_counter_ns()
             x = start + i
             q = x * x - n
-            exps = _factor_over_base(q, primes, primorial)
-            if exps is None:
+            found = _factor_with_cofactor(q, primes, primorial, limit)
+            if found is None:
                 prof.add("sieve", t0)
                 continue
-            relations.append(GodelRelation(x, q, exps))
+            exps, c = found
+            if c == 1:
+                rel = GodelRelation(x, q, exps)
+            else:
+                prof.partial_relations += 1
+                paired = _pair_partial(n, hubs, x, q, exps, c)
+                if paired is None:
+                    prof.add("sieve", t0)
+                    continue
+                rel = paired
+                exps = rel.exponents
+                prof.combined_relations += 1
+            relations.append(rel)
             parity = _parity(exps)
             prof.relations = len(relations)
             prof.add("sieve", t0)
