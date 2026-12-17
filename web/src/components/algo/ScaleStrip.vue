@@ -24,7 +24,7 @@ const marks = [5, 10, 20, 30, 40, 50];
         <input type="range" :min="MIN_DIGITS" :max="MAX_DIGITS" step="1" :value="digits" @input="digits = Number(($event.target as HTMLInputElement).value)" aria-label="digits of N" />
         <div class="marks">
           <span v-for="m in marks" :key="m" :style="{ left: ((m - MIN_DIGITS) / (MAX_DIGITS - MIN_DIGITS)) * 100 + '%' }">{{ m }}</span>
-          <span class="you" :style="{ left: ((traceDigits - MIN_DIGITS) / (MAX_DIGITS - MIN_DIGITS)) * 100 + '%' }" title="the N traced above">▲ our N</span>
+          <span class="you" :style="{ left: (Math.min(MAX_DIGITS, Math.max(MIN_DIGITS, traceDigits)) - MIN_DIGITS) / (MAX_DIGITS - MIN_DIGITS) * 100 + '%' }" title="the N traced above">{{ traceDigits < MIN_DIGITS ? '▲ our N (' + traceDigits + '-digit)' : '▲ our N' }}</span>
         </div>
       </div>
     </div>

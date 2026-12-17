@@ -5,8 +5,9 @@ import { MAX_DIGITS, MIN_DIGITS, scaleAt, fmtCount } from "../../lib/scaling";
 import SectionShell from "./SectionShell.vue";
 import ScaleStrip from "./ScaleStrip.vue";
 import Callout from "./Callout.vue";
+import SymBand from "./SymBand.vue";
 
-const props = defineProps<{ trace: Trace; traces: Trace[] }>();
+const props = defineProps<{ trace: Trace; traces: Trace[]; symbolic?: boolean }>();
 const digits = defineModel<number>("digits", { required: true });
 const qr = defineModel<boolean>("qr", { required: true });
 
@@ -31,6 +32,14 @@ const tickX = [5, 10, 20, 30, 40, 50];
 
 <template>
   <SectionShell n="2" kicker="Step 1 · the factor base" title="Choose a small toolkit of primes (B)" id="sec-fb">
+    <template v-if="symbolic">
+      <p class="p">
+        We factor lots of <i>other</i> numbers and keep the ones that are <b>B-smooth</b> over the factor base — the first <b class="mono">B</b> primes.
+        Projected to {{ digits }} digits the formula gives <b class="mono">B = {{ at.B.toLocaleString() }}</b> primes{{ qr ? ', ≈ ' + at.fb.toLocaleString() + ' after the QR filter' : '' }} — far too many to list, so here is the band symbolically.
+      </p>
+      <SymBand :digits="digits" :qr="qr" :ref11="{ B: big.B, fb: big.B }" />
+    </template>
+    <template v-else>
     <p class="p">
       We will not try to factor <i>N</i>. We factor lots of <i>other</i> numbers, and we only want the ones that fall apart completely into a few small primes.
       A number that factors entirely over a chosen set of primes is called <b>B-smooth</b>; the set is the <b>factor base</b>, and <b class="mono">B</b> is how many primes it holds.
@@ -67,6 +76,7 @@ const tickX = [5, 10, 20, 30, 40, 50];
       <span v-else>Here all {{ trace.sieve.relations_found }} rows would survive the filter.</span>
     </Callout>
 
+    </template>
     <ScaleStrip v-model:digits="digits" v-model:qr="qr" :trace-digits="trace.digits" show-filter>
       <div class="formula mono">
         B = trunc(1.25 · L(N)<sup>√2/4</sup>),&nbsp; L(N) = e<sup>√(ln N · ln ln N)</sup> = {{ fmtCount(at.L) }}
@@ -83,7 +93,7 @@ const tickX = [5, 10, 20, 30, 40, 50];
         <path :d="curveQr" fill="none" stroke="var(--pass)" stroke-width="2" stroke-dasharray="5 4" />
         <line :x1="X(digits)" :x2="X(digits)" :y1="mT" :y2="H - mB" stroke="var(--c3)" stroke-opacity=".6" />
         <circle :cx="X(digits)" :cy="Y(at.fb)" r="5" fill="var(--c3)" />
-        <path v-for="t in traces" :key="t.id" :d="'M' + X(Math.min(MAX_DIGITS, t.digits)) + ' ' + (Y(t.B) - 6) + ' l5 6 l-5 6 l-5 -6 z'" fill="var(--text-dim)" />
+        <path v-for="t in traces" :key="t.id" :d="'M' + X(Math.min(MAX_DIGITS, Math.max(MIN_DIGITS, t.digits))) + ' ' + (Y(t.B) - 6) + ' l5 6 l-5 6 l-5 -6 z'" fill="var(--text-dim)" />
       </svg>
       <div class="legend">
         <span class="legend-item" style="cursor: default"><i class="dot" style="background: var(--accent)"></i>B, spec v1</span>

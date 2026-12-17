@@ -7,14 +7,16 @@ import ScaleStrip from "./ScaleStrip.vue";
 import Callout from "./Callout.vue";
 import ExponentGrid from "./ExponentGrid.vue";
 import SieveBar from "./SieveBar.vue";
+import SymMatrix from "./SymMatrix.vue";
 
-const props = defineProps<{ trace: Trace; traces: Trace[] }>();
+const props = defineProps<{ trace: Trace; traces: Trace[]; symbolic?: boolean }>();
 const digits = defineModel<number>("digits", { required: true });
 const qr = defineModel<boolean>("qr", { required: true });
 
 const rels = computed(() => props.trace.relations);
 const fb = computed(() => props.trace.factor_base.map((f) => f.p));
 const cutCols = computed(() => props.trace.factor_base.map((f) => !f.kept_by_qr_filter));
+const big = computed(() => props.traces[props.traces.length - 1]);
 const offsets = computed(() => rels.value.map((r) => r.offset));
 const total = computed(() => rels.value.length);
 
@@ -72,6 +74,14 @@ const bar = (n: number) => Math.max(2, (Math.log10(n) / Math.log10(maxScan.value
 
 <template>
   <SectionShell n="3" kicker="Step 2 · the sieve" title="Slide a window, collect smooth numbers, fill a matrix (M)" id="sec-sieve">
+    <template v-if="symbolic">
+      <p class="p">
+        We slide a window near <span class="mono">√N</span> and keep each smooth <span class="mono">Q(x) = x² mod N</span> as a <b>row</b>, one <b>column</b> per prime, stopping at <b class="mono">M = |FB| + 1</b> rows — strictly more rows than columns.
+        At {{ digits }} digits the matrix is far too large to draw cell-by-cell, so here is its shape to scale.
+      </p>
+      <SymMatrix :digits="digits" :qr="qr" :ref11="{ fb: big.B, M: big.M }" />
+    </template>
+    <template v-else>
     <p class="p">
       Now we manufacture candidates. For <span class="mono">x = ⌊√N⌋ + k</span> (k = 0, 1, 2, …) compute <span class="mono">Q(x) = x² mod N</span> — which equals <span class="mono">x² − N</span> while x² &lt; 2N.
       By construction <span class="mono">x² ≡ Q(x) (mod N)</span>, so Q is a "free" square modulo N. Whenever Q factors completely over our {{ trace.B }} primes, we write its exponents as a new <b>row</b> of a matrix, one <b>column</b> per prime.
@@ -130,6 +140,7 @@ const bar = (n: number) => Math.max(2, (Math.log10(n) / Math.log10(maxScan.value
       Divisions become cheap additions, and only the few likely winners are ever factored.
     </Callout>
 
+    </template>
     <ScaleStrip v-model:digits="digits" v-model:qr="qr" :trace-digits="trace.digits" show-filter>
       <div class="kpis">
         <div><span class="label">rows M = |FB| + 1</span><b>{{ at.M.toLocaleString() }}</b></div>

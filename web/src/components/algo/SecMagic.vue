@@ -3,9 +3,12 @@ import { computed, ref, watch } from "vue";
 import { fmtInt, type SquarePair, type Trace } from "../../lib/trace";
 import SectionShell from "./SectionShell.vue";
 import Callout from "./Callout.vue";
+import SymSplit from "./SymSplit.vue";
 
-const props = defineProps<{ trace: Trace }>();
+const props = defineProps<{ trace: Trace; symbolic?: boolean }>();
 const dep = defineModel<number>("dep", { required: true });
+const digits = defineModel<number>("digits", { required: true });
+const qr = defineModel<boolean>("qr", { required: true });
 
 const N = computed(() => props.trace.n);
 const fb = computed(() => props.trace.factor_base.map((f) => f.p));
@@ -53,6 +56,8 @@ const k = computed(() => props.trace.elimination.nullity);
       Since each <span class="mono">x² ≡ Q (mod N)</span>, we get <b class="mono">X² ≡ Y² (mod N)</b> — and then a single gcd may split N. Click a recipe.
     </p>
 
+    <SymSplit v-if="symbolic" :digits="digits" :qr="qr" />
+    <template v-else>
     <div class="cards">
       <button v-for="c in cards" :key="c.dep_index" class="card-r" :class="{ on: c.dep_index === dep, ok: isTested(c) && !c.trivial, no: isTested(c) && c.trivial }" @click="dep = c.dep_index">
         <b class="mono">{{ names(c) }}</b>
@@ -132,6 +137,7 @@ const k = computed(() => props.trace.elimination.nullity);
       About half of all square pairs are trivial (X ≡ ±Y). With <b>k</b> independent null-space vectors there are <b>2<sup>k</sup> − 1</b> recipes (XOR any subset of them), so the chance that <i>all</i> are trivial shrinks roughly like <b>2<sup>−k</sup></b>.
       This run has k = {{ k }} → {{ 2 ** Math.min(k, 30) - 1 > 1e6 ? "over a million" : 2 ** k - 1 }} recipes. One extra row buys at least one vector; a few more make failure vanishingly unlikely — at the price of a slightly bigger matrix.
     </Callout>
+    </template>
   </SectionShell>
 </template>
 

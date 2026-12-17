@@ -7,8 +7,9 @@ import ScaleStrip from "./ScaleStrip.vue";
 import Callout from "./Callout.vue";
 import ElimMatrix from "./ElimMatrix.vue";
 import BitStrip from "./BitStrip.vue";
+import SymRref from "./SymRref.vue";
 
-const props = defineProps<{ trace: Trace }>();
+const props = defineProps<{ trace: Trace; symbolic?: boolean }>();
 const digits = defineModel<number>("digits", { required: true });
 const qr = defineModel<boolean>("qr", { required: true });
 const dep = defineModel<number>("dep", { required: true });
@@ -76,6 +77,14 @@ const feel = computed(() => elimFeel(at.value.elimOps));
 
 <template>
   <SectionShell n="4" kicker="Step 3 · linear algebra" title="Find the dependencies with GF(2)" id="sec-gf2">
+    <template v-if="symbolic">
+      <p class="p">
+        Keep only each exponent's parity and multiplying becomes XOR over <b class="mono">GF(2)</b>. Elimination sorts the columns into an identity pivot block and a thin strip of free columns — the null-space basis.
+        At {{ digits }} digits the matrix is enormous, but its block structure is identical to the small grids above.
+      </p>
+      <SymRref :digits="digits" :qr="qr" />
+    </template>
+    <template v-else>
     <p class="p">
       We want to multiply some of our Q values together and get a <b>perfect square</b>. A number is a perfect square exactly when <b>every prime appears an even number of times</b> in it.
       So the size of each exponent doesn't matter — only whether it is <b>even (0)</b> or <b>odd (1)</b>. Keep just that parity and multiplying numbers becomes <b>adding exponents mod 2</b>, i.e. XOR.
@@ -148,6 +157,7 @@ const feel = computed(() => elimFeel(at.value.elimOps));
       so a non-zero recipe must exist — one extra row is enough. Collecting a few more rows is cheap insurance: here the nullity is <b>{{ el.nullity }}</b>, and every extra independent recipe is another chance to split N (more on that in step 4).
     </Callout>
 
+    </template>
     <ScaleStrip v-model:digits="digits" v-model:qr="qr" :trace-digits="trace.digits" show-filter>
       <div class="kpis">
         <div><span class="label">matrix</span><b>{{ at.fb.toLocaleString() }} × {{ at.M.toLocaleString() }}</b><small>{{ fmtBytes(at.matrixBytes) }} as bits</small></div>

@@ -35,7 +35,7 @@ from qsp import gf2  # noqa: E402
 from qsp.intmath import isqrt  # noqa: E402
 
 TRACE_SCHEMA_VERSION = 1
-DEFAULT_NS = [15347, 143381, 10002200057, 1000036000099]
+DEFAULT_NS = [119, 99301, 143381, 10002200057]
 MAX_DEPS = 64  # first dependencies (spec order) recorded in addition to every basis vector
 SEARCH_LIMIT = 20000  # dependencies tried when looking for the first splitting one
 
