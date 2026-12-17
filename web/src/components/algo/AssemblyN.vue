@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUpdated, ref, watch } from "vue";
+import { paceN, pw } from "../../lib/pacing";
 
 // Abstract / schematic assembly line for the general-N tab: same stage + sidebar + six beats as the numbered
 // examples (AssemblyStage), but the matrix is symbolic (p1..pB, r1..rM) and the spotlight is on the algorithms.
@@ -10,9 +11,10 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const sg = (v: number, a: number, b: number) => clamp01((v - a) / (b - a));
 const reduced = ref(false);
 const ease = (t: number) => (reduced.value ? (t < 0.5 ? 0 : 1) : t * t * (3 - 2 * t));
+// the same ramps-and-holds warp as the numbered examples (lib/pacing paceN): windows below are on the warped axis
 const wb = (k: number, f0: number, f1: number) => {
   const a = props.th[k], b = props.th[k + 1];
-  return clamp01((props.progress - (a + f0 * (b - a))) / ((f1 - f0) * (b - a)));
+  return sg(pw(paceN.beats[k].warp, b > a ? clamp01((props.progress - a) / (b - a)) : 0), f0, f1);
 };
 const hash = (a: number, b: number): number => {
   let x = Math.imul(a * 374761393 + b * 668265263 + 12345, 1274126177);
@@ -75,7 +77,7 @@ const matched = computed(() => sg(stepF.value, WIN + 0.5, WIN + 0.9) > 0.5);
 const ckVars = computed(() => (matched.value
   ? { "--ck": "var(--pass)", "--ck-bg": "var(--pass-bg)", "--ck-fg": "#fff" }
   : { "--ck": "var(--xfail)", "--ck-bg": "var(--xfail-bg)", "--ck-fg": "var(--text)" }));
-const finaleP = computed(() => wb(5, 0.84, 0.975));
+const finaleP = computed(() => wb(5, 0.56, 0.9));
 const o0 = computed(() => 1 - ease(wb(1, 0, 0.25)));
 
 // ---------- header tiles (p1..pB) ----------

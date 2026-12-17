@@ -4,7 +4,7 @@ import AssemblyStage from "../components/algo/AssemblyStage.vue";
 import AssemblyN from "../components/algo/AssemblyN.vue";
 import { useRoute } from "../lib/route";
 import { fmtInt, loadTraces, useTraces } from "../lib/trace";
-import { N_VH, paceFor } from "../lib/pacing";
+import { paceFor, paceN } from "../lib/pacing";
 
 const { doc, loading, error } = useTraces();
 const { route, patch } = useRoute();
@@ -55,13 +55,10 @@ onBeforeUnmount(() => {
 });
 
 const STATIONS = ["N", "B", "B×M", "Fill", "GF(2)", "p×q"];
-// Each beat's scroll runway (vh) is assembled in lib/pacing from steady sub-windows (per relation in Fill,
-// flip / transpose / per elimination step / null space in GF(2), per recipe in p×q), so no step drags or flashes by.
-const beatVh = computed<number[]>(() => {
-  const t = selected.value;
-  if (symbolic.value || !t) return N_VH;
-  return paceFor(t).vh;
-});
+// Each beat's scroll runway (vh) comes from lib/pacing: ramps (the state animates) alternate with holds (a "notch" where the
+// state sits perfectly still to be read). Heights scale with the trace — rows to fill, elimination steps, recipes tried.
+const pace = computed(() => (symbolic.value || !selected.value ? paceN : paceFor(selected.value)));
+const beatVh = computed<number[]>(() => pace.value.vh);
 const thNum = computed<number[]>(() => {
   const h = beatVh.value;
   const total = h.reduce((a, b) => a + b, 0);
@@ -70,19 +67,31 @@ const thNum = computed<number[]>(() => {
   return h.map((x) => { const v = Math.max(0, Math.min(1, (cum - 50) / D)); cum += x; return v; });
 });
 const TH = computed(() => thNum.value);
-const MID = computed(() => {
-  const t = thNum.value;
-  return t.map((a, i) => { const b = i < 5 ? t[i + 1] : 1; return i === 0 ? 0.02 : a + (b - a) * (i === 5 ? 0.35 : 0.55); });
-});
 const stageTh = computed<number[]>(() => [...thNum.value, 1]);
 const activeBeat = computed(() => { let a = 0; for (let i = 0; i < TH.value.length; i++) if (progress.value >= TH.value[i] - 0.001) a = i; return a; });
-function goStation(i: number) {
+function scrollToProgress(p: number) {
   const el = scrolly.value;
   if (!el) return;
   const dist = el.offsetHeight - window.innerHeight;
   const top = window.scrollY + el.getBoundingClientRect().top;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  window.scrollTo({ top: top + MID.value[i] * dist, behavior: reduce ? "auto" : "smooth" });
+  window.scrollTo({ top: top + p * dist, behavior: reduce ? "auto" : "smooth" });
+}
+// scroll notches: the readable plateaus of every beat, as tick marks on the rail (click = jump straight to that hold)
+const notches = computed(() => {
+  const th = stageTh.value, out: { k: number; p: number; x: number; label: string }[] = [];
+  pace.value.beats.forEach((b, k) => {
+    b.notches.forEach((n) => {
+      const p = th[k] + n.f * (th[k + 1] - th[k]);
+      const x = k < 5 ? (k + 0.5 + n.f) / 6 : (5.5 + n.f * 0.5) / 6;
+      out.push({ k, p, x: x * 100, label: n.label });
+    });
+  });
+  return out;
+});
+function goStation(i: number) {
+  const first = pace.value.beats[i].notches[0];
+  scrollToProgress(thNum.value[i] + (first ? first.f : 0.5) * (stageTh.value[i + 1] - thNum.value[i]));
 }
 
 interface Beat { station: string; eyebrow: string; title: string; body: string; callout?: { k: string; t: string }; callouts?: { k: string; t: string }[]; scale?: string }
@@ -158,6 +167,7 @@ const nBeats: Beat[] = [
         </div>
       </div>
       <div class="rail" role="tablist" aria-label="pipeline stage">
+        <div class="ticks"><button v-for="(n, i) in notches" :key="i" class="tick" :class="{ done: progress >= n.p - 0.0005 }" :style="{ left: n.x + '%' }" :title="n.label" @click="scrollToProgress(n.p)"></button></div>
         <button v-for="(s, i) in STATIONS" :key="s" class="station" :class="{ on: activeBeat >= i, cur: activeBeat === i }" @click="goStation(i)">
           <span class="node"></span><span class="slab">{{ s }}</span>
         </button>
@@ -208,7 +218,11 @@ const nBeats: Beat[] = [
 .pills button.active { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 .pills button.sym.active { border-color: var(--c3); background: var(--c3); color: #fff; }
 .divider { width: 1px; height: 18px; background: var(--border); margin: 0 3px; }
-.rail { display: flex; align-items: center; gap: 0; }
+.rail { display: flex; align-items: center; gap: 0; position: relative; }
+.ticks { position: absolute; left: 0; right: 0; top: 0; height: 14px; z-index: 2; pointer-events: none; }
+.tick { position: absolute; top: 2px; width: 9px; height: 10px; margin-left: -4px; padding: 0; background: none; border: none; cursor: pointer; pointer-events: auto; }
+.tick::after { content: ""; position: absolute; left: 4px; top: 2px; width: 1.5px; height: 6px; border-radius: 1px; background: var(--text-faint); opacity: .55; transition: background .15s, opacity .15s, height .15s; }
+.tick.done::after { background: var(--accent); opacity: .9; } .tick:hover::after { height: 10px; top: 0; opacity: 1; background: var(--accent); }
 .station { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: none; cursor: pointer; padding: 2px 0; position: relative; }
 .station::before { content: ""; position: absolute; top: 6px; left: -50%; width: 100%; height: 2px; background: var(--border); z-index: 0; }
 .station:first-child::before { display: none; }

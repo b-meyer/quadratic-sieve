@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, onUpdated, ref, watch } from "vue";
 import { fmtInt, type Trace, type SquarePair } from "../../lib/trace";
-import { paceFor } from "../../lib/pacing";
+import { paceFor, pw } from "../../lib/pacing";
 
 const props = defineProps<{ trace: Trace; progress: number; th: number[] }>();
+const pace = computed(() => paceFor(props.trace));
 
 // ---------- helpers ----------
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
@@ -12,11 +13,14 @@ const sg = (v: number, a: number, b: number) => clamp01((v - a) / (b - a));
 const seg = (a: number, b: number) => sg(props.progress, a, b);
 const reduced = ref(false);
 const ease = (t: number) => (reduced.value ? (t < 0.5 ? 0 : 1) : t * t * (3 - 2 * t));
-/** window inside beat k: f0..f1 are fractions of that beat's scroll span (may spill outside 0..1) */
-const wb = (k: number, f0: number, f1: number) => {
+/** beat k's position on its warped (ramps + holds) animation axis, 0..1 — see lib/pacing */
+const vfrac = (k: number) => {
   const a = props.th[k], b = props.th[k + 1];
-  return seg(a + f0 * (b - a), a + f1 * (b - a));
+  return pw(pace.value.beats[k].warp, b > a ? clamp01((props.progress - a) / (b - a)) : 0);
 };
+const wb = (k: number, f0: number, f1: number) => sg(vfrac(k), f0, f1);
+/** a named ramp window of beat k */
+const wn = (k: number, name: string) => { const w = pace.value.beats[k].win[name]; return sg(vfrac(k), w[0], w[1]); };
 
 // ---------- measure the stage ----------
 const root = ref<HTMLElement | null>(null);
@@ -92,22 +96,21 @@ const hdrY = computed(() => gy.value - PH.value - 6);
 const pfs = computed(() => { const pd = Math.max(...fb.value.map((f) => String(f.p).length), 1); return Math.max(9, Math.min(20, Math.floor((cell.value - 4) / (pd * 0.64)))); });
 
 // ---------- scroll windows (all driven by progress + beat thresholds) ----------
-const sqrtShow = computed(() => wb(0, 0.0, 0.3));
-const nTravel = computed(() => wb(0, 0.55, 1.1));
-const fall = computed(() => wb(1, -0.15, 0.3));
-const bloom = computed(() => wb(1, 0.1, 0.75));
-const frameOpen = computed(() => wb(2, 0.0, 0.6));
-const anchorP = computed(() => wb(2, 0.45, 0.9));
-// beat 3-5 sub-windows come from lib/pacing (same numbers AlgorithmPage uses to size each beat's runway)
-const pace = computed(() => paceFor(props.trace));
-const fillP = computed(() => wb(3, ...pace.value.fill));
-const flipP = computed(() => wb(4, ...pace.value.flip));
-const tpP = computed(() => wb(4, ...pace.value.tp));
-const ep = computed(() => wb(4, ...pace.value.ep));
-const nullsP = computed(() => wb(4, ...pace.value.nulls));
-const magicIn = computed(() => wb(5, ...pace.value.magicIn));
-const mp = computed(() => wb(5, ...pace.value.mp));
-const finaleP = computed(() => wb(5, ...pace.value.finale));
+// every window below is a ramp on this beat's warped axis (lib/pacing): between ramps the state holds still — a scroll notch
+const sqrtShow = computed(() => wn(0, "sqrt"));
+const nTravel = computed(() => wn(0, "travel"));
+const fall = computed(() => wn(1, "fall"));
+const bloom = computed(() => wn(1, "bloom"));
+const frameOpen = computed(() => wn(2, "frame"));
+const anchorP = computed(() => wn(2, "anchor"));
+const fillP = computed(() => wn(3, "fill"));
+const flipP = computed(() => wn(4, "flip"));
+const tpP = computed(() => wn(4, "tp"));
+const ep = computed(() => wn(4, "ep"));
+const nullsP = computed(() => wn(4, "nulls"));
+const magicIn = computed(() => wn(5, "magicIn"));
+const mp = computed(() => wn(5, "mp"));
+const finaleP = computed(() => wn(5, "finale"));
 // S → E hand-off happens the instant the transpose lands; both layers are styled identically, so it is invisible
 const eOn = computed(() => (tpP.value >= 1 ? 1 : 0));
 const beat = computed(() => { let a = 0; for (let i = 0; i < 6; i++) if (props.progress >= props.th[i] - 0.001) a = i; return a; });
@@ -133,7 +136,7 @@ const boardOp = computed(() => clamp01(nTravel.value * 1.4));
 const fp = computed(() => (inMagic.value ? M.value : fillP.value * M.value));
 const ir = computed(() => Math.max(0, Math.min(M.value - 1, Math.floor(fp.value))));
 const uCur = computed(() => (fp.value >= M.value ? 1 : fp.value - ir.value));
-const feedOp = computed(() => wb(3, -0.05, 0.04) * (1 - wb(4, 0, 0.04)) * (inMagic.value ? 0 : 1));
+const feedOp = computed(() => wn(3, "scanIn") * (1 - wn(3, "scanOut")) * (inMagic.value ? 0 : 1));
 const badgeOp = computed(() => boardOp.value);
 const batches = computed(() => {
   const r = rels.value;
@@ -178,12 +181,12 @@ const names = (p: SquarePair) => p.basis.map((j) => "v" + (j + 1)).join(" ⊕ ")
 const solved = computed(() => (curCard.value && !curCard.value.trivial ? curCard.value : null));
 const recOrder = computed(() => (curCard.value ? curCard.value.relations.slice().sort((a, b) => a - b) : []));
 const rowsLit = computed(() => (inMagic.value ? sg(ru.value, 0, 0.3) : 0));
-const sumsP = computed(() => (inMagic.value ? sg(ru.value, 0.28, 0.5) : 0));
-const yP = computed(() => (inMagic.value ? sg(ru.value, 0.45, 0.65) : 0));
-const congP = computed(() => (inMagic.value ? sg(ru.value, 0.62, 0.82) : 0));
-const verdictP = computed(() => (inMagic.value ? sg(ru.value, 0.8, 0.95) : 0));
+const sumsP = computed(() => (inMagic.value ? sg(ru.value, 0.3, 0.5) : 0));
+const yP = computed(() => (inMagic.value ? sg(ru.value, 0.5, 0.65) : 0));
+const congP = computed(() => (inMagic.value ? sg(ru.value, 0.65, 0.82) : 0));
+const verdictP = computed(() => (inMagic.value ? sg(ru.value, 0.82, 0.995) : 0));
 // checking = amber, match = green: the colour only turns green when a non-trivial split lands
-const matchP = computed(() => (inMagic.value && curCard.value && !curCard.value.trivial ? sg(ru.value, 0.8, 0.9) : 0));
+const matchP = computed(() => (inMagic.value && curCard.value && !curCard.value.trivial ? sg(ru.value, 0.82, 0.93) : 0));
 const matched = computed(() => matchP.value > 0.5);
 const ckVars = computed(() => (matched.value
   ? { "--ck": "var(--pass)", "--ck-bg": "var(--pass-bg)", "--ck-fg": "#fff" }
@@ -418,7 +421,7 @@ const fallLine = computed(() => {
   const x = gx.value + (B.value * cell.value) / 2;
   const y1 = PAD + 34, y2 = hdrY.value - 4;
   const f = ease(fall.value);
-  const op = fall.value * (1 - wb(2, 0.6, 1.0)) * (1 - feedOp.value);
+  const op = fall.value * (1 - anchorP.value) * (1 - feedOp.value);
   return { x, y1, y2, ye: lerp(y1, y2, f), op, f };
 });
 const swapConn = computed(() => {
