@@ -123,8 +123,10 @@ const diagM = (s: number) => { const a = (1 + s) / 2, b = (1 - s) / 2; return "m
 const tpMid = computed(() => tpE.value > 0 && tpE.value < 1);
 const flipM = computed(() => (tpMid.value ? " " + diagM(Math.max(0.12, Math.abs(1 - 2 * tpE.value))) : ""));
 // beat 5 hand-off: the reduced GF(2) strips cross-fade into the same-geometry, same-style original matrix in place
-const sOp = computed(() => (inMagic.value ? sg(magicIn.value, 0, 0.5) : 1 - eOn.value));
-const eOp = computed(() => eOn.value * (1 - sg(magicIn.value, 0, 0.5)));
+// the S layer hands over to the E layer once, when the transpose lands; the E grid then stays put through beat 5
+// (the reduced GF(2) matrix is the "key"; only highlighted solution columns reveal their real exponents)
+const sOp = computed(() => (inMagic.value ? 0 : 1 - eOn.value));
+const eOp = computed(() => eOn.value);
 const boardOp = computed(() => clamp01(nTravel.value * 1.4));
 
 // ---------- beat 3: sieve fill ----------
@@ -453,10 +455,14 @@ const peel = computed(() => {
     return { name: v.name, n: v.relations.length, x: lerp(sx, tx, t), y: lerp(sy, ty, t), op: clamp01(t * 3) * (1 - magicIn.value), cur: k === curVec.value };
   });
 });
-// beat 5 keeps the transposed B × M grid: each recipe lights whole r-columns, the Σ gutter sums across each prime row
+// beat 5 keeps the transposed B × M grid and the reduced GF(2) key: each recipe lights whole r-columns, which reveal
+// their real exponents; the Σ gutter sums those exponents across each prime row (row s carries prime finalId[s])
+const finalId = computed(() => ident.value[ident.value.length - 1]);
+const litArr = computed(() => Array.from({ length: M.value }, (_, i) => (inMagic.value ? litOf(i) : 0)));
+const colDim = computed(() => litArr.value.map((l) => 1 - 0.5 * rowsLit.value * (1 - l)));
 const recBands = computed(() => {
   if (!inMagic.value || !curCard.value) return [];
-  const y = hdrY.value - 3;
+  const y = hdrY.value - 52;
   return recOrder.value.map((i) => ({ i, x: gx.value + i * cell.value - 1, y, h: gy.value + B.value * cell.value - y + 3, op: litOf(i) * magicIn.value }));
 });
 const sumX0 = computed(() => gx.value + M.value * cell.value + 10);
@@ -465,18 +471,20 @@ const sumFs = computed(() => (dense.value ? 9 : Math.max(10, Math.min(cfs.value,
 const sumCells = computed(() => {
   if (!inMagic.value || !curCard.value) return [];
   const tot = curCard.value.summed_exponents;
-  return fb.value.map((_, j) => {
-    const t = tot[j] ?? 0;
-    return { j, y: gy.value + j * cell.value, sum: Math.round(t * sumsP.value), half: Math.round((t / 2) * yP.value), t, odd: t % 2 === 1, skip: dense.value && j % kLab.value !== 0 };
+  return finalId.value.map((lab, s) => {
+    const t = tot[lab] ?? 0;
+    return { j: s, y: gy.value + s * cell.value, sum: Math.round(t * sumsP.value), half: Math.round((t / 2) * yP.value), t, odd: t % 2 === 1, skip: dense.value && s % kLab.value !== 0 };
   });
 });
-// raw x of every lit r-column, written above its header (vertical when the column is narrow); dense heat-maps skip it
+// the real x of every relation, pinned on the top edge of its column from the moment the transpose lands
+// (vertical when the column is narrow; dense heat-maps label every kLab-th column and keep the rest in tooltips)
 const xHeads = computed(() => {
-  if (!inMagic.value || !curCard.value || dense.value) return [];
-  return recOrder.value.map((i) => {
-    const txt = rels.value[i].x;
-    const vert = box.value < txt.length * 7.2 + 8;
-    return { i, txt, vert, left: gx.value + i * cell.value, op: litOf(i) * magicIn.value };
+  const op = inMagic.value ? 1 : sg(tpP.value, 0.7, 1);
+  if (op <= 0.01) return [];
+  return rels.value.map((r, i) => {
+    const lit = litArr.value[i];
+    const vert = dense.value || box.value < r.x.length * 7.2 + 8;
+    return { i, txt: r.x, title: "x = " + relX.value[i], vert, lit: lit > 0.5, skip: dense.value && i % kLab.value !== 0, left: gx.value + i * cell.value, op: op * colDim.value[i] };
   });
 });
 const xTerms = computed(() => (curCard.value ? recOrder.value.map((i) => relX.value[i]) : []));
@@ -584,7 +592,8 @@ const freeCols = computed(() => el.value.free_columns);
       </div>
 
       <!-- sums under the matrix (magic trick lineage) -->
-      <div v-if="xHeads.length" class="sums"><div v-for="x in xHeads" :key="'xh' + x.i" class="xhead mono" :class="{ vert: x.vert }" :style="{ left: x.left + 'px', top: hdrY - 48 + 'px', width: box + 'px', height: '44px', opacity: x.op }">{{ x.txt }}</div>
+      <div v-if="xHeads.length" class="sums">
+        <div v-for="x in xHeads" :key="'xh' + x.i" class="xhead mono" :class="{ vert: x.vert, lit: x.lit, skip: x.skip }" :title="x.title" :style="{ left: x.left + 'px', top: hdrY - 50 + 'px', width: box + 'px', height: '44px', opacity: x.op, fontSize: dense ? '9px' : undefined }">{{ x.txt }}</div>
       </div>
       <div v-if="sumCells.length" class="sums" :style="{ opacity: magicIn * sumsP }">
         <div class="glab mono" :style="{ left: sumX0 + 'px', top: hdrY + PH - 20 + 'px', width: sumW + 'px', fontSize: LFS - 1 + 'px' }">Σ</div>
@@ -597,7 +606,7 @@ const freeCols = computed(() => el.value.free_columns);
       <!-- E layer: B × M parity matrix, row swaps and XORs -->
       <div class="elayer" :style="{ opacity: eOp }">
         <div class="ecol" :style="{ left: gx + Math.max(0, eState.col) * cell + 'px', top: gy - 4 + 'px', width: box + 'px', height: B * cell + 'px', opacity: colBand }"></div>
-        <div v-for="c in M" :key="'h' + c" class="eh" :class="[colState(c - 1), { vr: vecCols.has(c - 1), skip: dense && (c - 1) % kLab !== 0 }]" :style="{ left: gx + (c - 1) * cell + 'px', top: hdrY + 'px', width: box + 'px', height: PH + 'px' }">
+        <div v-for="c in M" :key="'h' + c" class="eh" :class="[colState(c - 1), { lit: litArr[c - 1] > 0.5, vr: vecCols.has(c - 1), skip: dense && (c - 1) % kLab !== 0 }]" :style="{ left: gx + (c - 1) * cell + 'px', top: hdrY + 'px', width: box + 'px', height: PH + 'px', opacity: colDim[c - 1] }">
           <b class="mono" :style="{ fontSize: lbFs + 'px' }">{{ lbTxt(c) }}</b><i></i>
         </div>
         <div v-for="r in eState.rows" :key="'s' + r.s" class="strip" :class="r.cls"
@@ -606,8 +615,16 @@ const freeCols = computed(() => el.value.free_columns);
             <b class="mono">{{ fb[r.label].p }}</b><small>{{ fb[r.label].p === 2 ? "2" : fb[r.label].legendre === 1 ? "+1" : "−1" }}</small>
           </div>
           <div v-if="dense" class="elab mono" :class="{ cut: !fb[r.label].kept_by_qr_filter, skip: Math.round(r.y) % kLab !== 0 }" :style="{ width: LW - 8 + 'px', left: -LW + 'px', height: box + 'px', lineHeight: box + 'px', zIndex: 4, fontSize: Math.max(11, Math.min(18, pfs + 2)) + 'px' }">{{ fb[r.label].p }}</div>
-          <div v-for="c in M" :key="c" class="ec mono" :class="{ cut: !fb[r.label].kept_by_qr_filter, one: r.bits[c - 1] === 1, fl: r.mask !== null && r.mask[c - 1] === 1 && eState.xorU > 0 && eState.xorU < 1, vt: vecCols.has(c - 1) }"
-            :style="{ left: (c - 1) * cell + 'px', width: box + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: cfs + 'px' }">{{ r.bits[c - 1] }}</div>
+          <div v-for="c in M" :key="c" class="ec mono" :class="{ lit: litArr[c - 1] > 0.5, cut: !fb[r.label].kept_by_qr_filter, one: r.bits[c - 1] === 1, fl: r.mask !== null && r.mask[c - 1] === 1 && eState.xorU > 0 && eState.xorU < 1, vt: vecCols.has(c - 1) }"
+            :style="{ left: (c - 1) * cell + 'px', width: box + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: cfs + 'px', opacity: colDim[c - 1] }"
+            :title="dense && litArr[c - 1] > 0.5 ? 'x = ' + relX[c - 1] + ' · ' + fb[r.label].p + '^' + rels[c - 1].exponents[r.label] : undefined">
+            <template v-if="!dense && litArr[c - 1] > 0.02">
+              <span class="kb" :style="{ opacity: 1 - litArr[c - 1] }">{{ r.bits[c - 1] }}</span>
+              <span class="xe" :class="{ z: rels[c - 1].exponents[r.label] === 0 }" :style="{ opacity: litArr[c - 1] }">{{ rels[c - 1].exponents[r.label] }}</span>
+              <u class="pbit" :style="{ opacity: litArr[c - 1], fontSize: Math.max(8, Math.min(11, Math.round(box * 0.26))) + 'px' }">{{ rels[c - 1].exponents[r.label] % 2 }}</u>
+            </template>
+            <template v-else>{{ r.bits[c - 1] }}</template>
+          </div>
         </div>
       </div>
     </div>
@@ -807,11 +824,16 @@ const freeCols = computed(() => el.value.free_columns);
 .sc .pb.o1 { background: var(--accent); color: #fff; font-weight: 800; border-color: var(--accent); }
 .stage.dense .sc .pb { border-width: 0; border-radius: 1px; left: 0; top: 0; width: 100%; height: 100%; }
 .ec.cut { filter: grayscale(.55) opacity(.75); }
-.sums { position: absolute; inset: 0; z-index: 5; }
+.sums { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.ec .kb, .ec .xe { position: absolute; inset: 0; } .ec .xe { color: var(--ck); font-weight: 800; } .ec .xe.z { opacity: .5 !important; }
+.ec .pbit { position: absolute; left: 3px; top: 2px; line-height: 1; text-decoration: none; font-family: var(--font-mono); font-weight: 700; color: var(--ck); }
+.ec.lit { background: var(--ck-bg); border-color: var(--ck); color: var(--ck); } .ec.lit.one { background: var(--ck-bg); color: var(--ck); }
+.stage.dense .ec.lit { background: color-mix(in srgb, var(--ck) 24%, var(--bg-elev-2)); } .stage.dense .ec.lit.one { background: var(--ck); }
+.eh.lit b { color: var(--ck); } .eh.lit i { background: var(--ck); }
 .slab { position: absolute; color: var(--text-dim); text-align: right; font-weight: 700; } .slab.ok { color: var(--ck); text-align: left; }
 .sum { position: absolute; text-align: center; border-radius: 5px; background: var(--ck-bg); color: var(--ck); font-weight: 800; border: 1px solid var(--ck); box-sizing: border-box; transition: background .25s, color .25s, border-color .25s; } .sum.half { background: var(--ck); color: var(--ck-fg); }
 .sc.lit { border-color: var(--ck); background: var(--ck-bg); } .sc.lit .ex { color: var(--ck); } .sc.zero .ex { filter: opacity(.45); }
-.xhead { position: absolute; display: flex; align-items: flex-end; justify-content: center; color: var(--ck); font-weight: 700; font-size: 12px; white-space: nowrap; } .xhead.vert { font-size: 10.5px; writing-mode: vertical-rl; transform: rotate(180deg); align-items: center; justify-content: flex-start; }
+.xhead { position: absolute; display: flex; align-items: flex-end; justify-content: center; color: var(--text); font-weight: 700; font-size: 12px; white-space: nowrap; pointer-events: auto; } .xhead.lit { color: var(--ck); } .xhead.skip { color: transparent; } .xhead.vert { font-size: 10.5px; writing-mode: vertical-rl; transform: rotate(180deg); align-items: center; justify-content: flex-start; }
 .glab { position: absolute; text-align: center; color: var(--text-dim); font-weight: 700; }
 .stage.dense .sum { border-width: 0; border-radius: 1px; } .sum.skip { color: transparent; }
 .stage.dense .sc.lit.has { background: color-mix(in srgb, var(--ck) 70%, var(--bg-elev-2)); }
