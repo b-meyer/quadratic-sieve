@@ -108,7 +108,7 @@ const beats: Beat[] = [
     callout: { k: "why", t: "Rank–nullity: with more relations than primes the nullity is ≥ 1, so a dependency must exist. A little margin gives several." },
     scale: "Dense elimination is O(|FB|³) — instant to ~20 digits; past 10⁵ columns, solvers switch to sparse Block Lanczos / Wiedemann." },
   { station: "p×q", eyebrow: "Step 5 · the payoff", title: "The magic trick → p × q",
-    body: "Each recipe multiplies its rows: the x's give <b>X</b>, and the halved even exponents give <b>Y</b>, with <b>X² ≡ Y² (mod N)</b>. Then gcd(X − Y, N) either returns 1 or N (a <b>trivial</b> miss) or a real factor. We rapidly step the precomputed recipes until one splits — and N falls open into p × q.",
+    body: "The matrix stays exactly as the transpose left it — primes down the side, relations <b>r₁…r_M</b> across the top. Each recipe lights a few <b>columns</b>: their x's multiply to <b>X</b>, and each <b>prime row</b> sums to an even number whose half becomes that prime's exponent in <b>Y</b>, with <b>X² ≡ Y² (mod N)</b>. Then gcd(X − Y, N) either returns 1 or N (a <b>trivial</b> miss) or a real factor. We rapidly step the precomputed recipes until one splits — and N falls open into p × q.",
     callout: { k: "v2", t: "About half of recipes are trivial; with k null-space vectors the chance all fail is ≈ 2⁻ᵏ. gcd itself is O(log N) — microseconds even at 50 digits." },
     scale: "Same four moves at every size: smooth squares → parity matrix → null space → difference of squares → gcd." },
 ];

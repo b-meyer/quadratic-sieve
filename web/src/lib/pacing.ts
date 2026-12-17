@@ -49,7 +49,7 @@ export function paceFor(t: Trace): Pace {
   // beat 5: intro · one steady slot per recipe tried · breath · finale card landing at progress 1
   const cards = wi + 1;
   const perCard = M > 40 ? 62 : 74;
-  const INTRO = 26, GAP = 10, FIN = 64, END = 4;
+  const INTRO = 34, GAP = 10, FIN = 64, END = 4;
   const b5 = INTRO + cards * perCard + GAP + FIN + END;
   const mp: Win = [INTRO / b5, (INTRO + cards * perCard) / b5];
   const finale: Win = [(b5 - FIN - END) / b5, (b5 - END) / b5];
@@ -57,7 +57,7 @@ export function paceFor(t: Trace): Pace {
   return {
     vh: [80 + EDGE, 130, 130, b3, Math.round(b4), Math.round(b5) + EDGE],
     fill: [0.05, 0.95], flip, tp, ep, nulls,
-    magicIn: [-0.02, Math.min(0.1, mp[0] * 0.9)], mp, finale,
+    magicIn: [0, mp[0] * 0.85], mp, finale,
   };
 }
 

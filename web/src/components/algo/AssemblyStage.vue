@@ -76,7 +76,7 @@ const regH = computed(() => sh.value - PNH.value);
 const PAD = 14, TS = 76, LFS = 12;
 const PH = computed(() => (Math.max(B.value, M.value) > 14 ? 38 : 48));
 const LW = computed(() => Math.max(70, Math.round(Math.max(...relX.value.map((s) => s.length), 6) * LFS * 0.62 + 18)));
-const RW = computed(() => (dense.value ? 92 : Math.round(Math.max(...relQ.value.map((s) => s.length), 6) * LFS * 0.62 + 20)));
+const RW = computed(() => (dense.value ? 92 : Math.max(92, Math.round(Math.max(...relQ.value.map((s) => s.length), 6) * LFS * 0.62 + 20))));
 const availW = computed(() => regW.value - 2 * PAD - LW.value - RW.value);
 const availH = computed(() => regH.value - 2 * PAD - TS - PH.value - 12);
 const nH = computed(() => Math.max(M.value + 2.5, B.value + 2));
@@ -113,15 +113,17 @@ const eOn = computed(() => (tpP.value >= 1 ? 1 : 0));
 const beat = computed(() => { let a = 0; for (let i = 0; i < 6; i++) if (props.progress >= props.th[i] - 0.001) a = i; return a; });
 
 const inMagic = computed(() => magicIn.value > 0);
-const tpE = computed(() => (inMagic.value ? 0 : ease(tpP.value)));
-const flipE = computed(() => (inMagic.value ? 0 : flipP.value));
+// one transpose only: beat 5 keeps the B × M orientation beat 4 ended on (tpP is clamped at 1 from there on)
+const tpE = computed(() => ease(tpP.value));
+const flipE = computed(() => (inMagic.value ? 1 : flipP.value));
 // the transpose reads as one sheet turning over its main diagonal (a 3D half-turn seen from the front):
 // every element — cells, prime tiles, relation labels, frame — is foreshortened across the diagonal by the same
 // |cos| of the same eased progress, so nothing leads or lags. Cells/labels never mirror; the frame flips exactly.
 const diagM = (s: number) => { const a = (1 + s) / 2, b = (1 - s) / 2; return "matrix(" + a + "," + b + "," + b + "," + a + ",0,0)"; };
 const tpMid = computed(() => tpE.value > 0 && tpE.value < 1);
 const flipM = computed(() => (tpMid.value ? " " + diagM(Math.max(0.12, Math.abs(1 - 2 * tpE.value))) : ""));
-const sOp = computed(() => (inMagic.value ? sg(magicIn.value, 0.5, 1) : 1 - eOn.value));
+// beat 5 hand-off: the reduced GF(2) strips cross-fade into the same-geometry, same-style original matrix in place
+const sOp = computed(() => (inMagic.value ? sg(magicIn.value, 0, 0.5) : 1 - eOn.value));
 const eOp = computed(() => eOn.value * (1 - sg(magicIn.value, 0, 0.5)));
 const boardOp = computed(() => clamp01(nTravel.value * 1.4));
 
@@ -190,7 +192,7 @@ const litOf = (i: number) => {
 };
 
 // ---------- S layer: relations x primes cells ----------
-interface SCell { k: number; x: number; y: number; op: number; has: boolean; odd: boolean; ex: string; exOp: number; w: number; sc: number; glow: number; tgt: boolean; cut: boolean; title: string }
+interface SCell { k: number; x: number; y: number; lit: number; zero: boolean; op: number; has: boolean; odd: boolean; ex: string; exOp: number; w: number; sc: number; glow: number; tgt: boolean; cut: boolean; title: string }
 const rowU = (i: number) => fp.value - i;
 const contentOp = (i: number) => sg(rowU(i), 0.68, 0.88);
 const glowOf = (i: number) => (reduced.value || inMagic.value ? 0 : sg(rowU(i), 0.7, 0.88) * (1 - sg(rowU(i), 1.0, 1.35)) * (1 - sg(flipP.value, 0, 0.3)));
@@ -209,7 +211,8 @@ const sCells = computed<SCell[]>(() => {
   for (let i = 0; i < Mv; i++) {
     const rel = rels.value[i];
     const co = contentOp(i);
-    const w = waveOf(i);
+    // beat 5: cells start as the parity bits beat 4 ended on, then morph in place back to their raw exponents
+    const w = inMagic.value ? 1 - ease(sg(magicIn.value, 0.45, 1)) : waveOf(i);
     const so = slotOp(i);
     const glow = glowOf(i);
     const tg = !magic && f > 0 && f < 1 && i === ir.value && uCur.value < 0.9;
@@ -220,14 +223,14 @@ const sCells = computed<SCell[]>(() => {
       const sx = g + lerp(j, i, mv) * c, sy = y0 + lerp(i, j, mv) * c;
       const filled = co > 0;
       out.push({
-        k: i * Bv + j, x: sx, y: sy,
+        k: i * Bv + j, x: sx, y: sy, lit, zero: e === 0,
         op: so * dim,
         has: filled && e > 0,
         odd: e % 2 === 1,
-        ex: filled && e > 0 ? String(e) : "",
+        ex: filled && (e > 0 || (magic && lit > 0.5)) ? String(e) : "",
         exOp: co * (1 - w),
         w,
-        sc: 1 + (e % 2 === 1 ? 0.16 * Math.sin(Math.PI * w) : 0) + glow * 0.06,
+        sc: 1 + (e % 2 === 1 && !magic ? 0.16 * Math.sin(Math.PI * w) : 0) + glow * 0.06,
         glow: Math.max(glow, lit * 0.6),
         tgt: tg, cut: !fb.value[j].kept_by_qr_filter,
         title: filled ? "x=" + rel.x + "  Q=" + rel.q + "  " + fb.value[j].p + "^" + e : "",
@@ -267,7 +270,7 @@ const relLabels = computed(() => rels.value.map((_, i) => {
     w: lerp(LW.value - 8, box.value, t),
     h: lerp(box.value, PH.value, t),
     xOp: rowSlot * (1 - sg(t, 0.0, 0.35)) * sOp.value * dim,
-    rOp: rowSlot * sg(t, 0.65, 1) * sOp.value,
+    rOp: rowSlot * sg(t, 0.65, 1) * sOp.value * dim,
     hasX,
     txt: hasX ? relX.value[i] : i === 0 ? "x ≥ ⌈√N⌉" : "x = ?",
     glow: glowOf(i),
@@ -450,19 +453,32 @@ const peel = computed(() => {
     return { name: v.name, n: v.relations.length, x: lerp(sx, tx, t), y: lerp(sy, ty, t), op: clamp01(t * 3) * (1 - magicIn.value), cur: k === curVec.value };
   });
 });
+// beat 5 keeps the transposed B × M grid: each recipe lights whole r-columns, the Σ gutter sums across each prime row
 const recBands = computed(() => {
   if (!inMagic.value || !curCard.value) return [];
-  return recOrder.value.map((i) => ({ i, y: gy.value + i * cell.value - 1, op: litOf(i) * magicIn.value }));
+  const y = hdrY.value - 3;
+  return recOrder.value.map((i) => ({ i, x: gx.value + i * cell.value - 1, y, h: gy.value + B.value * cell.value - y + 3, op: litOf(i) * magicIn.value }));
 });
+const sumX0 = computed(() => gx.value + M.value * cell.value + 10);
+const sumW = computed(() => Math.max(12, Math.min(box.value, Math.floor((RW.value - 18) / 2))));
+const sumFs = computed(() => (dense.value ? 9 : Math.max(10, Math.min(cfs.value, 16))));
 const sumCells = computed(() => {
   if (!inMagic.value || !curCard.value) return [];
   const tot = curCard.value.summed_exponents;
   return fb.value.map((_, j) => {
     const t = tot[j] ?? 0;
-    return { j, x: gx.value + j * cell.value, sum: Math.round(t * sumsP.value), half: Math.round((t / 2) * yP.value), t, odd: t % 2 === 1 };
+    return { j, y: gy.value + j * cell.value, sum: Math.round(t * sumsP.value), half: Math.round((t / 2) * yP.value), t, odd: t % 2 === 1, skip: dense.value && j % kLab.value !== 0 };
   });
 });
-const sumY = computed(() => gy.value + M.value * cell.value + 10);
+// raw x of every lit r-column, written above its header (vertical when the column is narrow); dense heat-maps skip it
+const xHeads = computed(() => {
+  if (!inMagic.value || !curCard.value || dense.value) return [];
+  return recOrder.value.map((i) => {
+    const txt = rels.value[i].x;
+    const vert = box.value < txt.length * 7.2 + 8;
+    return { i, txt, vert, left: gx.value + i * cell.value, op: litOf(i) * magicIn.value };
+  });
+});
 const xTerms = computed(() => (curCard.value ? recOrder.value.map((i) => relX.value[i]) : []));
 const yTerms = computed(() => (curCard.value ? curCard.value.summed_exponents.map((t, j) => ({ p: fb.value[j].p, k: t / 2 })).filter((q) => q.k > 0) : []));
 
@@ -520,7 +536,7 @@ const freeCols = computed(() => el.value.free_columns);
           <text :x="fallLine.x + 12" :y="(fallLine.y1 + fallLine.y2) / 2 + 4" class="svgt">f(N) = B</text>
         </g>
         <g v-for="b in recBands" :key="'rb' + b.i" :opacity="b.op">
-          <rect :x="gx - LW + 4" :y="b.y" :width="LW + B * cell + RW - 12" :height="cell + 1" rx="6" class="rband" stroke-width="2" />
+          <rect :x="b.x" :y="b.y" :width="cell + 1" :height="b.h" rx="6" class="rband" stroke-width="2" />
         </g>
         <g v-if="swapConn" :opacity="swapConn.op">
           <path :d="swapConn.d" fill="none" stroke="var(--c3)" stroke-width="3" />
@@ -559,8 +575,8 @@ const freeCols = computed(() => el.value.free_columns);
 
       <!-- S layer: relations × primes (exponents → parity, then flies to the transpose) -->
       <div class="slayer" :style="{ opacity: sOp }">
-        <div v-for="c in sCells" :key="c.k" class="sc" :class="{ has: c.has, cut: c.cut, tgt: c.tgt }"
-          :style="{ transform: 'translate(' + c.x + 'px,' + c.y + 'px)' + flipM + ' scale(' + c.sc + ')', width: box + 'px', height: box + 'px', opacity: c.op, fontSize: cfs + 'px', lineHeight: box + 'px', boxShadow: c.glow > 0.02 ? '0 0 ' + Math.round(c.glow * 14) + 'px ' + Math.round(c.glow * 3) + 'px var(--accent)' : undefined }"
+        <div v-for="c in sCells" :key="c.k" class="sc" :class="{ has: c.has, cut: c.cut, tgt: c.tgt, lit: c.lit > 0.5, zero: c.zero }"
+          :style="{ transform: 'translate(' + c.x + 'px,' + c.y + 'px)' + flipM + ' scale(' + c.sc + ')', width: box + 'px', height: box + 'px', opacity: c.op, fontSize: cfs + 'px', lineHeight: box + 'px', boxShadow: c.glow > 0.02 ? '0 0 ' + Math.round(c.glow * 14) + 'px ' + Math.round(c.glow * 3) + 'px ' + (c.lit > 0 ? 'var(--ck)' : 'var(--accent)') : undefined }"
           :title="c.title">
           <i class="ex mono" :style="{ opacity: c.exOp * (1 - c.w) }">{{ c.ex }}</i>
           <i v-if="c.w > 0" class="pb mono" :class="c.odd ? 'o1' : 'o0'" :style="{ opacity: c.w }">{{ c.odd ? 1 : 0 }}</i>
@@ -568,12 +584,14 @@ const freeCols = computed(() => el.value.free_columns);
       </div>
 
       <!-- sums under the matrix (magic trick lineage) -->
+      <div v-if="xHeads.length" class="sums"><div v-for="x in xHeads" :key="'xh' + x.i" class="xhead mono" :class="{ vert: x.vert }" :style="{ left: x.left + 'px', top: hdrY - 48 + 'px', width: box + 'px', height: '44px', opacity: x.op }">{{ x.txt }}</div>
+      </div>
       <div v-if="sumCells.length" class="sums" :style="{ opacity: magicIn * sumsP }">
-        <div class="slab mono" :style="{ left: gx - LW + 'px', top: sumY + 'px', width: LW - 8 + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: LFS + 'px' }">Σ e</div>
-        <div class="slab mono" :style="{ left: gx - LW + 'px', top: sumY + cell + 'px', width: LW - 8 + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: LFS + 'px', opacity: yP }">Σ ÷ 2</div>
-        <div v-for="s in sumCells" :key="'sm' + s.j" class="sum mono" :class="{ odd: s.odd }" :style="{ left: s.x + 'px', top: sumY + 'px', width: box + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: cfs + 'px' }">{{ s.sum }}</div>
-        <div v-for="s in sumCells" :key="'hf' + s.j" class="sum half mono" :style="{ left: s.x + 'px', top: sumY + cell + 'px', width: box + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: cfs + 'px', opacity: yP }">{{ s.half }}</div>
-        <div class="slab ok mono" :style="{ left: gx + B * cell + 10 + 'px', top: sumY + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: LFS + 'px', opacity: sumsP }">all even ✓</div>
+        <div class="glab mono" :style="{ left: sumX0 + 'px', top: hdrY + PH - 20 + 'px', width: sumW + 'px', fontSize: LFS - 1 + 'px' }">Σ</div>
+        <div class="glab mono" :style="{ left: sumX0 + sumW + 4 + 'px', top: hdrY + PH - 20 + 'px', width: sumW + 'px', fontSize: LFS - 1 + 'px', opacity: yP }">÷ 2</div>
+        <div v-for="s in sumCells" :key="'sm' + s.j" class="sum mono" :class="{ odd: s.odd, skip: s.skip }" :style="{ left: sumX0 + 'px', top: s.y + 'px', width: sumW + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: sumFs + 'px' }">{{ s.sum }}</div>
+        <div v-for="s in sumCells" :key="'hf' + s.j" class="sum half mono" :class="{ skip: s.skip }" :style="{ left: sumX0 + sumW + 4 + 'px', top: s.y + 'px', width: sumW + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: sumFs + 'px', opacity: yP }">{{ s.half }}</div>
+        <div class="slab ok mono" :style="{ left: sumX0 + 'px', top: gy + B * cell + 8 + 'px', height: '18px', lineHeight: '18px', fontSize: LFS + 'px', opacity: sumsP }">all even ✓</div>
       </div>
 
       <!-- E layer: B × M parity matrix, row swaps and XORs -->
@@ -702,8 +720,8 @@ const freeCols = computed(() => el.value.free_columns);
               <button v-for="(c, k) in cards" :key="c.dep_index" class="pill" :class="{ cur: k === curIdx, win: !c.trivial && k === curIdx && matched, done: picked === null && k < curIdx, skipped: k > winnerIdx }" :title="k > winnerIdx ? 'stopped — answer already found (click to inspect)' : ''" @click="picked = k">{{ names(c) }}</button>
             </div>
             <div v-if="curCard" class="mwork" :class="{ win: matched, chk: !matched && rowsLit > 0 }">
-              <div class="ml1" :style="{ opacity: 0.35 + 0.65 * rowsLit }"><span>rows</span> {{ recOrder.map((i) => 'r' + (i + 1)).join(' ⊕ ') }}</div>
-              <div class="ml1" :style="{ opacity: 0.15 + 0.85 * sumsP }"><span>Σ exponents</span> {{ curCard.summed_exponents.join(' ') }} <em class="ok">{{ curCard.all_even ? 'all even ✓' : '' }}</em></div>
+              <div class="ml1" :style="{ opacity: 0.35 + 0.65 * rowsLit }"><span>columns</span> {{ recOrder.map((i) => 'r' + (i + 1)).join(' ⊕ ') }}</div>
+              <div class="ml1" :style="{ opacity: 0.15 + 0.85 * sumsP }"><span>row sums Σ (one per prime)</span> {{ curCard.summed_exponents.join(' ') }} <em class="ok">{{ curCard.all_even ? 'all even ✓' : '' }}</em></div>
               <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * sumsP }"><span>X = ∏ x<sub>i</sub> mod N</span> {{ xTerms.slice(0, 5).join(' × ') }}{{ xTerms.length > 5 ? ' …' : '' }} = <b>{{ fmtInt(curCard.X) }}</b></div>
               <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * yP }"><span>Y = ∏ p<sup>Σ/2</sup> mod N</span> <template v-for="(q, n) in yTerms" :key="q.p"><template v-if="n"> · </template>{{ q.p }}<sup v-if="q.k > 1">{{ q.k }}</sup></template> = <b>{{ fmtInt(curCard.Y) }}</b></div>
               <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * congP }"><span>X² ≡ Y² (mod N)</span> {{ fmtInt(curCard.x2_mod_n) }} <em class="ok" v-if="curCard.congruent">✓</em></div>
@@ -792,6 +810,11 @@ const freeCols = computed(() => el.value.free_columns);
 .sums { position: absolute; inset: 0; z-index: 5; }
 .slab { position: absolute; color: var(--text-dim); text-align: right; font-weight: 700; } .slab.ok { color: var(--ck); text-align: left; }
 .sum { position: absolute; text-align: center; border-radius: 5px; background: var(--ck-bg); color: var(--ck); font-weight: 800; border: 1px solid var(--ck); box-sizing: border-box; transition: background .25s, color .25s, border-color .25s; } .sum.half { background: var(--ck); color: var(--ck-fg); }
+.sc.lit { border-color: var(--ck); background: var(--ck-bg); } .sc.lit .ex { color: var(--ck); } .sc.zero .ex { filter: opacity(.45); }
+.xhead { position: absolute; display: flex; align-items: flex-end; justify-content: center; color: var(--ck); font-weight: 700; font-size: 12px; white-space: nowrap; } .xhead.vert { font-size: 10.5px; writing-mode: vertical-rl; transform: rotate(180deg); align-items: center; justify-content: flex-start; }
+.glab { position: absolute; text-align: center; color: var(--text-dim); font-weight: 700; }
+.stage.dense .sum { border-width: 0; border-radius: 1px; } .sum.skip { color: transparent; }
+.stage.dense .sc.lit.has { background: color-mix(in srgb, var(--ck) 70%, var(--bg-elev-2)); }
 .rband { fill: var(--ck); fill-opacity: .16; stroke: var(--ck); } .sum.odd { background: var(--fail-bg); color: var(--fail); border-color: var(--fail); }
 /* elimination layer */
 .elayer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
