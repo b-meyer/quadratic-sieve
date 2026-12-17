@@ -49,6 +49,9 @@ const y = computed(() => logScale(1 / span.value, span.value, M.t + plotH, M.t))
 const yTicks = computed(() => [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].filter((t) => t >= 1 / span.value * 0.999 && t <= span.value * 1.001));
 const xTicks = computed(() => {
   const [lo, hi] = digitsDomain.value;
+  // Quick bench: tick exactly the sparse anchor digits (every-other-digit ticks would miss odd anchors such as 39d).
+  const anchors = props.source === "warm" ? props.sweep?.anchor_digits?.filter((d) => d >= lo && d <= hi) : undefined;
+  if (anchors?.length) return anchors;
   return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).filter((d) => d === lo || d === hi || d % 2 === 0);
 });
 
@@ -101,7 +104,7 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
       <div>
         <div class="card-title">Relative speed: time(language) ÷ time({{ baseline ? langLabel(baseline) : "baseline" }})</div>
         <div class="card-sub" style="margin: 0">Paired per vector, median per digit count, shaded min–max · below 1.0× is faster than the baseline · crossovers show where a language overtakes</div>
-        <div v-if="source === 'warm' && sweep?.tiers" class="card-sub" style="margin: 2px 0 0">Tiers: {{ describeTiers(sweep.tiers) }}. Trimmed buckets drop the fastest and slowest paired ratio.</div>
+        <div v-if="source === 'warm' && sweep?.tiers" class="card-sub" style="margin: 2px 0 0">{{ sweep.anchor_digits?.length ? "Quick bench anchors" : "Tiers" }}: {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)"> Trimmed buckets drop the fastest and slowest paired ratio.</template></div>
       </div>
       <div class="spacer"></div>
       <div class="controls">

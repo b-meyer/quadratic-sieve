@@ -46,6 +46,8 @@ const cols = computed<Record<string, Col[]>>(() => {
 const allDigits = computed(() => {
   const set = new Set<number>();
   for (const l of shown.value) for (const c of cols.value[l]) set.add(c.digits);
+  // Quick bench: keep every anchor as a slot so a runtime that timed out at the top anchor still gets its ✕ slot.
+  if (props.source === "warm") for (const d of props.sweep?.anchor_digits ?? []) set.add(d);
   return [...set].sort((a, b) => a - b);
 });
 const slot = computed(() => (W - M.l - M.r) / Math.max(allDigits.value.length, 1));
@@ -58,7 +60,8 @@ const ends = computed(() => Object.fromEntries(shown.value.map((l) => {
   const next = allDigits.value.find((d) => d > last);
   return [l, props.source === "warm" && next != null ? next : null];
 })));
-const labelDigits = computed(() => allDigits.value.filter((d, i) => i === 0 || i === allDigits.value.length - 1 || d % 2 === 0));
+// Sparse anchor digits (Quick bench) are all labelled; a dense ladder labels every other digit.
+const labelDigits = computed(() => (allDigits.value.length <= 16 ? allDigits.value : allDigits.value.filter((d, i) => i === 0 || i === allDigits.value.length - 1 || d % 2 === 0)));
 
 interface Tip { show: boolean; x: number; y: number; title: string; rows: string[] }
 const tip = ref<Tip>({ show: false, x: 0, y: 0, title: "", rows: [] });
@@ -76,7 +79,7 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
     <div class="card-title">Stage share by digit count</div>
     <div class="card-sub" style="margin-bottom: 10px">
       Each bar = 100 % of that digit count's runtime, split over the five Spec v2 stages · one panel per language · {{ source === "warm" ? "warm sweep" : "cold conformance run" }}
-      <template v-if="source === 'warm' && sweep?.tiers"><br />Tiers: {{ describeTiers(sweep.tiers) }}; trimmed buckets sum the middle vectors only.</template>
+      <template v-if="source === 'warm' && sweep?.tiers"><br />{{ sweep.anchor_digits?.length ? "Anchors" : "Tiers" }}: {{ describeTiers(sweep.tiers) }}<template v-if="sweep.tiers.some((t) => t.trim)">; trimmed buckets sum the middle vectors only</template>.</template>
     </div>
 
     <div v-if="shown.length" class="panels">

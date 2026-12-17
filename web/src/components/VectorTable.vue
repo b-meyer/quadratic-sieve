@@ -115,7 +115,7 @@ function arrow(k: SortKey) {
       <div class="controls">
         <div class="control-group">
           <button :class="{ active: source === 'conf' }" @click="source = 'conf'">Conformance</button>
-          <button :class="{ active: source === 'sweep' }" :disabled="!sweep" @click="source = 'sweep'">Warm sweep</button>
+          <button :class="{ active: source === 'sweep' }" :disabled="!sweep" @click="source = 'sweep'">{{ sweep?.mode === "quick" ? "Quick bench" : "Full sweep" }}</button>
         </div>
         <input v-model="search" type="search" placeholder="Search id / N…" style="width: 180px" />
         <select v-model="tier"><option v-for="t in tiers" :key="t" :value="t">{{ t === "all" ? "All tiers" : t }}</option></select>

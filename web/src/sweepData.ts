@@ -32,7 +32,17 @@ export interface Bucket {
 /** "3–20d ×10 (fastest + slowest trimmed) · 21–35d ×5 · 36–45d ×3" */
 export function describeTiers(tiers: Tier[] | undefined): string {
   if (!tiers?.length) return "";
-  return tiers.map((t) => `${t.from}–${t.to}d ×${t.per_digit}${t.trim ? ` (fastest + slowest ${t.trim > 1 ? t.trim + " " : ""}trimmed)` : ""}`).join(" · ");
+  // Single-digit tiers (Quick bench anchors) with the same shape collapse: "12, 18, 24d ×3".
+  const parts: string[] = [];
+  for (let i = 0; i < tiers.length; i++) {
+    const t = tiers[i];
+    if (t.from === t.to) {
+      const run = [t];
+      while (i + 1 < tiers.length && tiers[i + 1].from === tiers[i + 1].to && tiers[i + 1].per_digit === t.per_digit && tiers[i + 1].trim === t.trim) run.push(tiers[++i]);
+      parts.push(`${run.map((r) => r.from).join(", ")}d ×${t.per_digit}`);
+    } else parts.push(`${t.from}–${t.to}d ×${t.per_digit}${t.trim ? ` (fastest + slowest ${t.trim > 1 ? t.trim + " " : ""}trimmed)` : ""}`);
+  }
+  return parts.join(" · ");
 }
 
 export function trimFor(tiers: Tier[] | undefined, digits: number): number {

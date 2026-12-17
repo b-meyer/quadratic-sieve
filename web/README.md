@@ -19,7 +19,9 @@ npm run preview    # or: npx vp preview
 `vite.config.ts` serves `../metrics/runs.json` (cold conformance runs, `core/verify.py --record`) at
 `/data/runs.json` and `../metrics/sweep.json` (warm N-digit sweep, `core/sweep.py --record`) at
 `/data/sweep.json` live during `vp dev`, and emits both into `dist/data/` at build time, so recording
-a new run or sweep appears with no manual copying.
+a new run or sweep appears with no manual copying. `../metrics/sweep-quick.json` (Quick bench,
+`core/sweep.py --quick --record`) is served the same way at `/data/sweep-quick.json`; the source switch
+`Full sweep | Quick bench | Conformance` picks which one drives the KPI strip, heat-map, sweep charts and vector table.
 
 ## Metrics page
 

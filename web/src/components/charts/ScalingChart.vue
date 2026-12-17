@@ -75,6 +75,9 @@ const yTicks = computed(() => {
 });
 const xTicks = computed(() => {
   const [lo, hi] = digitsDomain.value;
+  // Quick bench: tick exactly the sparse anchor digits (every-other-digit ticks would miss odd anchors such as 39d).
+  const anchors = props.source === "warm" ? props.sweep?.anchor_digits?.filter((d) => d >= lo && d <= hi) : undefined;
+  if (anchors?.length) return anchors;
   return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).filter((d) => d === lo || d === hi || d % 2 === 0);
 });
 
@@ -116,7 +119,7 @@ const ylabel = computed(() => (props.metric === "inner" ? `inner ${timeUnit.valu
         <div class="card-sub" style="margin: 0">
           Median per digit count, shaded min–max · {{ source === "warm" ? "warm batch sweep" : "cold conformance run (fresh process per vector)" }} · {{ metric }} time
         </div>
-        <div v-if="source === 'warm' && sweep?.tiers" class="card-sub" style="margin: 2px 0 0">Tiers: {{ describeTiers(sweep.tiers) }}. Trimmed buckets drop the single fastest and slowest vector (ranked by inner time) so smoothness outliers don't distort the curve.</div>
+        <div v-if="source === 'warm' && sweep?.tiers" class="card-sub" style="margin: 2px 0 0">{{ sweep.anchor_digits?.length ? "Quick bench anchors" : "Tiers" }}: {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)"> Trimmed buckets drop the single fastest and slowest vector (ranked by inner time) so smoothness outliers don't distort the curve.</template></div>
       </div>
       <div class="spacer"></div>
       <div class="controls">

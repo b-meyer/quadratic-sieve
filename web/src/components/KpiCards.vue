@@ -80,7 +80,7 @@ const parityInfo = computed(() => {
     </div>
 
     <div class="card kpi">
-      <div class="label">Warm sweep · geometric mean, ≥ 12 d</div>
+      <div class="label">{{ sweep?.mode === "quick" ? "Quick bench" : "Warm sweep" }} · geometric mean, ≥ 12 d</div>
       <template v-if="speed">
         <div class="kpi-big" :style="{ color: colors[speed.lead] }">{{ fmtRatio(speed.others[0].ratio) }}</div>
         <div class="kpi-sub"><b class="mono" :style="{ color: colors[speed.lead] }">{{ langLabel(speed.lead) }}</b> is faster than

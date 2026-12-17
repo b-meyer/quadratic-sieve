@@ -9,6 +9,8 @@ const METRICS = fileURLToPath(new URL("../metrics/runs.json", import.meta.url));
 const EMPTY = JSON.stringify({ schema_version: 1, runs: [] });
 // Warm N-digit sweep produced by core/sweep.py --record (per-language, per-digit-bucket timings).
 const SWEEP = fileURLToPath(new URL("../metrics/sweep.json", import.meta.url));
+// Quick bench (core/sweep.py --quick --record): sparse anchor digits x rotated seeds; empty until recorded.
+const SWEEP_QUICK = fileURLToPath(new URL("../metrics/sweep-quick.json", import.meta.url));
 const EMPTY_SWEEP = JSON.stringify({ schema_version: 1, languages: {}, vectors: [] });
 // Real-implementation traces produced by core/trace.py (replayed by the Algorithm page).
 const TRACES = fileURLToPath(new URL("../metrics/traces.json", import.meta.url));
@@ -23,6 +25,9 @@ function readMetrics(): string {
 function readSweep(): string {
   return existsSync(SWEEP) ? readFileSync(SWEEP, "utf8") : EMPTY_SWEEP;
 }
+function readSweepQuick(): string {
+  return existsSync(SWEEP_QUICK) ? readFileSync(SWEEP_QUICK, "utf8") : EMPTY_SWEEP;
+}
 function readTraces(): string {
   return existsSync(TRACES) ? readFileSync(TRACES, "utf8") : EMPTY_TRACES;
 }
@@ -33,6 +38,7 @@ function readChangelog(): string {
 const DATA: Record<string, () => string> = {
   "/data/runs.json": readMetrics,
   "/data/sweep.json": readSweep,
+  "/data/sweep-quick.json": readSweepQuick,
   "/data/traces.json": readTraces,
   "/data/changelog.json": readChangelog,
 };

@@ -21,12 +21,24 @@ import type { RuntimeView } from "./runtimes";
 import { familyLabel, multiRuntimeFamilies, registerMeta, runtimeView, setRuntimeView, visibleLangs } from "./runtimes";
 import { setTimeUnit, timeUnit } from "./units";
 
-const { runs, loading, error, loadMetrics, sweep, sweepError, loadSweep } = useMetrics();
+const { runs, loading, error, loadMetrics, sweep, sweepError, loadSweep, quickSweep, loadQuickSweep } = useMetrics();
 const { theme, toggle } = useTheme();
 const { route, go } = useRoute();
 
-// Shared by the three sweep charts: warm batch sweep vs cold conformance run, in-process vs wall time.
-const source = ref<Source>("warm");
+// Shared by the three sweep charts: Full sweep / Quick bench (both warm batch sweeps) vs cold Conformance run,
+// in-process vs wall time. Defaults to Full sweep, falling back to Quick bench, then Conformance, when missing.
+type SourcePick = "full" | "quick" | "cold";
+const picked = ref<SourcePick | null>(null);
+const source = computed<SourcePick>(() => {
+  const p = picked.value;
+  if ((p === "full" && sweep.value) || (p === "quick" && quickSweep.value) || p === "cold") return p;
+  return sweep.value ? "full" : quickSweep.value ? "quick" : "cold";
+});
+/** The warm sweep behind every sweep widget: Quick bench file for "quick", metrics/sweep.json otherwise. */
+const activeSweep = computed(() => (source.value === "quick" ? quickSweep.value : sweep.value));
+/** Charts only distinguish warm sweep vs cold conformance. */
+const chartSource = computed<Source>(() => (source.value === "cold" ? "cold" : "warm"));
+const quickAnchors = computed(() => activeSweep.value?.anchor_digits ?? []);
 const metric = ref<Metric>("inner");
 
 const selectedId = ref<string | null>(null);
@@ -35,11 +47,11 @@ const current = computed(() => runs.value.find((r) => r.id === selectedId.value)
 // Every runtime target: registration order in the run, extended by sweep-only targets.
 const allLangs = computed(() => {
   const names = langNames(current.value);
-  for (const n of Object.keys(sweep.value?.languages ?? {})) if (!names.includes(n)) names.push(n);
+  for (const sw of [sweep.value, quickSweep.value]) for (const n of Object.keys(sw?.languages ?? {})) if (!names.includes(n)) names.push(n);
   return names;
 });
 // family / label / runtime / headline from the recorded data (inferred for legacy "python" / "csharp" runs).
-watchEffect(() => registerMeta(runs.value, sweep.value));
+watchEffect(() => registerMeta(runs.value, sweep.value ?? quickSweep.value));
 
 // Runtime view switch: Latest per language (headline target per family) / All runtimes / one family's runtimes.
 const families = computed(() => [...multiRuntimeFamilies(allLangs.value)].sort((a, b) => familyLabel(a).localeCompare(familyLabel(b))));
@@ -59,12 +71,12 @@ function pickLatest() {
 }
 
 async function refresh() {
-  await Promise.all([loadMetrics(), loadSweep()]);
+  await Promise.all([loadMetrics(), loadSweep(), loadQuickSweep()]);
   if (!current.value) pickLatest();
 }
 
 onMounted(async () => {
-  await Promise.all([loadMetrics(), loadSweep()]);
+  await Promise.all([loadMetrics(), loadSweep(), loadQuickSweep()]);
   pickLatest();
 });
 </script>
@@ -80,7 +92,7 @@ onMounted(async () => {
         <button v-for="p in PAGES" :key="p.id" :class="{ active: route.page === p.id }" @click="go(p.id)">{{ p.label }}</button>
       </nav>
       <div class="spacer"></div>
-      <button v-if="route.page === 'metrics'" @click="refresh" title="Reload metrics/runs.json and metrics/sweep.json">↻ Refresh</button>
+      <button v-if="route.page === 'metrics'" @click="refresh" title="Reload metrics/runs.json, metrics/sweep.json and metrics/sweep-quick.json">↻ Refresh</button>
       <button @click="toggle" :title="'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' theme'">
         {{ theme === "dark" ? "☀" : "☾" }} {{ theme === "dark" ? "Light" : "Dark" }}
       </button>
@@ -116,9 +128,10 @@ onMounted(async () => {
                 <button :class="{ active: view === 'all' }" title="Every registered runtime target" @click="setRuntimeView('all')">All</button>
                 <button v-for="f in families" :key="f" :class="{ active: view === 'family:' + f }" :title="familyLabel(f) + ' runtimes only; speed-up baseline = oldest runtime'" @click="setRuntimeView(('family:' + f) as RuntimeView)">{{ familyLabel(f) }}</button>
               </div>
-              <div class="control-group" title="Warm: one batch process per language (no start-up / JIT in the timings). Cold: conformance run, a fresh process per vector.">
-                <button :class="{ active: source === 'warm' }" :disabled="!sweep" @click="source = 'warm'">Warm sweep</button>
-                <button :class="{ active: source === 'cold' }" @click="source = 'cold'">Cold conformance</button>
+              <div class="control-group" title="Full sweep: warm 3-48d ladder (ceilings). Quick bench: 7 anchor digits x 3 seeds, ~1 minute (day-to-day performance checks). Conformance: cold run, a fresh process per vector. Both sweeps keep one warm batch process per language (no start-up / JIT in the timings).">
+                <button :class="{ active: source === 'full' }" :disabled="!sweep" title="Warm 3-48d ladder with rotated seeds (metrics/sweep.json)" @click="picked = 'full'">Full sweep</button>
+                <button :class="{ active: source === 'quick' }" :disabled="!quickSweep" title="Fast analog: sparse anchor digits x 3 rotated seeds, short cutoff (metrics/sweep-quick.json)" @click="picked = 'quick'">Quick bench</button>
+                <button :class="{ active: source === 'cold' }" title="Conformance run: a fresh process per vector (metrics/runs.json)" @click="picked = 'cold'">Conformance</button>
               </div>
               <div class="control-group" title="Inner: timed inside the process around parse + factor. Wall: seen by the caller (batch round trip / whole process).">
                 <button :class="{ active: metric === 'inner' }" @click="metric = 'inner'">Inner</button>
@@ -130,32 +143,36 @@ onMounted(async () => {
               </div>
             </div>
           </div>
-          <KpiCards :run="current" :sweep="sweep" :langs="langs" />
-          <PipelineHeatmap :run="current" :sweep="sweep" :langs="langs" />
+          <KpiCards :run="current" :sweep="activeSweep" :langs="langs" />
+          <PipelineHeatmap :key="source === 'quick' ? 'quick' : 'full'" :run="current" :sweep="activeSweep" :langs="langs" />
 
           <div class="section-head">
             <h2>N-digit sweep</h2>
-            <span v-if="sweep" class="mono sweep-meta">
-              <span v-if="sweep.seeds?.length" :title="'seeds: ' + sweep.seeds.join(', ')" style="cursor: help">{{ sweep.seeds.length }} {{ sweep.seed_mode === "multi-rotated" || sweep.seed_mode === "random" ? "rotated " : "" }}seeds</span>
-              <template v-else>seed {{ sweep.seed }}{{ sweep.seed_mode === "random" ? " (random)" : "" }}</template> · balanced semiprimes {{ describeTiers(sweep.tiers) || sweep.min_digits + "–" + sweep.max_digits + " digits" }} ·
-              {{ sweep.timeout_s }} s cutoff · {{ sweep.recorded_at ? fmtDate(sweep.recorded_at) : "" }} · {{ shortCommit(sweep.git_commit ?? null) }}
+            <span v-if="activeSweep" class="mono sweep-meta">
+              <template v-if="quickAnchors.length"><b>Quick bench</b> · </template>
+              <span v-if="activeSweep.seeds?.length" :title="'seeds: ' + activeSweep.seeds.join(', ')" style="cursor: help">{{ activeSweep.seeds.length }} {{ activeSweep.seed_mode === "multi-rotated" || activeSweep.seed_mode === "random" ? "rotated " : "" }}seeds</span>
+              <template v-else>seed {{ activeSweep.seed }}{{ activeSweep.seed_mode === "random" ? " (random)" : "" }}</template> ·
+              <template v-if="quickAnchors.length">anchors {{ quickAnchors.join(", ") }}d ×{{ activeSweep.tiers?.[0]?.per_digit ?? activeSweep.seeds?.length ?? 3 }}</template>
+              <template v-else>balanced semiprimes {{ describeTiers(activeSweep.tiers) || activeSweep.min_digits + "–" + activeSweep.max_digits + " digits" }}</template> ·
+              {{ activeSweep.timeout_s }} s cutoff · {{ activeSweep.recorded_at ? fmtDate(activeSweep.recorded_at) : "" }} · {{ shortCommit(activeSweep.git_commit ?? null) }}
             </span>
+            <span v-else-if="source === 'quick'" class="mono sweep-meta">no quick bench recorded: <code>python3 core/sweep.py --quick --record</code></span>
             <span v-else class="mono sweep-meta">no sweep recorded: <code>python3 core/sweep.py --record</code> <template v-if="sweepError">({{ sweepError }})</template></span>
           </div>
-          <ScalingChart :run="current" :sweep="sweep" :langs="langs" :source="source" :metric="metric" />
-          <SpeedupRatioChart :run="current" :sweep="sweep" :langs="langs" :source="source" :metric="metric" />
-          <StageShareChart :run="current" :sweep="sweep" :langs="langs" :source="source" />
+          <ScalingChart :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" :metric="metric" />
+          <SpeedupRatioChart :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" :metric="metric" />
+          <StageShareChart :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" />
 
           <div class="section-head"><h2>History &amp; conformance</h2></div>
           <HistoryChart :runs="runs" />
           <ConformanceMatrix :run="current" :langs="langs" />
-          <VectorTable :run="current" :sweep="sweep" :langs="langs" />
+          <VectorTable :run="current" :sweep="activeSweep" :langs="langs" />
         </div>
       </template>
     </template>
 
     <footer class="foot" v-if="route.page === 'metrics'">
-      Data: <code>metrics/runs.json</code> (<code>core/verify.py --record</code>) · <code>metrics/sweep.json</code> (<code>core/sweep.py --record</code>) · built with Vite+ &amp; Vue 3
+      Data: <code>metrics/runs.json</code> (<code>core/verify.py --record</code>) · <code>metrics/sweep.json</code> (<code>core/sweep.py --record</code>) · <code>metrics/sweep-quick.json</code> (<code>core/sweep.py --quick --record</code>) · built with Vite+ &amp; Vue 3
     </footer>
     <footer class="foot" v-else-if="route.page === 'algorithm'">
       Data: <code>metrics/traces.json</code> · regenerate with <code>core/trace.py</code> (real <code>langs/python</code> runs) · built with Vite+ &amp; Vue 3

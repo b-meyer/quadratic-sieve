@@ -4,6 +4,7 @@ import type { MetricsDoc, Run, SweepDoc } from "./metrics";
 const doc = shallowRef<MetricsDoc | null>(null);
 const runs = shallowRef<Run[]>([]);
 const sweep = shallowRef<SweepDoc | null>(null);
+const quickSweep = shallowRef<SweepDoc | null>(null);
 const sweepError = ref<string | null>(null);
 const loading = ref(true);
 const error = ref<string | null>(null);
@@ -50,6 +51,19 @@ export async function loadSweep(): Promise<void> {
   }
 }
 
+/** metrics/sweep-quick.json (Quick bench); null when missing or empty. */
+export async function loadQuickSweep(): Promise<void> {
+  try {
+    const url = import.meta.env.BASE_URL + "data/sweep-quick.json";
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+    const data = (await res.json()) as SweepDoc;
+    quickSweep.value = data.languages && Object.keys(data.languages).length ? data : null;
+  } catch {
+    quickSweep.value = null;
+  }
+}
+
 export function useMetrics() {
-  return { doc, runs, loading, error, loadMetrics, sweep, sweepError, loadSweep };
+  return { doc, runs, loading, error, loadMetrics, sweep, sweepError, loadSweep, quickSweep, loadQuickSweep };
 }

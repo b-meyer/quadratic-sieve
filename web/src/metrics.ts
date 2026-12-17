@@ -74,9 +74,14 @@ export interface Tier {
   trim: number;
 }
 
-/** metrics/sweep.json (core/sweep.py): warm batch sweep, same balanced semiprimes for every language. */
+/** metrics/sweep.json (core/sweep.py): warm batch sweep, same balanced semiprimes for every language.
+ *  metrics/sweep-quick.json (core/sweep.py --quick) has the same shape with mode "quick" + sparse anchor_digits. */
 export interface SweepDoc {
   schema_version: number;
+  /** "full" (default / absent on older files) or "quick" (Quick bench) */
+  mode?: "full" | "quick";
+  /** Quick bench only: the sparse digit counts that were timed (e.g. 12, 18, 24, 28, 32, 36, 39) */
+  anchor_digits?: number[];
   id?: string;
   recorded_at?: string;
   git_commit?: string | null;
