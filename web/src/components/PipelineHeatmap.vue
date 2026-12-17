@@ -3,54 +3,44 @@ import { computed, ref } from "vue";
 import type { Counters, Run, SweepDoc } from "../metrics";
 import { COUNTER_KEYS, COUNTER_LABELS, STAGES, STAGE_LABELS, fmtMs, langColors } from "../metrics";
 import type { Scope } from "../sweepData";
-import { HEAT_STOPS, heatColor, heatRows, trimFor } from "../sweepData";
+import { HEAT_STOPS, heatColor, heatRows } from "../sweepData";
 
 const props = defineProps<{ run: Run; sweep: SweepDoc | null; langs: string[] }>();
 
-const scope = ref<Scope>("ge12");
+const scope = ref<Scope>(props.sweep ? "ge12" : "conf");
 const colors = computed(() => langColors(props.langs));
 
-// Digit buckets at least one language actually timed (skipped / cut-off-only buckets have nothing to show).
-const sweepDigits = computed(() => {
-  const set = new Set<number>();
-  for (const l of Object.values(props.sweep?.languages ?? {})) for (const v of l.vectors) if (v.status === "ok") set.add(v.digits);
-  return [...set].sort((a, b) => a - b);
-});
-// Compact, purely semantic pill bar: Sweep >= 12d, Validation, Max common and Max
-// (only when a language got further than the common ceiling).
 const ceilings = computed(() =>
   Object.entries(props.sweep?.languages ?? {})
     .filter(([, l]) => l.max_digits_solved != null)
     .map(([name, l]) => ({ name, top: l.max_digits_solved as number })),
 );
+
+// Exactly three semantic pills. Digits on Max common / Max are gone — Max shows each language at its own ceiling.
 const shownPresets = computed<{ id: Scope; label: string; title: string }[]>(() => {
-  const ds = sweepDigits.value;
-  const cs = ceilings.value;
-  const common = cs.length ? Math.min(...cs.map((c) => c.top)) : null;
-  const max = cs.length ? Math.max(...cs.map((c) => c.top)) : null;
-  const limit = `${props.sweep?.timeout_s ?? 15} s`;
-  const who = (d: number) => cs.filter((c) => c.top === d).map((c) => c.name).join(", ");
   const out: { id: Scope; label: string; title: string }[] = [];
-  if (props.sweep) out.push({ id: "ge12", label: "Sweep ≥ 12d", title: "every solved vector from 12 digits up to each language's ceiling" });
+  if (props.sweep) {
+    const who = ceilings.value.map((c) => `${c.name} ${c.top}d`).join(" · ") || "each language's ceiling";
+    out.push({ id: "ge12", label: "Sweep ≥ 12d", title: `every solved vector from 12 digits up to each language's ceiling (${who})` });
+    out.push({ id: "max", label: "Max", title: `each language at its own max digits solved under ${props.sweep.timeout_s ?? 15} s: ${who}` });
+  }
   out.push({ id: "conf", label: "Validation", title: `${confCount.value} timed conformance vectors, one cold process each` });
-  if (common != null && ds.includes(common)) {
-    out.push({ id: `d${common}` as Scope, label: `Max common (${common}d)`, title: `highest digit count every language solved under ${limit} (${who(common)} stops here)` });
-  }
-  if (max != null && common != null && max > common && ds.includes(max)) {
-    out.push({ id: `d${max}` as Scope, label: `Max (${max}d)`, title: `highest digit count any language solved under ${limit}: ${who(max)}` });
-  }
   return out;
 });
-const confCount = computed(() => Math.max(0, ...props.langs.map((l) => props.run.languages[l]?.vectors.filter((v) => v.stage_ms).length ?? 0)));
 
+const confCount = computed(() => Math.max(0, ...props.langs.map((l) => props.run.languages[l]?.vectors.filter((v) => v.stage_ms).length ?? 0)));
 const rows = computed(() => heatRows(scope.value, props.langs, props.run, props.sweep));
 const ref0 = computed(() => props.langs[0]);
+const atOwnCeiling = computed(() => scope.value === "max");
 
 const scopeText = computed(() => {
   if (scope.value === "conf") return `Validation: the ${confCount.value} timed conformance vectors, one cold process each (includes start-up / JIT)`;
-  const trimmed = scope.value === "ge12" ? "12–20d buckets drop their fastest + slowest vector (middle 8 of 10)" : trimFor(props.sweep?.tiers, Number(scope.value.slice(1))) ? "fastest + slowest of the 10 vectors dropped (middle 8)" : "all solved vectors, no trimming";
-  if (scope.value === "ge12") return `Warm sweep, 12d up to each language's ceiling: stage time summed over solved vectors · ${trimmed}`;
-  return `Warm sweep, ${scope.value.slice(1)}-digit semiprimes: stage time summed over the bucket's vectors · ${trimmed}`;
+  if (scope.value === "max") {
+    const who = ceilings.value.map((c) => `${c.name} ${c.top}d`).join(" · ");
+    return `Each language at its own max digits solved under ${props.sweep?.timeout_s ?? 15} s (${who}) · all solved vectors, no trimming · counters are per-ceiling, not compared across languages`;
+  }
+  const who = ceilings.value.map((c) => `${c.name} ${c.top}d`).join(" · ");
+  return `12d → each language's max solved digit (${who}) · stage time summed over solved vectors · 12–20d buckets drop their fastest + slowest vector (middle 8 of 10)`;
 });
 
 function pct(p: number): string {
@@ -62,6 +52,15 @@ function bottleneck(r: (typeof rows.value)[number]) {
 function cval(r: (typeof rows.value)[number], k: keyof Counters): string {
   const v = r.counters?.[k];
   return v == null ? "—" : Number.isInteger(v) ? v.toLocaleString() : v.toFixed(1);
+}
+function rangeLabel(r: (typeof rows.value)[number]): string {
+  if (!r.vectors || r.from == null || r.to == null) return "no data";
+  if (scope.value === "max") return `${r.raw} vector${r.raw === 1 ? "" : "s"} · ${fmtMs(r.totalMs)} total`;
+  if (scope.value === "ge12") {
+    const span = r.from === r.to ? `${r.from}d` : `${r.from}d–${r.to}d`;
+    return `${span} · ${r.raw} vec${r.raw === 1 ? "" : "s"} · ${fmtMs(r.totalMs)} total`;
+  }
+  return r.raw !== r.vectors ? `${r.raw} runs (trimmed ${r.vectors})` : `${r.vectors} vectors`;
 }
 const legendGradient = computed(() => "linear-gradient(90deg, " + Array.from({ length: 21 }, (_, i) => heatColor(i * 5).bg + " " + i * 5 + "%").join(", ") + ")");
 function legendPos(p: number): string {
@@ -99,8 +98,11 @@ function legendPos(p: number): string {
           <div class="h-lang">
             <span class="dot" :style="{ background: colors[r.lang] }"></span>
             <div>
-              <div class="mono lname">{{ r.lang }}</div>
-              <div class="lsub mono">{{ r.vectors ? (r.raw !== r.vectors ? r.raw + " runs (trimmed " + r.vectors + ")" : r.vectors + " vectors") : "no data" }}</div>
+              <div class="lname-row">
+                <span class="mono lname">{{ r.lang }}</span>
+                <span v-if="atOwnCeiling && r.to != null" class="digit-badge" :style="{ borderColor: colors[r.lang], color: colors[r.lang] }">{{ r.to }}d</span>
+              </div>
+              <div class="lsub mono">{{ rangeLabel(r) }}</div>
             </div>
           </div>
           <template v-if="r.vectors">
@@ -122,11 +124,11 @@ function legendPos(p: number): string {
               v-for="k in COUNTER_KEYS"
               :key="k"
               class="h-ctr mono"
-              :class="{ diff: r.divergent[k] }"
-              :title="r.divergent[k] ? `${r.divergent[k]} vector(s) differ from ${ref0} on ${COUNTER_LABELS[k]}` : (r.lang === ref0 ? 'reference language' : 'identical to ' + ref0)"
+              :class="{ diff: !atOwnCeiling && r.divergent[k] }"
+              :title="atOwnCeiling ? `median at ${r.lang}'s own ${r.to}d ceiling` : r.divergent[k] ? `${r.divergent[k]} vector(s) differ from ${ref0} on ${COUNTER_LABELS[k]}` : (r.lang === ref0 ? 'reference language' : 'identical to ' + ref0)"
             >
               {{ cval(r, k) }}
-              <span v-if="r.divergent[k]" class="ne">≠{{ r.divergent[k] }}</span>
+              <span v-if="!atOwnCeiling && r.divergent[k]" class="ne">≠{{ r.divergent[k] }}</span>
             </div>
           </template>
           <div v-else class="h-none">No timed vectors in this scope: {{ r.lang }} timed out (&gt; {{ sweep?.timeout_s ?? 15 }} s per vector) at a lower digit count, so this bucket was skipped.</div>
@@ -136,13 +138,18 @@ function legendPos(p: number): string {
 
     <div class="foot-row">
       <div class="parity">
-        <span class="label">Parity vs {{ ref0 }}</span>
-        <template v-for="r in rows.filter((x) => x.lang !== ref0)" :key="r.lang">
-          <span v-if="!r.vectors" class="badge none">{{ r.lang }} · n/a</span>
-          <span v-else-if="r.divergentVectors" class="badge XFAIL wide">{{ r.lang }} · diverges on {{ r.divergentVectors }} vector{{ r.divergentVectors > 1 ? "s" : "" }}: {{ Object.keys(r.divergent).map((k) => COUNTER_LABELS[k as keyof Counters]).join(", ") }}</span>
-          <span v-else class="badge PASS wide">{{ r.lang }} · exact match</span>
+        <span class="label">{{ atOwnCeiling ? "Counters" : "Parity vs " + ref0 }}</span>
+        <template v-if="atOwnCeiling">
+          <span class="badge none wide">each row is at its own ceiling — counters not compared across languages</span>
         </template>
-        <span class="lsub mono">counters = median over vectors that reached the sieve</span>
+        <template v-else>
+          <template v-for="r in rows.filter((x) => x.lang !== ref0)" :key="r.lang">
+            <span v-if="!r.vectors" class="badge none">{{ r.lang }} · n/a</span>
+            <span v-else-if="r.divergentVectors" class="badge XFAIL wide">{{ r.lang }} · diverges on {{ r.divergentVectors }} vector{{ r.divergentVectors > 1 ? "s" : "" }}: {{ Object.keys(r.divergent).map((k) => COUNTER_LABELS[k as keyof Counters]).join(", ") }}</span>
+            <span v-else class="badge PASS wide">{{ r.lang }} · exact match</span>
+          </template>
+          <span class="lsub mono">counters = median over vectors that reached the sieve</span>
+        </template>
       </div>
       <div class="scale">
         <span class="label">Share of runtime</span>
@@ -160,9 +167,9 @@ function legendPos(p: number): string {
 .heat-scroll { overflow-x: auto; padding-bottom: 4px; }
 .heat {
   display: grid;
-  grid-template-columns: 150px repeat(5, minmax(112px, 1fr)) 92px repeat(4, 68px);
+  grid-template-columns: 170px repeat(5, minmax(112px, 1fr)) 92px repeat(4, 68px);
   gap: 6px;
-  min-width: 960px;
+  min-width: 980px;
   align-items: stretch;
 }
 .h-head { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim); font-weight: 650; padding: 0 2px 4px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -171,7 +178,14 @@ function legendPos(p: number): string {
 .h-head.h-ctr { justify-content: flex-end; }
 .h-sep { margin-left: 8px; }
 .h-lang { display: flex; align-items: center; gap: 10px; padding-right: 8px; }
+.lname-row { display: flex; align-items: center; gap: 6px; }
 .lname { font-size: 14px; font-weight: 650; }
+.digit-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 36px; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid; font-size: 11px; font-weight: 700; font-family: var(--font-mono);
+  background: var(--bg-elev-2);
+}
 .lsub { font-size: 11px; color: var(--text-faint); }
 .h-cell {
   position: relative; border-radius: 10px; padding: 9px 10px 14px; display: flex; flex-direction: column; justify-content: center; gap: 1px;

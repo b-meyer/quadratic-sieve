@@ -213,13 +213,16 @@ export function fmtDiff(d: Divergence): string {
 }
 
 // --- heat-map -------------------------------------------------------------------------------
-export type Scope = "ge12" | "conf" | `d${number}`;
+export type Scope = "ge12" | "max" | "conf" | `d${number}`;
 
 export interface HeatRow {
   lang: string;
   vectors: number;
   raw: number; // solved vectors before trimming
   totalMs: number;
+  /** Digits covered in this scope (min/max of the samples used); for `max` both equal the language's ceiling. */
+  from: number | null;
+  to: number | null;
   stages: Record<Stage, { ms: number; pct: number }>;
   counters: Counters | null; // medians over the scope
   divergent: Partial<Record<keyof Counters, number>>; // vectors that differ from the reference, per counter
@@ -233,7 +236,14 @@ export function scopeSamples(scope: Scope, name: string, run: Run | null, sweep:
       .map((v) => ({ id: v.id, digits: v.digits ?? 0, n: v.n, inner: v.inner_ms!, wall: v.wall_ms ?? 0, stage: v.stage_ms ?? null, counters: v.counters ?? null }));
   }
   const all = warmSamples(sweep?.languages[name]);
-  if (scope === "ge12") return all.filter((s) => s.digits >= 12);
+  if (scope === "ge12") {
+    const top = sweep?.languages[name]?.max_digits_solved;
+    return all.filter((s) => s.digits >= 12 && (top == null || s.digits <= top));
+  }
+  if (scope === "max") {
+    const top = sweep?.languages[name]?.max_digits_solved;
+    return top == null ? [] : all.filter((s) => s.digits === top);
+  }
   const d = Number(scope.slice(1));
   return all.filter((s) => s.digits === d);
 }
@@ -245,12 +255,16 @@ export function scopeSamplesTrimmed(scope: Scope, name: string, run: Run | null,
 }
 
 export function heatRows(scope: Scope, langs: string[], run: Run | null, sweep: SweepDoc | null): HeatRow[] {
-  const rawCounts = Object.fromEntries(langs.map((l) => [l, scopeSamples(scope, l, run, sweep).length]));
+  const rawPer = Object.fromEntries(langs.map((l) => [l, scopeSamples(scope, l, run, sweep)]));
   const per = Object.fromEntries(langs.map((l) => [l, scopeSamplesTrimmed(scope, l, run, sweep)]));
   const ref = langs[0];
-  const refById = new Map(scopeSamples(scope, ref, run, sweep).map((s) => [s.id, s]));
+  // Per-language ceilings are different digit buckets — comparing counters across them is meaningless.
+  const compareParity = scope !== "max";
+  const refById = new Map((compareParity ? rawPer[ref] : []).map((s) => [s.id, s]));
   return langs.map((lang) => {
     const samples = per[lang].filter((s) => s.stage);
+    const raw = rawPer[lang];
+    const digits = raw.map((s) => s.digits);
     const sums = Object.fromEntries(STAGES.map((st) => [st, samples.reduce((a, s) => a + s.stage![st], 0)])) as Record<Stage, number>;
     const total = STAGES.reduce((a, st) => a + sums[st], 0);
     const stages = Object.fromEntries(STAGES.map((st) => [st, { ms: sums[st], pct: total > 0 ? (sums[st] / total) * 100 : 0 }])) as HeatRow["stages"];
@@ -262,7 +276,7 @@ export function heatRows(scope: Scope, langs: string[], run: Run | null, sweep: 
       : null;
     const divergent: HeatRow["divergent"] = {};
     let divergentVectors = 0;
-    if (lang !== ref) {
+    if (compareParity && lang !== ref) {
       for (const s of samples.filter((x) => x.counters)) {
         const b = refById.get(s.id);
         if (!b?.counters) continue;
@@ -271,7 +285,11 @@ export function heatRows(scope: Scope, langs: string[], run: Run | null, sweep: 
         for (const k of keys) divergent[k] = (divergent[k] ?? 0) + 1;
       }
     }
-    return { lang, vectors: samples.length, raw: rawCounts[lang], totalMs: total, stages, counters, divergent, divergentVectors };
+    return {
+      lang, vectors: samples.length, raw: raw.length, totalMs: total,
+      from: digits.length ? Math.min(...digits) : null, to: digits.length ? Math.max(...digits) : null,
+      stages, counters, divergent, divergentVectors,
+    };
   });
 }
 

@@ -26,7 +26,7 @@ a new run or sweep appears with no manual copying.
 One scannable dashboard (no tabs): run selector, **KPI strip** (conformance per language, warm-sweep
 geometric-mean speedup + largest N solved under the cutoff, algorithmic parity), the **per-language pipeline
 heat-map** (share of runtime in each of the five Spec v2 stages on one shared heat scale, with a compact scope pill bar
-(`Sweep ≥ 12d`, `Validation`, `Max common`, `Max`) and inline `B / |FB| / M / deps` parity
+(`Sweep ≥ 12d`, `Max`, `Validation`) and inline `B / |FB| / M / deps` parity
 counters), the **N-digit sweep** charts (log scaling curves with min-max bands and an optional
 L<sub>N</sub>[½,1] shape; relative speed vs a selectable baseline language; stage share by digit count),
 then run history, the conformance matrix and a filterable vector table with speedup + parity columns.
