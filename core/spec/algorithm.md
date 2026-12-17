@@ -70,16 +70,16 @@ Notation: `isqrt` = floor integer square root; all arithmetic is exact (arbitrar
    The factor base has `|FB| = len(primes) + 1` rows:
    - Row `0` is `−1` (sign bit: `1` if `Q_poly(x) < 0`, `0` otherwise).
    - Row `k + 1` (`k = 0 .. len(primes) − 1`) is `primes[k]`.
-   Scaled integer logs: `logs[k] = round(log₂(primes[k]) · 16)` (ties to even; `LOG_SCALE = 16`).
+   Scaled `uint8` logs (Phase 3 byte sieve): `scale = 2` when `log2_q_ref < 115` (~62 digits), else `1` (preventing `uint8` overflow above 255 for arbitrarily large `N`); `logs[k] = round(log₂(primes[k]) · scale)` (ties to even; `LOG_SCALE = 2`, `LOG_SCALE_FALLBACK_BITS = 115`).
 
 3. **SIQS + 1LP log-sieve for smooth relations.**
    - **Sieve half-width `M`** (interval `x ∈ [−M, M]`, array length `L = 2·M + 1`, index `i = x + M`):
      deterministic function of `bits = bit_length(N)`:
      `bits ≤ 40 → 2048`, `≤ 64 → 4096`, `≤ 96 → 8192`, `≤ 120 → 16384`, `≤ 145 → 32768`, `> 145 → 65536`.
    - **Threshold `T`:**
-     `slack = 4 + 1.1 · log₂ B`, `q_ref = max(1, isqrt(N >> 1) · M)`,
-     `T = ceil(((bit_length(q_ref) − 1) − slack) · 16) − extra_units`,
-     where `extra_units = LP_SLACK_FACTOR · bit_length(LP_bound // B) · 16 // 100` (`0` with `LP_SLACK_FACTOR = 0`).
+     `slack = 4 + 1.1 · log₂ B`, `q_ref = max(1, isqrt(N >> 1) · M)`, `log2_q_ref = bit_length(q_ref) − 1`, `scale = 2 if log2_q_ref < 115 else 1`,
+     `T = ceil((log2_q_ref − slack) · scale) − extra_units`,
+     where `extra_units = LP_SLACK_FACTOR · bit_length(LP_bound // B) · scale // 100` (`0` with `LP_SLACK_FACTOR = 0`).
    - **1LP cofactor limit:** `LP_bound = min(B², LP_MULTIPLIER · B)` with `LP_MULTIPLIER = 30` (`0` disables 1LP).
    - **Target `A` and factor count `s`:** `A_target = isqrt(2·N) // M`.
      - If `len(primes) < 3` or `A_target < primes[1] · primes[2]` (small-`N` fallback): sieve the single centered polynomial `A = 1`, `B = isqrt(N)`, `C = B² − N` over `[−M, M]`.
@@ -99,7 +99,7 @@ Notation: `isqrt` = floor integer square root; all arithmetic is exact (arbitrar
          - If `((poly_idx >> ν) & 1) == 0`: `B ← B − 2·B_ν`, and for odd `p ∤ A`: `soln1[k] ← (soln1[k] + B_ainv[ν][k]) mod p`, `soln2[k] ← (soln2[k] + B_ainv[ν][k]) mod p`.
          - Else: `B ← B + 2·B_ν`, and for odd `p ∤ A`: `soln1[k] ← (soln1[k] − B_ainv[ν][k]) mod p`, `soln2[k] ← (soln2[k] − B_ainv[ν][k]) mod p`.
        - Compute exact `C = (B² − N) / A`.
-       - Sieve `acc[0..L−1]`: add `logs[k]` starting at `soln1[k]` (and `soln2[k]` for odd `p`) with stride `p`. Increment `polys`.
+       - Sieve `uint8` array `acc[0..L−1]` (`byte[]` / `bytearray`): add `logs[k]` starting at `soln1[k]` (and `soln2[k]` for odd `p`) with stride `p`, starting at `start_k`. When `s > 0` and `B ≥ 500` (`SIEVE_SKIP_MIN_BOUND`), skip primes `p ≤ 29` (`SIEVE_SKIP_MAX = 29`) in both the inner sieve loop and Gray-code root updates (they are still trial-divided on every sieve hit); otherwise `start_k = 0`. Increment `polys`.
    - **Hit processing, 1LP pairing, and deduplication:**
      For each `i ∈ [0, L)` with `acc[i] ≥ T`, let `x = i − M` and `Q_val = (A·x + 2·B)·x + C`. Skip `Q_val == 0`.
      Trial-divide `|Q_val|` by `primes`, yielding exponent vector `e_primes` and cofactor `c`.

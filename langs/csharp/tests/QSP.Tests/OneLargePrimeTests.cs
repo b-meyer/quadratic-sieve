@@ -83,9 +83,9 @@ public class OneLargePrimeTests
         long ratio = SieveEngine.LpBound(Bound) / Bound;
         int bits = 64 - BitOperations.LeadingZeroCount((ulong)ratio);
         Assert.Equal(SieveEngine.LpSlackFactor * bits * SieveEngine.LogScale / 100, SieveEngine.LpSlackUnits(Bound));
-        // B = 360, multiplier 100: bit_length(100) = 7 bits -> 7 * 16 units at 100 %, 3 * 7 * 16 / 4 = 84 at 75 %
+        // B = 360, multiplier 100: bit_length(100) = 7 bits -> 7 * LogScale at 100 %, 75 * 7 * LogScale / 100 at 75 %
         Assert.Equal(7 * SieveEngine.LogScale, SieveEngine.LpSlackUnits(360, 100, 100));
-        Assert.Equal(84, SieveEngine.LpSlackUnits(360, 100, 75));
+        Assert.Equal(75 * 7 * SieveEngine.LogScale / 100, SieveEngine.LpSlackUnits(360, 100, 75));
         Assert.Equal(0, SieveEngine.LpSlackUnits(360, 100, 0));
     }
 

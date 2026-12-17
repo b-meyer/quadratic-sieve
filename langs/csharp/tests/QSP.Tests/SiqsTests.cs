@@ -124,4 +124,80 @@ public class SiqsTests
         Assert.True(SieveEngine.BuildFactorBase(n, prof.B, out var primes, out _, out _));
         Assert.Equal(primes.Length + 1, prof.FbSize);
     }
+
+    [Fact]
+    public void Phase3_LogScaleFor_StepsDownToPreventByteOverflow()
+    {
+        Assert.Equal(2, SieveEngine.LogScale);
+        Assert.Equal(2, SieveEngine.LogScaleFor(0));
+        Assert.Equal(2, SieveEngine.LogScaleFor(SieveEngine.LogScaleFallbackBits - 1));
+        Assert.Equal(1, SieveEngine.LogScaleFor(SieveEngine.LogScaleFallbackBits));
+        Assert.Equal(1, SieveEngine.LogScaleFor(200));
+
+        int bound = SieveEngine.PrimeBound(BigInteger.Log(N));
+        Assert.True(SieveEngine.BuildFactorBase(N, bound, out var primes, out _, out _));
+        BigInteger limit = BigInteger.One << 114;
+        BigInteger prod = BigInteger.One;
+        int acc = 0;
+        int scale = SieveEngine.LogScaleFor(114);
+        foreach (int p in primes)
+        {
+            if (prod * p >= limit) break;
+            prod *= p;
+            acc += (int)Math.Round(Math.Log2(p) * scale, MidpointRounding.ToEven);
+        }
+        Assert.True(acc <= 255);
+    }
+
+    [Fact]
+    public void Phase3_SieveStartIndex_GatesSmallPrimeSkipping()
+    {
+        int[] primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41];
+        Assert.Equal(0, SieveEngine.SieveStartIndex(primes, 1000, 0));
+        Assert.Equal(0, SieveEngine.SieveStartIndex(primes, SieveEngine.SieveSkipMinBound - 1, 3));
+        int idx = SieveEngine.SieveStartIndex(primes, SieveEngine.SieveSkipMinBound, 3);
+        Assert.Equal(31, primes[idx]);
+        for (int i = 0; i < idx; i++)
+            Assert.True(primes[i] <= SieveEngine.SieveSkipMax);
+    }
+
+    [Fact]
+    public void Phase3_ByteSieve_MatchesReferenceIntSieveWithoutOverflow()
+    {
+        int bound = SieveEngine.PrimeBound(BigInteger.Log(N));
+        Assert.True(SieveEngine.BuildFactorBase(N, bound, out var primes, out var roots, out _));
+        int m = SieveEngine.SieveHalfWidth(N);
+        int length = 2 * m + 1;
+        BigInteger aTarget = Spec2.ISqrt(N << 1) / m;
+        var (s, lo, hi) = SieveEngine.ChooseS(primes, aTarget);
+        int[] aIdx = SieveEngine.IterATuples(primes, aTarget, s, lo, hi).First();
+        var (_, _, _, soln1, soln2, _) = SieveEngine.InitAPolynomial(m, primes, roots, aIdx);
+
+        var logs = new byte[primes.Length];
+        for (int i = 0; i < primes.Length; i++)
+            logs[i] = (byte)Math.Round(Math.Log2(primes[i]) * SieveEngine.LogScale, MidpointRounding.ToEven);
+
+        int startK = SieveEngine.SieveStartIndex(primes, bound, s);
+        var accByte = new byte[length];
+        SieveEngine.SievePoly(accByte, length, primes, logs, soln1, soln2, startK);
+
+        var refInt = new int[length];
+        for (int k = startK; k < primes.Length; k++)
+        {
+            int r1 = soln1[k];
+            if (r1 < 0) continue;
+            int p = primes[k];
+            int lp = logs[k];
+            if (p == 2) { for (int pos = r1; pos < length; pos += 2) refInt[pos] += lp; continue; }
+            for (int pos = r1; pos < length; pos += p) refInt[pos] += lp;
+            for (int pos = soln2[k]; pos < length; pos += p) refInt[pos] += lp;
+        }
+        int maxRef = 0;
+        for (int i = 0; i < length; i++)
+        {
+            if (refInt[i] > maxRef) maxRef = refInt[i];
+            Assert.Equal(refInt[i], accByte[i]);
+        }
+        Assert.True(maxRef <= 255);
+    }
 }
