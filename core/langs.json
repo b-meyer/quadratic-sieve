@@ -16,8 +16,16 @@
     },
     "csharp": {
       "cwd": "langs/csharp",
-      "cmd": null,
-      "notes": "reference implementation; CLI front-end not written yet (run its xunit suite with dotnet test)"
+      "cmd": [
+        "dotnet",
+        "QSP.Cli/bin/Release/net10.0/QSP.Cli.dll"
+      ],
+      "env": {
+        "DOTNET_NOLOGO": "1",
+        "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
+      },
+      "build": "dotnet build QSP.sln -c Release",
+      "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'"
     }
   }
 }

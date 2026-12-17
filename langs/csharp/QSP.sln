@@ -15,6 +15,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QSP.Core", "src\QSP.Core\QS
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QSP.PrimeSources.SqlServer", "src\QSP.PrimeSources.SqlServer\QSP.PrimeSources.SqlServer.csproj", "{7A6985F8-CCAB-4341-AAE7-9DE5FC540BC6}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QSP.Cli", "QSP.Cli\QSP.Cli.csproj", "{6EB2A588-4C62-4BCE-8ECD-37D023598E3C}"
+EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QSP.Tests", "tests\QSP.Tests\QSP.Tests.csproj", "{8198DB53-2FB9-468F-8FBE-BA67BDAEEA7E}"
@@ -97,6 +99,18 @@ Global
 		{244798FB-8D09-455A-B5E8-B02A6C266372}.Release|x64.Build.0 = Release|Any CPU
 		{244798FB-8D09-455A-B5E8-B02A6C266372}.Release|x86.ActiveCfg = Release|Any CPU
 		{244798FB-8D09-455A-B5E8-B02A6C266372}.Release|x86.Build.0 = Release|Any CPU
+		{6EB2A588-4C62-4BCE-8ECD-37D023598E3C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6EB2A588-4C62-4BCE-8ECD-37D023598E3C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6EB2A588-4C62-4BCE-8ECD-37D023598E3C}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6EB2A588-4C62-4BCE-8ECD-37D023598E3C}.Debug|x64.Build.0 = Debug|Any CPU
+		{6EB2A588-4C62-4BCE-8ECD-37D023598E3C}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{6EB2A588-4C62-4BCE-8ECD-37D023598E3C}.Debug|x86.Build.0 = Debug|Any CPU
+		{6EB2A588-4C62-4BCE-8ECD-37D023598E3C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6EB2A588-4C62-4BCE-8ECD-37D023598E3C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6EB2A588-4C62-4BCE-8ECD-37D023598E3C}.Release|x64.ActiveCfg = Release|Any CPU
+		{6EB2A588-4C62-4BCE-8ECD-37D023598E3C}.Release|x64.Build.0 = Release|Any CPU
+		{6EB2A588-4C62-4BCE-8ECD-37D023598E3C}.Release|x86.ActiveCfg = Release|Any CPU
+		{6EB2A588-4C62-4BCE-8ECD-37D023598E3C}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
