@@ -1,0 +1,11 @@
+/* Main nav (App.vue's header.topbar) stays pinned to the top of the viewport on every page.
+   Lives in its own file so App.vue and style.css stay untouched; --nav-h is what pinned content below it offsets by. */
+:root { --nav-h: 56px; }
+.app-shell > header.topbar {
+  position: sticky; top: 0; z-index: 40;
+  height: var(--nav-h); padding: 0; box-sizing: border-box;
+  background: var(--bg);
+  /* extend the solid backdrop edge to edge (shadows add no scrollable overflow), plus a 1px hairline under it */
+  box-shadow: 0 0 0 100vmax var(--bg), 0 1px 0 100vmax var(--border-soft);
+  clip-path: inset(0 -100vmax -1px -100vmax);
+}

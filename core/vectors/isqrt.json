@@ -1,0 +1,62 @@
+{
+  "spec_version": 1,
+  "description": "Integer square root (floor) vectors, from C# BigIntegerMathTests plus larger values. 'error' means the implementation must reject the input (negative).",
+  "vectors": [
+    {
+      "value": "0",
+      "isqrt": "0"
+    },
+    {
+      "value": "1",
+      "isqrt": "1"
+    },
+    {
+      "value": "2",
+      "isqrt": "1"
+    },
+    {
+      "value": "3",
+      "isqrt": "1"
+    },
+    {
+      "value": "4",
+      "isqrt": "2"
+    },
+    {
+      "value": "9",
+      "isqrt": "3"
+    },
+    {
+      "value": "10",
+      "isqrt": "3"
+    },
+    {
+      "value": "15",
+      "isqrt": "3"
+    },
+    {
+      "value": "16",
+      "isqrt": "4"
+    },
+    {
+      "value": "99",
+      "isqrt": "9"
+    },
+    {
+      "value": "100",
+      "isqrt": "10"
+    },
+    {
+      "value": "7944981602881637",
+      "isqrt": "89134626"
+    },
+    {
+      "value": "100010000300019000209",
+      "isqrt": "10000500002"
+    },
+    {
+      "value": "-1",
+      "error": "negative"
+    }
+  ]
+}

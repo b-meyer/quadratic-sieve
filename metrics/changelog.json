@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "description": "Changelog of algorithm (spec/math) and language (langs/) milestones only, seeded from git history; tooling/dashboard/visualizer work is intentionally not logged. Append with core/log_entry.py. Newest first.",
+  "generated_from": "git log",
+  "entries": [
+    {
+      "id": "spec-v2-stage-3-tuning-pass",
+      "timestamp": "2026-12-17T14:14:59-06:00",
+      "category": "algorithm",
+      "kind": "tuning",
+      "title": "Spec v2 stage 3 tuning pass",
+      "summary": "A/B tuning on PyPy 3 (Quick bench anchors 12-39d plus the full sweep's 42d/43d vectors) retuned the log sieve: threshold slack 4 + 1.5*log2(B) -> 4 + 1.1*log2(B) and candidate budget 2^14*(|FB|+16) -> 2^16*(|FB|+16), so attempts finish instead of discarding their relations and restarting at 2B. Accumulators became scaled integers (round(log2 p * 16), threshold ceil((floor(log2 Q(s)) - slack)*16)), giving exact B / fb_size / relations / deps_tried parity between Python and C#.",
+      "commit": "2e09b12",
+      "spec_version": 2,
+      "language": null,
+      "highlights": [
+        "No bound widening left anywhere from 12d to 43d (8 of 152 Quick bench vectors widened before, 0 of 163 after)",
+        "Quick bench on the same 3 seeds: 1.10-1.15x faster on CPython, 1.41x on PyPy 3, 2.16-2.53x on .NET 8-11; total wall 325 s -> 185 s",
+        "42d-43d worst case: PyPy 3 24.3 s -> 9.3 s, .NET 10 34.7 s -> 5.7 s, .NET 11 38.3 s -> 4.3 s",
+        "Counter parity Python vs C#: 163/163 Quick bench results identical (8 mismatches before)",
+        "44/44 conformance vectors PASS on all 8 runtimes; 68/68 Python unit tests per runtime; 60/60 C# tests per TFM"
+      ],
+      "metrics_commit": "6ec1418"
+    },
+    {
+      "id": "csharp-multi-runtime",
+      "timestamp": "2026-12-17T10:25:42-06:00",
+      "category": "language",
+      "kind": "updated",
+      "title": "C#: multi-runtime targets .NET 8 / 9 / 10 / 11",
+      "summary": "QSP.Core, QSP.Cli and QSP.Tests now multi-target net8.0, net9.0, net10.0 and net11.0; each runtime is its own registered target (csharp-net8 ... csharp-net11, family csharp, .NET 11 as headline) so conformance and the warm sweep compare runtimes side by side on identical inputs.",
+      "commit": "5f6cdf5",
+      "spec_version": 2,
+      "language": "csharp",
+      "highlights": [
+        "44/44 conformance PASS on all four .NET runtimes (and Python)",
+        "60/60 unit tests per TFM, 0 warnings",
+        "Warm sweep geomean >= 12d (181 common vectors): .NET 8 18.4 ms, .NET 9 17.8 ms, .NET 10 17.7 ms, .NET 11 20.0 ms, Python 66.8 ms",
+        "Ceilings under 20 s: .NET 11 43d; .NET 8 / 9 / 10 and Python 41d"
+      ],
+      "metrics_commit": "9adcb4d"
+    },
+    {
+      "id": "csharp-spec-v2",
+      "timestamp": "2026-12-17T08:38:53-06:00",
+      "category": "language",
+      "kind": "updated",
+      "title": "C#: spec v2 in UInt64Factorizer + BigIntegerFactorizer (44/44, 57 unit tests)",
+      "summary": "Both factorizers now run guards (UInt128 Miller-Rabin for ulong), then a shared generic SieveEngine (Tonelli-Shanks log-sieve) with a ulong[] bit-packed Gf2Basis. Public API unchanged; N < 2 now throws ArgumentOutOfRangeException.",
+      "commit": "d278b81",
+      "spec_version": 2,
+      "language": "csharp",
+      "highlights": [
+        "44 PASS / 0 FAIL / 0 XFAIL / 0 TIMEOUT (was 31 PASS, 1 FAIL, 4 XFAIL, 8 TIMEOUT)",
+        "57 unit tests per TFM on net8.0/net9.0/net10.0 (was 20); Release build 0 warnings, 0 errors",
+        "Full vector sweep 254.5 s wall -> 3.2 s; 7944981602881637 in 20 ms (was 1231 ms)"
+      ],
+      "metrics_commit": "d278b81"
+    },
+    {
+      "id": "spec-v2-guards-log-sieve",
+      "timestamp": "2026-12-17T08:38:32-06:00",
+      "category": "algorithm",
+      "kind": "spec",
+      "title": "Spec v2: guards, Legendre + Tonelli-Shanks log-sieve, bit-packed GF(2), overflow-free null space",
+      "summary": "Spec v2 replaces the brute-force Goedel scan with guards (N=2, evens, trial division, squares, Miller-Rabin), a Legendre-filtered factor base with Tonelli-Shanks roots, a real log-sieve, online bit-packed GF(2) elimination and overflow-free dependency search with an adaptive bound. Every vector is now a real PASS: 44/44 in both languages.",
+      "commit": "97650de",
+      "spec_version": 2,
+      "language": null,
+      "highlights": [
+        "44/44 vectors PASS in Python and C# (0 FAIL, 0 XFAIL, 0 TIMEOUT); v1: Python 42 PASS + 2 XFAIL, C# 31 PASS + 1 FAIL + 4 XFAIL + 8 TIMEOUT",
+        "Python suite inner time 9367 ms -> 62 ms; C# 11671 ms (+8 timeouts) -> 327 ms",
+        "21-digit semiprime 100010000300019000209: Python 4286 -> 21 ms, C# 7274 -> 40 ms",
+        "Fixes 69 and 2743 (trial division), N=2, evens, squares, the 27-digit prime, and the 1 << Nullity overflow on 3000001570000187 / 140739635773439"
+      ],
+      "metrics_commit": "d278b81"
+    },
+    {
+      "id": "python-spec-v2",
+      "timestamp": "2026-12-17T08:38:32-06:00",
+      "category": "language",
+      "kind": "updated",
+      "title": "Python: spec v2 implementation (44/44, 64 unit tests)",
+      "summary": "langs/python gains sieve.py (Legendre factor base, Tonelli-Shanks, log-sieve, adaptive bound) and gf2.IncrementalBasis; v1 stage functions stay for core/trace.py. Stdlib only.",
+      "commit": "b749998",
+      "spec_version": 2,
+      "language": "python",
+      "highlights": [
+        "44 PASS / 0 XFAIL (was 42 PASS / 2 XFAIL)",
+        "64 unit tests (was 48), all passing; metrics/traces.json unchanged",
+        "Full vector sweep 9367 ms -> 62 ms inner"
+      ],
+      "metrics_commit": "d278b81"
+    },
+    {
+      "id": "csharp-cli-baseline",
+      "timestamp": "2026-12-16T23:34:37-06:00",
+      "category": "language",
+      "kind": "added",
+      "title": "C# CLI front-end + first C#/Python side-by-side baseline",
+      "summary": "Added langs/csharp/QSP.Cli, a spec-v1 CLI over the existing QSP.Core library (UInt64Factorizer for N <= 2^64-1, BigIntegerFactorizer above it), registered csharp in core/langs.json, and recorded an honest pre-tuning baseline of C# and Python across all 44 vectors.",
+      "commit": "1d46b94",
+      "spec_version": 1,
+      "language": "csharp",
+      "highlights": [
+        "C#: 31 PASS, 1 FAIL, 4 XFAIL, 8 TIMEOUT (44 vectors, 30s per-vector cap)",
+        "Python: 42 PASS, 2 XFAIL (44 vectors)",
+        "Existing C# hangs on r = 0 inputs (evens 4/100/1000000, squares 9/25/10201/1000006000009) and the 27-digit prime",
+        "Existing C# throws IndexOutOfRangeException on N = 2 and overflows 1 << Nullity on 140739635773439 / 3000001570000187",
+        "Where C# completes it is faster: 7944981602881637 in 1231 ms vs Python 3235 ms",
+        "QSP.sln builds Release with 0 warnings/errors; 20/20 unit tests pass on net8.0/net9.0/net10.0"
+      ],
+      "metrics_commit": "1d46b94"
+    },
+    {
+      "id": "python-implementation",
+      "timestamp": "2026-12-16T21:23:03-06:00",
+      "category": "language",
+      "kind": "added",
+      "title": "Python implementation added under langs/python",
+      "summary": "A full Python port of the seven-stage spec: arbitrary-precision QuadraticSieveFactorizer, prime sources, GF(2) linear algebra and a conformance CLI.",
+      "commit": "7f8b26f",
+      "spec_version": 1,
+      "language": "python",
+      "highlights": [
+        "48 unit tests (langs/python/tests/test_qsp.py)",
+        "42 / 44 shared vectors PASS, 2 documented XFAIL (semiprime-69, semiprime-2743)",
+        "Python 3.13.5; arbitrary-precision int covers both C# factorizers",
+        "CLI per core/spec/cli.md so core/verify.py can test it"
+      ],
+      "metrics_commit": "7f8b26f"
+    },
+    {
+      "id": "spec-refinement",
+      "timestamp": "2026-12-16T21:22:48-06:00",
+      "category": "algorithm",
+      "kind": "spec",
+      "title": "Abstracted spec refined to seven stages + conformance vectors",
+      "summary": "core/spec/algorithm.md was expanded into the language-agnostic seven-stage specification with guards and invariants, and the shared cross-language test vectors and verifier were added.",
+      "commit": "e94bf5c",
+      "spec_version": 1,
+      "language": null,
+      "highlights": [
+        "Seven stages (B, factor base, sieve, parity matrix, GF(2), congruence, extract) + stage-0 guards",
+        "44 semiprime vectors and 14 isqrt vectors as decimal strings",
+        "core/langs.json registry and core/spec/cli.md CLI contract",
+        "core/verify.py cross-language conformance + timing runner"
+      ],
+      "metrics_commit": null
+    },
+    {
+      "id": "spec-v1-initial",
+      "timestamp": "2026-12-16T21:06:52-06:00",
+      "category": "algorithm",
+      "kind": "spec",
+      "title": "Initial abstracted Quadratic Sieve spec (spec_version 1)",
+      "summary": "Created the shared core/ layout with the first language-agnostic Quadratic Sieve specification and the initial shared semiprime vectors.",
+      "commit": "8cf3833",
+      "spec_version": 1,
+      "language": null,
+      "highlights": [
+        "core/spec/algorithm.md: abstracted specification shared by every langs/ implementation",
+        "core/vectors/semiprimes.json: initial shared cross-language test vectors",
+        "Root README describes the core/ + langs/<lang>/ layout"
+      ],
+      "metrics_commit": null
+    },
+    {
+      "id": "csharp-import",
+      "timestamp": "2026-12-16T21:06:52-06:00",
+      "category": "language",
+      "kind": "added",
+      "title": "C# Quadratic Sieve imported as the reference implementation",
+      "summary": "Imported the original C# QSP project into langs/csharp as the reference the spec is abstracted from (source only; build artifacts excluded).",
+      "commit": "8cf3833",
+      "spec_version": 1,
+      "language": "csharp",
+      "highlights": [
+        "UInt64Factorizer (N < 2^64, ~650 ms on a 16-digit semiprime) and BigIntegerFactorizer",
+        "IPrimeSource with in-memory, Sieve of Eratosthenes and optional SQL Server sources",
+        "Known reference deviations documented in the spec (32-bit nullity shift, r=0 loops, even/square hangs)",
+        "Reference behaviour, not spec-conformant on guards: ports fix these"
+      ],
+      "metrics_commit": null
+    }
+  ]
+}

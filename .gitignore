@@ -33,3 +33,8 @@ Thumbs.db
 *.swp
 .idea/
 *.log
+
+# ---- Web dashboard (langs-agnostic Vite+ app) ----
+web/node_modules/
+web/dist/
+.vite/

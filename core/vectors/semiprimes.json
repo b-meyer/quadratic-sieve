@@ -1,26 +1,457 @@
 {
-  "description": "Shared Quadratic Sieve test vectors: N = p*q with both p and q prime. Values are decimal strings so big-integer implementations can parse without overflow.",
+  "spec_version": 2,
+  "description": "Shared QSP conformance vectors. All integers are decimal strings so arbitrary-precision implementations can parse them. See README.md in this directory for the schema.",
+  "tiers": {
+    "fast": "Whole tier runs in a couple of seconds in any reference-quality implementation (CI default).",
+    "standard": "Heavier inputs (15+ digits, > 2^64); each may take seconds in an interpreted language."
+  },
   "vectors": [
     {
+      "id": "semiprime-15",
+      "n": "15",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "3",
+      "q": "5",
+      "bits": 4,
+      "note": "tiniest odd semiprime; B=2"
+    },
+    {
+      "id": "semiprime-21",
+      "n": "21",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "3",
+      "q": "7",
+      "bits": 5,
+      "note": "tiny"
+    },
+    {
+      "id": "semiprime-35",
+      "n": "35",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "5",
+      "q": "7",
+      "bits": 6,
+      "note": "tiny"
+    },
+    {
+      "id": "semiprime-77",
+      "n": "77",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "7",
+      "q": "11",
+      "bits": 7,
+      "note": "tiny; B=3"
+    },
+    {
+      "id": "semiprime-143",
+      "n": "143",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "11",
+      "q": "13",
+      "bits": 8,
+      "note": "tiny"
+    },
+    {
+      "id": "semiprime-221",
+      "n": "221",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "13",
+      "q": "17",
+      "bits": 8,
+      "note": "tiny"
+    },
+    {
+      "id": "semiprime-69",
+      "n": "69",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "3",
+      "q": "23",
+      "bits": 7,
+      "note": "3 x 23; v1 factor base was too small to split it, v2 finds the small factor by trial division"
+    },
+    {
+      "id": "semiprime-2743",
+      "n": "2743",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "13",
+      "q": "211",
+      "bits": 12,
+      "note": "13 x 211; v1 factor base was too small to split it, v2 finds the small factor by trial division"
+    },
+    {
+      "id": "semiprime-10403",
       "n": "10403",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
       "p": "101",
       "q": "103",
       "bits": 14,
-      "note": "small semiprime (from C# UInt64/BigInteger tests)"
+      "note": "C# UInt64/BigInteger test (twin primes)"
     },
     {
+      "id": "semiprime-14351",
       "n": "14351",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
       "p": "113",
       "q": "127",
       "bits": 14,
-      "note": "small semiprime (from C# tests)"
+      "note": "C# UInt64/BigInteger test"
     },
     {
+      "id": "semiprime-3000009",
+      "n": "3000009",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "3",
+      "q": "1000003",
+      "bits": 22,
+      "note": "highly unbalanced factors"
+    },
+    {
+      "id": "semiprime-1022117",
+      "n": "1022117",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "1009",
+      "q": "1013",
+      "bits": 20,
+      "note": "7 digits"
+    },
+    {
+      "id": "semiprime-100160063",
+      "n": "100160063",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "10007",
+      "q": "10009",
+      "bits": 27,
+      "note": "9 digits"
+    },
+    {
+      "id": "semiprime-4294049777",
+      "n": "4294049777",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "65521",
+      "q": "65537",
+      "bits": 32,
+      "note": "~2^32, product exceeds 32 bits"
+    },
+    {
+      "id": "semiprime-10002200057",
+      "n": "10002200057",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "100003",
+      "q": "100019",
+      "bits": 34,
+      "note": "11 digits"
+    },
+    {
+      "id": "semiprime-1000036000099",
+      "n": "1000036000099",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "1000003",
+      "q": "1000033",
+      "bits": 40,
+      "note": "13 digits"
+    },
+    {
+      "id": "semiprime-2000237000351",
+      "n": "2000237000351",
+      "kind": "semiprime",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "1000117",
+      "q": "2000003",
+      "bits": 41,
+      "note": "13 digits, factors of different size"
+    },
+    {
+      "id": "semiprime-100010280019171",
+      "n": "100010280019171",
+      "kind": "semiprime",
+      "tier": "standard",
+      "expect": "factored",
+      "p": "10000019",
+      "q": "10001009",
+      "bits": 47,
+      "note": "15 digits (8-digit primes)"
+    },
+    {
+      "id": "semiprime-7944981602881637",
       "n": "7944981602881637",
+      "kind": "semiprime",
+      "tier": "standard",
+      "expect": "factored",
       "p": "84636077",
       "q": "93872281",
       "bits": 53,
-      "note": "large 64-bit-range semiprime (C# large-N test; factors recorded here for cross-language checks)"
+      "note": "16 digits; the C# large-N test and benchmark fixture (7944981602881637)"
+    },
+    {
+      "id": "semiprime-3000001570000187",
+      "n": "3000001570000187",
+      "kind": "semiprime",
+      "tier": "standard",
+      "expect": "factored",
+      "p": "50000017",
+      "q": "60000011",
+      "bits": 52,
+      "note": "16 digits; nullity >= 31 (v1 C# overflowed 1 << Nullity); v2 never shifts by the nullity"
+    },
+    {
+      "id": "semiprime-140739635773439",
+      "n": "140739635773439",
+      "kind": "semiprime",
+      "tier": "standard",
+      "expect": "factored",
+      "p": "65537",
+      "q": "2147483647",
+      "bits": 48,
+      "note": "15 digits; nullity >= 31 (v1 C# overflowed 1 << Nullity); v2 never shifts by the nullity"
+    },
+    {
+      "id": "semiprime-100010000300019000209",
+      "n": "100010000300019000209",
+      "kind": "semiprime",
+      "tier": "standard",
+      "expect": "factored",
+      "p": "10000000019",
+      "q": "10001000011",
+      "bits": 67,
+      "note": "21 digits (> 2^64): BigInteger / arbitrary precision only"
+    },
+    {
+      "id": "prime-2",
+      "n": "2",
+      "kind": "prime",
+      "tier": "fast",
+      "expect": "prime",
+      "bits": 2,
+      "note": "smallest prime"
+    },
+    {
+      "id": "prime-3",
+      "n": "3",
+      "kind": "prime",
+      "tier": "fast",
+      "expect": "prime",
+      "bits": 2,
+      "note": "prime"
+    },
+    {
+      "id": "prime-97",
+      "n": "97",
+      "kind": "prime",
+      "tier": "fast",
+      "expect": "prime",
+      "bits": 7,
+      "note": "small prime"
+    },
+    {
+      "id": "prime-7919",
+      "n": "7919",
+      "kind": "prime",
+      "tier": "fast",
+      "expect": "prime",
+      "bits": 13,
+      "note": "1000th prime"
+    },
+    {
+      "id": "prime-1000003",
+      "n": "1000003",
+      "kind": "prime",
+      "tier": "fast",
+      "expect": "prime",
+      "bits": 20,
+      "note": "prime"
+    },
+    {
+      "id": "prime-2305843009213693951",
+      "n": "2305843009213693951",
+      "kind": "prime",
+      "tier": "fast",
+      "expect": "prime",
+      "bits": 61,
+      "note": "Mersenne prime 2^61-1"
+    },
+    {
+      "id": "prime-618970019642690137449562111",
+      "n": "618970019642690137449562111",
+      "kind": "prime",
+      "tier": "fast",
+      "expect": "prime",
+      "bits": 89,
+      "note": "Mersenne prime 2^89-1 (arbitrary precision)"
+    },
+    {
+      "id": "even-4",
+      "n": "4",
+      "kind": "even_composite",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "2",
+      "q": "2",
+      "bits": 3,
+      "note": "smallest composite; also a perfect square"
+    },
+    {
+      "id": "even-6",
+      "n": "6",
+      "kind": "even_composite",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "2",
+      "q": "3",
+      "bits": 3,
+      "note": "even semiprime"
+    },
+    {
+      "id": "even-100",
+      "n": "100",
+      "kind": "even_composite",
+      "tier": "fast",
+      "expect": "factored",
+      "any_split": true,
+      "bits": 7,
+      "note": "even, not a semiprime: any non-trivial split"
+    },
+    {
+      "id": "even-1000000",
+      "n": "1000000",
+      "kind": "even_composite",
+      "tier": "fast",
+      "expect": "factored",
+      "any_split": true,
+      "bits": 20,
+      "note": "even, not a semiprime"
+    },
+    {
+      "id": "square-9",
+      "n": "9",
+      "kind": "perfect_square",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "3",
+      "q": "3",
+      "bits": 4,
+      "note": "3^2"
+    },
+    {
+      "id": "square-25",
+      "n": "25",
+      "kind": "perfect_square",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "5",
+      "q": "5",
+      "bits": 5,
+      "note": "5^2"
+    },
+    {
+      "id": "square-10201",
+      "n": "10201",
+      "kind": "perfect_square",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "101",
+      "q": "101",
+      "bits": 14,
+      "note": "101^2"
+    },
+    {
+      "id": "square-1000006000009",
+      "n": "1000006000009",
+      "kind": "perfect_square",
+      "tier": "fast",
+      "expect": "factored",
+      "p": "1000003",
+      "q": "1000003",
+      "bits": 40,
+      "note": "1000003^2"
+    },
+    {
+      "id": "invalid-0",
+      "n": "0",
+      "kind": "invalid",
+      "tier": "fast",
+      "expect": "invalid",
+      "note": "below 2"
+    },
+    {
+      "id": "invalid-1",
+      "n": "1",
+      "kind": "invalid",
+      "tier": "fast",
+      "expect": "invalid",
+      "note": "below 2"
+    },
+    {
+      "id": "invalid--7",
+      "n": "-7",
+      "kind": "invalid",
+      "tier": "fast",
+      "expect": "invalid",
+      "note": "negative"
+    },
+    {
+      "id": "invalid-abc",
+      "n": "abc",
+      "kind": "invalid",
+      "tier": "fast",
+      "expect": "invalid",
+      "note": "not an integer"
+    },
+    {
+      "id": "invalid-12.5",
+      "n": "12.5",
+      "kind": "invalid",
+      "tier": "fast",
+      "expect": "invalid",
+      "note": "not an integer"
+    },
+    {
+      "id": "invalid-1e3",
+      "n": "1e3",
+      "kind": "invalid",
+      "tier": "fast",
+      "expect": "invalid",
+      "note": "not a plain decimal integer"
+    },
+    {
+      "id": "invalid-empty",
+      "n": "",
+      "kind": "invalid",
+      "tier": "fast",
+      "expect": "invalid",
+      "note": "empty input"
     }
   ]
 }
