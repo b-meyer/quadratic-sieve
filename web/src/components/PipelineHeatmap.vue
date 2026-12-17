@@ -32,6 +32,7 @@ const confCount = computed(() => Math.max(0, ...props.langs.map((l) => props.run
 const rows = computed(() => heatRows(scope.value, props.langs, props.run, props.sweep));
 const ref0 = computed(() => props.langs[0]);
 const atOwnCeiling = computed(() => scope.value === "max");
+const showMaxDigits = computed(() => scope.value === "ge12" || scope.value === "max");
 
 const scopeText = computed(() => {
   if (scope.value === "conf") return `Validation: the ${confCount.value} timed conformance vectors, one cold process each (includes start-up / JIT)`;
@@ -86,22 +87,20 @@ function legendPos(p: number): string {
     <div class="scope-text mono">{{ scopeText }}</div>
 
     <div class="heat-scroll">
-      <div class="heat">
+      <div class="heat" :class="{ 'with-max': showMaxDigits }">
         <div class="h-head h-lang">language</div>
         <div v-for="(s, i) in STAGES" :key="s" class="h-head">
           <span class="stage-n">{{ i + 1 }}</span>{{ STAGE_LABELS[s] }}<span v-if="i < STAGES.length - 1" class="arrow">→</span>
         </div>
         <div class="h-head h-sep">Σ stages</div>
+        <div v-if="showMaxDigits" class="h-head h-max">Max digits</div>
         <div v-for="k in COUNTER_KEYS" :key="k" class="h-head h-ctr">{{ COUNTER_LABELS[k] }}</div>
 
         <template v-for="r in rows" :key="r.lang">
           <div class="h-lang">
             <span class="dot" :style="{ background: colors[r.lang] }"></span>
             <div>
-              <div class="lname-row">
-                <span class="mono lname">{{ r.lang }}</span>
-                <span v-if="atOwnCeiling && r.to != null" class="digit-badge" :style="{ borderColor: colors[r.lang], color: colors[r.lang] }">{{ r.to }}d</span>
-              </div>
+              <div class="mono lname">{{ r.lang }}</div>
               <div class="lsub mono">{{ rangeLabel(r) }}</div>
             </div>
           </div>
@@ -120,6 +119,10 @@ function legendPos(p: number): string {
               <span v-if="bottleneck(r) === s" class="c-flag">bottleneck</span>
             </div>
             <div class="h-sum h-sep mono">{{ fmtMs(r.totalMs) }}</div>
+            <div v-if="showMaxDigits" class="h-max mono" :title="r.to != null ? r.lang + ' max digits solved under ' + (sweep?.timeout_s ?? 15) + ' s' : ''">
+              <span v-if="r.to != null" class="digit-badge" :style="{ borderColor: colors[r.lang], color: colors[r.lang] }">{{ r.to }}d</span>
+              <span v-else class="lsub">—</span>
+            </div>
             <div
               v-for="k in COUNTER_KEYS"
               :key="k"
@@ -131,7 +134,7 @@ function legendPos(p: number): string {
               <span v-if="!atOwnCeiling && r.divergent[k]" class="ne">≠{{ r.divergent[k] }}</span>
             </div>
           </template>
-          <div v-else class="h-none">No timed vectors in this scope: {{ r.lang }} timed out (&gt; {{ sweep?.timeout_s ?? 15 }} s per vector) at a lower digit count, so this bucket was skipped.</div>
+          <div v-else class="h-none" :style="{ gridColumn: 'span ' + (showMaxDigits ? 11 : 10) }">No timed vectors in this scope: {{ r.lang }} timed out (&gt; {{ sweep?.timeout_s ?? 15 }} s per vector) at a lower digit count, so this bucket was skipped.</div>
         </template>
       </div>
     </div>
@@ -167,9 +170,9 @@ function legendPos(p: number): string {
 .heat-scroll { overflow-x: auto; padding-bottom: 4px; }
 .heat {
   display: grid;
-  grid-template-columns: 170px repeat(5, minmax(112px, 1fr)) 92px repeat(4, 68px);
+  grid-template-columns: 170px repeat(5, minmax(112px, 1fr)) 92px;
   gap: 6px;
-  min-width: 980px;
+  min-width: 900px;
   align-items: stretch;
 }
 .h-head { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim); font-weight: 650; padding: 0 2px 4px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -178,15 +181,18 @@ function legendPos(p: number): string {
 .h-head.h-ctr { justify-content: flex-end; }
 .h-sep { margin-left: 8px; }
 .h-lang { display: flex; align-items: center; gap: 10px; padding-right: 8px; }
-.lname-row { display: flex; align-items: center; gap: 6px; }
 .lname { font-size: 14px; font-weight: 650; }
+.h-max { display: flex; align-items: center; justify-content: flex-end; padding: 0 4px; }
+.h-head.h-max { justify-content: flex-end; }
 .digit-badge {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 36px; padding: 1px 7px; border-radius: 999px;
-  border: 1px solid; font-size: 11px; font-weight: 700; font-family: var(--font-mono);
+  min-width: 40px; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid; font-size: 12px; font-weight: 700; font-family: var(--font-mono);
   background: var(--bg-elev-2);
 }
 .lsub { font-size: 11px; color: var(--text-faint); }
+.heat.with-max { grid-template-columns: 170px repeat(5, minmax(112px, 1fr)) 92px 72px repeat(4, 68px); min-width: 980px; }
+.heat:not(.with-max) { grid-template-columns: 170px repeat(5, minmax(112px, 1fr)) 92px repeat(4, 68px); min-width: 900px; }
 .h-cell {
   position: relative; border-radius: 10px; padding: 9px 10px 14px; display: flex; flex-direction: column; justify-content: center; gap: 1px;
   min-height: 74px; overflow: hidden; border: 1px solid rgba(255,255,255,.06);
