@@ -619,9 +619,9 @@ class OneLargePrimeTests(unittest.TestCase):
         units = sieve.lp_slack_units(self.bound)
         self.assertIsInstance(units, int)
         self.assertEqual(units, sieve.LP_SLACK_FACTOR * (self.limit // self.bound).bit_length() * sieve.LOG_SCALE // 100)
-        # B = 360, multiplier 100: bit_length(100) = 7 bits -> 7 * 16 units at 100 %, 84 at 75 %, 0 at 0 %
+        # B = 360, multiplier 100: bit_length(100) = 7 bits -> 7 * LOG_SCALE at 100 %, 75*7*LOG_SCALE//100 at 75 %, 0 at 0 %
         with mock.patch.object(sieve, "LP_MULTIPLIER", 100):
-            for factor, expected in ((100, 7 * sieve.LOG_SCALE), (75, 84), (0, 0)):
+            for factor, expected in ((100, 7 * sieve.LOG_SCALE), (75, 75 * 7 * sieve.LOG_SCALE // 100), (0, 0)):
                 with mock.patch.object(sieve, "LP_SLACK_FACTOR", factor):
                     self.assertEqual(sieve.lp_slack_units(360), expected)
 
@@ -828,6 +828,71 @@ class SiqsTests(unittest.TestCase):
         self.assertEqual(sorted(res.factors), [p, q])
         self.assertGreater(prof.polys, 0)
         self.assertEqual(prof.fb_size, len(sieve.build_factor_base(n, prof.B)[0]) + 1)
+
+
+
+    def test_phase3_log_scale_step_down_prevents_uint8_overflow(self):
+        self.assertEqual(sieve.LOG_SCALE, 2)
+        self.assertEqual(sieve.log_scale_for(0), 2)
+        self.assertEqual(sieve.log_scale_for(sieve.LOG_SCALE_FALLBACK_BITS - 1), 2)
+        self.assertEqual(sieve.log_scale_for(sieve.LOG_SCALE_FALLBACK_BITS), 1)
+        self.assertEqual(sieve.log_scale_for(200), 1)
+        # Even a worst-case 114-bit product of distinct primes stays strictly below 256 at scale=2
+        bound = sieve.prime_bound(self.N)
+        primes, _ = sieve.build_factor_base(self.N, bound)
+        logs = sieve.scaled_logs(primes, sieve.log_scale_for(114))
+        self.assertTrue(all(0 < v <= 255 for v in logs))
+        # Product of smallest distinct primes up to 2^114
+        prod = 1
+        acc = 0
+        for p, lp in zip(primes, logs):
+            if prod * p >= (1 << 114):
+                break
+            prod *= p
+            acc += lp
+        self.assertLessEqual(acc, 255)
+
+    def test_phase3_sieve_start_index_gates_small_prime_skipping(self):
+        primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41]
+        # Small-N fallback (s == 0) or bound < SIEVE_SKIP_MIN_BOUND never skips
+        self.assertEqual(sieve.sieve_start_index(primes, 1000, 0), 0)
+        self.assertEqual(sieve.sieve_start_index(primes, sieve.SIEVE_SKIP_MIN_BOUND - 1, 3), 0)
+        # Once s > 0 and bound >= SIEVE_SKIP_MIN_BOUND, skips all p <= SIEVE_SKIP_MAX (29)
+        idx = sieve.sieve_start_index(primes, sieve.SIEVE_SKIP_MIN_BOUND, 3)
+        self.assertEqual(primes[idx], 31)
+        self.assertTrue(all(p <= sieve.SIEVE_SKIP_MAX for p in primes[:idx]))
+
+    def test_phase3_byte_sieve_matches_reference_int_sieve(self):
+        bound = sieve.prime_bound(self.N)
+        primes, roots = sieve.build_factor_base(self.N, bound)
+        m = sieve.sieve_half_width(self.N)
+        length = 2 * m + 1
+        a_target = isqrt(2 * self.N) // m
+        s, lo, hi = sieve.choose_s(primes, a_target)
+        a_idx = next(sieve.iter_a_tuples(primes, a_target, s, lo, hi))
+        _, _, _, soln1, soln2, _ = sieve._init_a_polynomial(self.N, m, primes, roots, a_idx)
+        logs = sieve.scaled_logs(primes, sieve.LOG_SCALE)
+        start_k = sieve.sieve_start_index(primes, bound, s)
+        threshold = 60
+        byte_hits = sieve._sieve_poly(length, primes, logs, soln1, soln2, threshold, start_k)
+        # Reference int accumulation
+        ref = [0] * length
+        for k in range(start_k, len(primes)):
+            r1 = soln1[k]
+            if r1 < 0:
+                continue
+            p = primes[k]
+            lp = logs[k]
+            if p == 2:
+                for pos in range(r1, length, 2):
+                    ref[pos] += lp
+                continue
+            for pos in range(r1, length, p):
+                ref[pos] += lp
+            for pos in range(soln2[k], length, p):
+                ref[pos] += lp
+        self.assertLessEqual(max(ref), 255)
+        self.assertEqual(byte_hits, [i for i, v in enumerate(ref) if v >= threshold])
 
 
 if __name__ == "__main__":

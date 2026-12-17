@@ -5,8 +5,9 @@ namespace QSP.Internal;
 /// <summary>
 /// Spec v3 SIQS + 1LP sieving engine (core/spec/algorithm.md, spec_version 3):
 /// Legendre-filtered factor base with row 0 = -1 (sign), Contini SIQS centered polynomials
-/// Q_poly(x) = A*x^2 + 2*B*x + C over [-M, M] with Gray-code B updates, scaled-integer log-sieve
-/// accumulators (LogScale = 16), 1LP hub/star pairing (LpMultiplier = 30), canonical |A*x + B|
+/// Q_poly(x) = A*x^2 + 2*B*x + C over [-M, M] with Gray-code B updates, uint8 byte[] log-sieve
+/// accumulators (LogScale = 2, stepping down to 1 for log2(q_ref) >= 115), small-prime skipping
+/// (p &lt;= 29 for B &gt;= 500), 1LP hub/star pairing (LpMultiplier = 30), canonical |A*x + B|
 /// deduplication, bit-packed online GF(2) elimination, and adaptive bound doubling.
 /// </summary>
 internal static class SieveEngine
@@ -16,7 +17,10 @@ internal static class SieveEngine
     internal const double ExtraSlackBits = 4.0;
     internal const double SlackFactor = 1.1;
     internal const int SieveBudgetShift = 16;
-    internal const int LogScale = 16;
+    internal const int LogScale = 2;
+    internal const int LogScaleFallbackBits = 115;
+    internal const int SieveSkipMax = 29;
+    internal const int SieveSkipMinBound = 500;
     internal const int MaxCombinationWeight = 3;
     internal const int MaxCombinationsPerDependency = 256;
 
@@ -50,13 +54,26 @@ internal static class SieveEngine
     internal static long LpBound(long bound, int multiplier = LpMultiplier) =>
         multiplier <= 0 ? 0 : Math.Min(bound * bound, multiplier * bound);
 
-    internal static int LpSlackUnits(long bound, int multiplier = LpMultiplier, int slackFactor = LpSlackFactor)
+    internal static int LogScaleFor(int log2QRef) =>
+        log2QRef < LogScaleFallbackBits ? LogScale : 1;
+
+    internal static int SieveStartIndex(int[] primes, int bound, int s)
+    {
+        if (s == 0 || bound < SieveSkipMinBound)
+            return 0;
+        int idx = 0;
+        while (idx < primes.Length && primes[idx] <= SieveSkipMax)
+            idx++;
+        return idx;
+    }
+
+    internal static int LpSlackUnits(long bound, int multiplier = LpMultiplier, int slackFactor = LpSlackFactor, int scale = LogScale)
     {
         long limit = LpBound(bound, multiplier);
         if (limit == 0)
             return 0;
         int bits = 64 - BitOperations.LeadingZeroCount((ulong)(limit / bound));
-        return slackFactor * bits * LogScale / 100;
+        return slackFactor * bits * scale / 100;
     }
 
     /// <summary>Exact floor(value^(1/n)) via pure integer binary search.</summary>
@@ -491,16 +508,16 @@ internal static class SieveEngine
         return (a, b, bList, soln1, soln2, bAinv);
     }
 
-    private static void SievePoly(int[] acc, int length, int[] primes, int[] logs, int[] soln1, int[] soln2)
+    internal static void SievePoly(byte[] acc, int length, int[] primes, byte[] logs, int[] soln1, int[] soln2, int startK = 0)
     {
         Array.Clear(acc, 0, length);
         int numPrimes = primes.Length;
-        for (int k = 0; k < numPrimes; k++)
+        for (int k = startK; k < numPrimes; k++)
         {
             int r1 = soln1[k];
             if (r1 < 0) continue;
             int p = primes[k];
-            int lp = logs[k];
+            byte lp = logs[k];
             if (p == 2)
             {
                 for (int pos = r1; pos < length; pos += 2)
@@ -532,21 +549,23 @@ internal static class SieveEngine
             return false;
         }
 
+        int m = SieveHalfWidth(nBig);
+        int length = 2 * m + 1;
+        BigInteger qRef = BigInteger.Max(BigInteger.One, Spec2.ISqrt(nBig >> 1) * m);
+        int log2QRef = (int)qRef.GetBitLength() - 1;
+        int scale = LogScaleFor(log2QRef);
+
         int numPrimes = primes.Length;
-        var logs = new int[numPrimes];
+        var logs = new byte[numPrimes];
         for (int i = 0; i < numPrimes; i++)
-            logs[i] = (int)Math.Round(Math.Log2(primes[i]) * LogScale, MidpointRounding.ToEven);
+            logs[i] = (byte)Math.Round(Math.Log2(primes[i]) * scale, MidpointRounding.ToEven);
         int fbSize = numPrimes + 1; // index 0 = -1, indices 1..numPrimes = primes
         prof.FbSize = fbSize;
         prof.AddFactorBase(t0);
 
-        int m = SieveHalfWidth(nBig);
-        int length = 2 * m + 1;
         double slack = ExtraSlackBits + SlackFactor * Math.Log2(bound);
-        int extraUnits = LpSlackUnits(bound, lpMultiplier, lpSlackFactor);
-        BigInteger qRef = BigInteger.Max(BigInteger.One, Spec2.ISqrt(nBig >> 1) * m);
-        int log2QRef = (int)qRef.GetBitLength() - 1;
-        int threshold = (int)Math.Ceiling((log2QRef - slack) * LogScale) - extraUnits;
+        int extraUnits = LpSlackUnits(bound, lpMultiplier, lpSlackFactor, scale);
+        int threshold = (int)Math.Ceiling((log2QRef - slack) * scale) - extraUnits;
 
         long budget = (1L << SieveBudgetShift) * (fbSize + 16);
         long lpLimit = LpBound(bound, lpMultiplier);
@@ -558,7 +577,7 @@ internal static class SieveEngine
         var hubs = new Dictionary<long, LargePrimeRelation>();
         var seenLhs = new HashSet<BigInteger>();
         var dependencies = new List<ulong[]>();
-        var acc = new int[length];
+        var acc = new byte[length];
 
         BigInteger aTarget = Spec2.ISqrt(nBig << 1) / m;
         var (s, loIdx, hiIdx) = ChooseS(primes, aTarget);
@@ -594,6 +613,8 @@ internal static class SieveEngine
                 words, hubs, seenLhs, xs, exps, cofactors, basis, dependencies, prof, out divisor);
         }
 
+        int startK = SieveStartIndex(primes, bound, s);
+        int updStart = Math.Max(1, startK);
         long candidatesSieved = 0;
         int numB = 1 << (s - 1);
 
@@ -615,7 +636,7 @@ internal static class SieveEngine
                     if (((polyIdx >> nu) & 1) == 0)
                     {
                         b -= bList[nu] << 1;
-                        for (int k = 1; k < numPrimes; k++)
+                        for (int k = updStart; k < numPrimes; k++)
                         {
                             int r1 = soln1[k];
                             if (r1 < 0) continue;
@@ -632,7 +653,7 @@ internal static class SieveEngine
                     else
                     {
                         b += bList[nu] << 1;
-                        for (int k = 1; k < numPrimes; k++)
+                        for (int k = updStart; k < numPrimes; k++)
                         {
                             int r1 = soln1[k];
                             if (r1 < 0) continue;
@@ -651,7 +672,7 @@ internal static class SieveEngine
 
                 BigInteger c = (b * b - nBig) / a;
                 t0 = StageProfile.Now();
-                SievePoly(acc, length, primes, logs, soln1, soln2);
+                SievePoly(acc, length, primes, logs, soln1, soln2, startK);
                 prof.Polys++;
                 candidatesSieved += length;
                 prof.AddSieve(t0);
@@ -666,7 +687,7 @@ internal static class SieveEngine
 
     private static bool ProcessPolyHits(
         BigInteger nBig, BigInteger a, BigInteger b, BigInteger c, int m, int[] aIndices,
-        int[] acc, int length, int threshold, int[] primes, long lpLimit, int words,
+        byte[] acc, int length, int threshold, int[] primes, long lpLimit, int words,
         Dictionary<long, LargePrimeRelation> hubs, HashSet<BigInteger> seenLhs,
         List<BigInteger> xs, List<int[]> exps, List<long> cofactors,
         Gf2Basis basis, List<ulong[]> dependencies, StageProfile prof, out BigInteger divisor)

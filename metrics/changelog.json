@@ -4,6 +4,25 @@
   "generated_from": "git log",
   "entries": [
     {
+      "id": "spec-v3-phase3-byte-sieve",
+      "timestamp": "2026-12-17T17:27:07-06:00",
+      "category": "algorithm",
+      "kind": "tuning",
+      "title": "Phase 3 byte sieve accumulator & small-prime skipping",
+      "summary": "Low-level SIQS sieve refinements implemented identically in Python and C# with 100% 7-counter parity: shrank sieve accumulators 4x from int[] to uint8 byte[]/bytearray with LOG_SCALE=2 (automatically stepping down to scale=1 for log2(q_ref) >= 115, ~62d+, to prevent uint8 overflow) and skipped tiny primes p <= 29 in the inner sieve and Gray-code root-update loops when s > 0 and B >= 500 (still trial-divided on every hit). Small prime powers (4, 8, 9, 25, 27) were A/B-tested and dropped after showing net regression on 39d-55d.",
+      "commit": "99387e4",
+      "spec_version": 3,
+      "language": null,
+      "highlights": [
+        "Quick bench wall time: CPython 3.14 6.9s -> 5.9s, PyPy 3.11 2.2s -> 1.7s, .NET 11 0.9s -> 0.7s",
+        "39d median: CPython 3.14 1227 -> 950 ms (1.29x), PyPy 3.11 304 -> 192 ms (1.59x), .NET 11 115 -> 66 ms (1.74x)",
+        "Ceiling spot-checks (.NET 11 / PyPy 3.11): 45d 314 / 677 ms, 50d 993 / 2263 ms (sub-second 50d on .NET 11!), 55d 2743 ms (.NET 11)",
+        "44/44 conformance PASS on all 8 targets; 21/21 quick + 37/37 valid verify exact parity across all 7 counters",
+        "85/85 Python unit tests; 84/84 C# unit tests per TFM (4 TFMs), 0 warnings"
+      ],
+      "metrics_commit": null
+    },
+    {
       "id": "spec-v3-siqs",
       "timestamp": "2026-12-17T17:08:57-06:00",
       "category": "algorithm",

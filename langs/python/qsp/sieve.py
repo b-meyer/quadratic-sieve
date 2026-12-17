@@ -7,7 +7,8 @@ Self-Initializing Quadratic Sieve (Contini 1999) with One Large Prime variation:
   (A*x + B)^2 ≡ A * Q_poly(x) (mod N),
 * deterministic A-tuple selection (s distinct odd FB primes near sqrt(2*N) / M) and Contini
   Gray-code B updates with O(1) per-prime root updates across 2^(s-1) polynomials per A,
-* scaled-integer log-sieve accumulators (LOG_SCALE = 16) + 1LP hub/star pairing (LP_MULTIPLIER = 30),
+* uint8 bytearray log-sieve accumulators (LOG_SCALE = 2, stepping down to 1 for log2(q_ref) >= 115)
+  with small-prime skipping (p <= 29 for B >= 500) + 1LP hub/star pairing (LP_MULTIPLIER = 30),
 * bit-packed online GF(2) elimination and basis-then-XOR dependency testing,
 * adaptive fallback: when the candidate budget runs out, B is doubled.
 """
@@ -32,7 +33,10 @@ MAX_BOUND_DOUBLINGS = 10
 EXTRA_SLACK_BITS = 4.0
 SLACK_FACTOR = 1.1
 SIEVE_BUDGET_SHIFT = 16
-LOG_SCALE = 16  # log-sieve accumulators are integers: round(log2(p) * LOG_SCALE)
+LOG_SCALE = 2  # uint8 log-sieve accumulators: round(log2(p) * scale), half-bit resolution
+LOG_SCALE_FALLBACK_BITS = 115  # step down to scale=1 when log2(q_ref) >= 115 (~62d+) so uint8 never overflows 255
+SIEVE_SKIP_MAX = 29  # skip tiny primes p <= 29 in the inner sieve loop (still trial-divided on hits)
+SIEVE_SKIP_MIN_BOUND = 500  # only skip small primes once B >= 500 (~19d+) so small N keeps full yield
 
 # One Large Prime variation (1LP, docs/upgrades.md phase 1). All integer math, reproducible bit-exactly in C#.
 LP_MULTIPLIER = 30
@@ -189,9 +193,21 @@ def build_factor_base(n: int, bound: int) -> tuple[list[int], list[int]]:
     return primes, roots
 
 
-def scaled_logs(primes: list[int]) -> list[int]:
-    """Stage 3 log table: round(log2(p) * LOG_SCALE) per factor-base prime (integers, identical in every language)."""
-    return [round(math.log2(p) * LOG_SCALE) for p in primes]
+def log_scale_for(log2_q_ref: int) -> int:
+    """Effective uint8 log scale: LOG_SCALE (2) for log2(q_ref) < 115, else 1 to prevent uint8 overflow."""
+    return LOG_SCALE if log2_q_ref < LOG_SCALE_FALLBACK_BITS else 1
+
+
+def scaled_logs(primes: list[int], scale: int = LOG_SCALE) -> list[int]:
+    """Stage 3 log table: round(log2(p) * scale) per factor-base prime (uint8-safe, identical in every language)."""
+    return [round(math.log2(p) * scale) for p in primes]
+
+
+def sieve_start_index(primes: list[int], bound: int, s: int) -> int:
+    """First factor-base index sieved in the inner loop (skips p <= SIEVE_SKIP_MAX when s > 0 and B >= SIEVE_SKIP_MIN_BOUND)."""
+    if s == 0 or bound < SIEVE_SKIP_MIN_BOUND:
+        return 0
+    return bisect.bisect_right(primes, SIEVE_SKIP_MAX)
 
 
 def lp_bound(bound: int) -> int:
@@ -201,12 +217,12 @@ def lp_bound(bound: int) -> int:
     return min(bound * bound, LP_MULTIPLIER * bound)
 
 
-def lp_slack_units(bound: int) -> int:
-    """Extra log-sieve slack for single-large-prime candidates, in 1/LOG_SCALE-bit units (0 when 1LP is off)."""
+def lp_slack_units(bound: int, scale: int = LOG_SCALE) -> int:
+    """Extra log-sieve slack for single-large-prime candidates, in 1/scale-bit units (0 when 1LP is off)."""
     limit = lp_bound(bound)
     if limit == 0:
         return 0
-    return LP_SLACK_FACTOR * (limit // bound).bit_length() * LOG_SCALE // 100
+    return LP_SLACK_FACTOR * (limit // bound).bit_length() * scale // 100
 
 
 def _sieve_poly(
@@ -216,13 +232,16 @@ def _sieve_poly(
     soln1: list[int],
     soln2: list[int],
     threshold: int,
+    start_k: int = 0,
 ) -> list[int]:
-    """Log-sieve one SIQS polynomial over [0, length) using precomputed roots soln1, soln2 (-1 = skip p | A)."""
-    acc = [0] * length
-    for k, p in enumerate(primes):
+    """Log-sieve one SIQS polynomial into a uint8 bytearray over [0, length), skipping primes[:start_k] and p | A."""
+    acc = bytearray(length)
+    num_primes = len(primes)
+    for k in range(start_k, num_primes):
         r1 = soln1[k]
         if r1 < 0:
             continue
+        p = primes[k]
         lp = logs[k]
         if p == 2:
             for pos in range(r1, length, 2):
@@ -458,24 +477,27 @@ def _process_poly_hits(
 
 def _attempt(n: int, bound: int, prof: Profile) -> int | None:
     prof.begin_attempt(bound)
+    m = sieve_half_width(n)
+    length = 2 * m + 1
+    q_ref = max(1, isqrt(n >> 1) * m)
+    log2_q_ref = q_ref.bit_length() - 1
+    scale = log_scale_for(log2_q_ref)
+
     t0 = perf_counter_ns()
     try:
         primes, roots = build_factor_base(n, bound)  # may raise FactorFound
         if not primes:
             return None
-        logs = scaled_logs(primes)
+        logs = scaled_logs(primes, scale)
         primorial = math.prod(primes)
     finally:
         prof.add("factor_base", t0)
     fb_size = len(primes) + 1  # index 0 = -1, indices 1..len(primes) = primes
     prof.fb_size = fb_size
 
-    m = sieve_half_width(n)
-    length = 2 * m + 1
     slack = EXTRA_SLACK_BITS + SLACK_FACTOR * math.log2(bound)
-    extra_units = lp_slack_units(bound)
-    q_ref = max(1, isqrt(n >> 1) * m)
-    threshold = math.ceil(((q_ref.bit_length() - 1) - slack) * LOG_SCALE) - extra_units
+    extra_units = lp_slack_units(bound, scale)
+    threshold = math.ceil((log2_q_ref - slack) * scale) - extra_units
 
     budget = (1 << SIEVE_BUDGET_SHIFT) * (fb_size + 16)
     limit = lp_bound(bound)
@@ -502,6 +524,8 @@ def _attempt(n: int, bound: int, prof: Profile) -> int | None:
             n, 1, b, c, m, (), hits, primes, primorial, limit, hubs, seen_lhs, relations, basis, dependencies, prof
         )
 
+    start_k = sieve_start_index(primes, bound, s)
+    upd_start = max(1, start_k)
     candidates_sieved = 0
     num_b = 1 << (s - 1)
     num_primes = len(primes)
@@ -523,7 +547,7 @@ def _attempt(n: int, bound: int, prof: Profile) -> int | None:
                 delta_row = b_ainv[nu]
                 if ((poly_idx >> nu) & 1) == 0:
                     b -= 2 * b_list[nu]
-                    for k in range(1, num_primes):
+                    for k in range(upd_start, num_primes):
                         r1 = soln1[k]
                         if r1 < 0:
                             continue
@@ -539,7 +563,7 @@ def _attempt(n: int, bound: int, prof: Profile) -> int | None:
                         soln2[k] = r2
                 else:
                     b += 2 * b_list[nu]
-                    for k in range(1, num_primes):
+                    for k in range(upd_start, num_primes):
                         r1 = soln1[k]
                         if r1 < 0:
                             continue
@@ -557,7 +581,7 @@ def _attempt(n: int, bound: int, prof: Profile) -> int | None:
 
             c = (b * b - n) // a
             t0 = perf_counter_ns()
-            hits = _sieve_poly(length, primes, logs, soln1, soln2, threshold)
+            hits = _sieve_poly(length, primes, logs, soln1, soln2, threshold, start_k)
             prof.polys += 1
             candidates_sieved += length
             prof.add("sieve", t0)
