@@ -1,65 +1,132 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { fmtInt, type Trace, type SquarePair } from "../../lib/trace";
 
-const props = defineProps<{ trace: Trace; progress: number }>();
+const props = defineProps<{ trace: Trace; progress: number; th: number[] }>();
 
+// ---------- helpers ----------
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
-const seg = (a: number, b: number) => clamp01((props.progress - a) / (b - a));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const sg = (v: number, a: number, b: number) => clamp01((v - a) / (b - a));
+const seg = (a: number, b: number) => sg(props.progress, a, b);
+const reduced = ref(false);
+const ease = (t: number) => (reduced.value ? (t < 0.5 ? 0 : 1) : t * t * (3 - 2 * t));
+/** window inside beat k: f0..f1 are fractions of that beat's scroll span (may spill outside 0..1) */
+const wb = (k: number, f0: number, f1: number) => {
+  const a = props.th[k], b = props.th[k + 1];
+  return seg(a + f0 * (b - a), a + f1 * (b - a));
+};
 
+// ---------- measure the stage ----------
+const root = ref<HTMLElement | null>(null);
+const sw = ref(1000);
+const sh = ref(700);
+let ro: ResizeObserver | null = null;
+onMounted(() => {
+  const el = root.value;
+  if (el) {
+    const m = () => { sw.value = el.clientWidth || 1000; sh.value = el.clientHeight || 700; };
+    m();
+    ro = new ResizeObserver(m);
+    ro.observe(el);
+  }
+  reduced.value = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+});
+onBeforeUnmount(() => ro?.disconnect());
+
+// ---------- data ----------
 const fb = computed(() => props.trace.factor_base);
 const B = computed(() => fb.value.length);
 const M = computed(() => props.trace.M);
 const rels = computed(() => props.trace.relations);
 const el = computed(() => props.trace.elimination);
-
-// --- beat opacities / phases, all derived from scroll progress ---
-const nBig = computed(() => 1 - seg(0.08, 0.17));
-const sqrtShow = computed(() => seg(0.05, 0.13));
-const board = computed(() => seg(0.13, 0.2));
-const primesOpen = computed(() => seg(0.15, 0.3));
-const matOpen = computed(() => seg(0.3, 0.45));
-const fillP = computed(() => seg(0.47, 0.66));
-const flip = computed(() => seg(0.655, 0.705));
-const nullsP = computed(() => seg(0.81, 0.9));
-const magicP = computed(() => seg(0.865, 1));
-const finaleP = computed(() => seg(0.92, 0.97));
-
-const cell = computed(() => Math.max(8, Math.floor(Math.min(392 / B.value, 268 / Math.max(M.value, B.value), 34))));
-
-// --- sieve fill ---
-const filled = computed(() => Math.round(rels.value.length * fillP.value));
-const rowOp = (i: number) => clamp01(M.value * matOpen.value * 1.15 - i);
-const latest = computed(() => (filled.value > 0 ? rels.value[filled.value - 1] : null));
-const latestParts = computed(() =>
-  latest.value ? latest.value.exponents.map((e, i) => ({ p: fb.value[i].p, e })).filter((x) => x.e > 0) : [],
-);
-const batches = computed(() => {
-  const r = rels.value;
-  const nb = Math.min(4, r.length);
-  const per = Math.ceil(r.length / nb);
-  const out: { idx: number; from: string; to: string; hits: number; startRow: number; endRow: number }[] = [];
-  for (let b = 0; b < nb; b++) {
-    const grp = r.slice(b * per, (b + 1) * per);
-    if (!grp.length) continue;
-    out.push({ idx: b, from: grp[0].x, to: grp[grp.length - 1].x, hits: grp.length, startRow: b * per, endRow: b * per + grp.length });
+const fr = computed(() => el.value.frames.map((f) => f.map((r) => Array.from(r, (ch): number => (ch === "1" ? 1 : 0)))));
+const ident = computed(() => {
+  const out: number[][] = [Array.from({ length: B.value }, (_, i) => i)];
+  for (const st of el.value.steps) {
+    const nx = out[out.length - 1].slice();
+    if (st.pivot_row >= 0 && st.swap_from >= 0 && st.swap_from !== st.pivot_row) {
+      const t = nx[st.pivot_row]; nx[st.pivot_row] = nx[st.swap_from]; nx[st.swap_from] = t;
+    }
+    out.push(nx);
   }
   return out;
 });
-const curBatch = computed(() => {
-  const f = Math.max(1, filled.value);
-  return batches.value.find((b) => f <= b.endRow) ?? batches.value[batches.value.length - 1] ?? null;
+const relX = computed(() => rels.value.map((r) => fmtInt(r.x)));
+const relQ = computed(() => rels.value.map((r) => fmtInt(r.q)));
+
+// ---------- layout ----------
+const wide = computed(() => sw.value >= 860);
+const SIDE = computed(() => (wide.value ? Math.round(Math.max(290, Math.min(400, sw.value * 0.31))) : 0));
+const PNH = computed(() => (wide.value ? 0 : 210));
+const regW = computed(() => sw.value - SIDE.value);
+const regH = computed(() => sh.value - PNH.value);
+const PAD = 14, TS = 76, LFS = 12;
+const PH = computed(() => (Math.max(B.value, M.value) > 14 ? 38 : 48));
+const LW = computed(() => Math.max(70, Math.round(Math.max(...relX.value.map((s) => s.length), 6) * LFS * 0.62 + 18)));
+const RW = computed(() => Math.round(Math.max(...relQ.value.map((s) => s.length), 6) * LFS * 0.62 + 20));
+const availW = computed(() => regW.value - 2 * PAD - LW.value - RW.value);
+const availH = computed(() => regH.value - 2 * PAD - TS - PH.value - 12);
+const nH = computed(() => Math.max(M.value + 2.5, B.value + 2));
+const cell = computed(() => Math.max(13, Math.min(92, Math.floor(Math.min(availW.value / Math.max(B.value, M.value), availH.value / nH.value)))));
+const gap = computed(() => (cell.value >= 30 ? 3 : cell.value >= 18 ? 2 : 1));
+const box = computed(() => cell.value - gap.value);
+const cfs = computed(() => Math.max(10, Math.min(30, Math.round(cell.value * 0.5))));
+const gx = computed(() => PAD + LW.value + Math.max(0, (availW.value - Math.max(B.value, M.value) * cell.value) / 2));
+const gy = computed(() => PAD + TS + PH.value + 12 + Math.max(0, ((availH.value - nH.value * cell.value) / 2) * 0.7));
+const hdrY = computed(() => gy.value - PH.value - 6);
+const pfs = computed(() => { const pd = Math.max(...fb.value.map((f) => String(f.p).length), 1); return Math.max(9, Math.min(20, Math.floor((cell.value - 4) / (pd * 0.64)))); });
+
+// ---------- scroll windows (all driven by progress + beat thresholds) ----------
+const sqrtShow = computed(() => wb(0, 0.0, 0.3));
+const nTravel = computed(() => wb(0, 0.55, 1.1));
+const fall = computed(() => wb(1, -0.15, 0.3));
+const bloom = computed(() => wb(1, 0.1, 0.75));
+const frameOpen = computed(() => wb(2, 0.0, 0.6));
+const anchorP = computed(() => wb(2, 0.45, 0.9));
+const fillP = computed(() => wb(3, 0.05, 0.95));
+const flipP = computed(() => wb(4, 0.0, 0.1));
+const tpP = computed(() => wb(4, 0.1, 0.28));
+const ep = computed(() => wb(4, 0.28, 0.85));
+const nullsP = computed(() => wb(4, 0.85, 0.98));
+const magicIn = computed(() => wb(5, -0.02, 0.1));
+const mp = computed(() => wb(5, 0.08, 0.9));
+const finaleP = computed(() => wb(5, 0.9, 1));
+const eOn = computed(() => wb(4, 0.275, 0.28));
+const beat = computed(() => { let a = 0; for (let i = 0; i < 6; i++) if (props.progress >= props.th[i] - 0.001) a = i; return a; });
+
+const inMagic = computed(() => magicIn.value > 0);
+const tpE = computed(() => (inMagic.value ? 0 : ease(tpP.value)));
+const flipE = computed(() => (inMagic.value ? 0 : flipP.value));
+const sOp = computed(() => (inMagic.value ? sg(magicIn.value, 0.5, 1) : 1 - eOn.value));
+const eOp = computed(() => eOn.value * (1 - sg(magicIn.value, 0, 0.5)));
+const boardOp = computed(() => clamp01(nTravel.value * 1.4));
+
+// ---------- beat 3: sieve fill ----------
+const fp = computed(() => (inMagic.value ? M.value : fillP.value * M.value));
+const ir = computed(() => Math.max(0, Math.min(M.value - 1, Math.floor(fp.value))));
+const uCur = computed(() => (fp.value >= M.value ? 1 : fp.value - ir.value));
+const feedOp = computed(() => wb(3, -0.05, 0.04) * (1 - wb(4, 0, 0.04)) * (inMagic.value ? 0 : 1));
+const badgeOp = computed(() => boardOp.value * (1 - feedOp.value));
+const batches = computed(() => {
+  const r = rels.value;
+  const nb = Math.min(4, r.length);
+  const per = Math.ceil(r.length / Math.max(1, nb));
+  const out: { idx: number; from: string; to: string; hits: number; start: number; end: number }[] = [];
+  for (let b = 0; b < nb; b++) {
+    const grp = r.slice(b * per, (b + 1) * per);
+    if (!grp.length) continue;
+    out.push({ idx: b, from: grp[0].x, to: grp[grp.length - 1].x, hits: grp.length, start: b * per, end: b * per + grp.length });
+  }
+  return out;
 });
+const curBatch = computed(() => batches.value.find((b) => ir.value < b.end) ?? batches.value[batches.value.length - 1] ?? null);
+const curRel = computed(() => rels.value[ir.value] ?? null);
+const parts = (i: number) => rels.value[i].exponents.map((e, j) => ({ p: fb.value[j].p, e, j })).filter((x) => x.e > 0);
+const filledRows = computed(() => Math.min(M.value, Math.floor(fp.value + 0.22)));
+const feedFade = computed(() => sg(uCur.value, 0, 0.18) * (1 - sg(uCur.value, 0.9, 1)) * feedOp.value);
 
-// --- GF(2) elimination replay (frames are B rows x M cols of "0/1" strings) ---
-const frame = computed(() => Math.min(el.value.cols, Math.round(el.value.cols * seg(0.715, 0.83))));
-const elimRows = computed(() => el.value.frames[frame.value] ?? el.value.parity_matrix);
-const isPivotCol = (c: number) => frame.value > c && el.value.pivot_columns.includes(c);
-const isFreeCol = (c: number) => frame.value > c && el.value.free_columns.includes(c);
-const sweepCol = computed(() => (frame.value > 0 && frame.value <= el.value.cols ? frame.value - 1 : -1));
-
-// --- magic trick recipe ticker ---
+// recipes
 const cards = computed<SquarePair[]>(() => {
   const list = props.trace.square_pairs.filter((p) => p.basis.length === 1);
   const first = props.trace.first_split_dep;
@@ -71,165 +138,619 @@ const cards = computed<SquarePair[]>(() => {
 });
 const picked = ref<number | null>(null);
 watch(() => props.progress, () => (picked.value = null));
-// the first non-trivial recipe (first_split) — processing halts here and locks onto the answer
 const winnerIdx = computed(() => {
   const fs = props.trace.first_split_dep;
   const i = cards.value.findIndex((c) => c.dep_index === fs);
   return i >= 0 ? i : cards.value.findIndex((c) => !c.trivial);
 });
-const tick = computed(() => {
-  const w = Math.max(0, winnerIdx.value);
-  // step v1..winner only, then stay on the winner through progress = 1
-  return Math.min(w, Math.floor(seg(0.865, 0.985) * (w + 1)));
-});
+const wN = computed(() => Math.max(0, winnerIdx.value));
+const tick = computed(() => Math.min(wN.value, Math.floor(mp.value * (wN.value + 1))));
+const ru = computed(() => (picked.value !== null ? 1 : clamp01(mp.value * (wN.value + 1) - tick.value)));
 const curIdx = computed(() => picked.value ?? tick.value);
 const curCard = computed(() => cards.value[curIdx.value] ?? null);
-const recipeCols = computed(() => new Set(curCard.value ? curCard.value.relations : []));
 const names = (p: SquarePair) => p.basis.map((j) => "v" + (j + 1)).join(" ⊕ ");
 const solved = computed(() => (curCard.value && !curCard.value.trivial ? curCard.value : null));
+const recOrder = computed(() => (curCard.value ? curCard.value.relations.slice().sort((a, b) => a - b) : []));
+const rowsLit = computed(() => (inMagic.value ? sg(ru.value, 0, 0.3) : 0));
+const sumsP = computed(() => (inMagic.value ? sg(ru.value, 0.28, 0.5) : 0));
+const yP = computed(() => (inMagic.value ? sg(ru.value, 0.45, 0.65) : 0));
+const congP = computed(() => (inMagic.value ? sg(ru.value, 0.62, 0.82) : 0));
+const verdictP = computed(() => (inMagic.value ? sg(ru.value, 0.8, 0.95) : 0));
+const litOf = (i: number) => {
+  const idx = recOrder.value.indexOf(i);
+  return idx < 0 ? 0 : clamp01(rowsLit.value * (recOrder.value.length + 1) - idx);
+};
+
+// ---------- S layer: relations x primes cells ----------
+interface SCell { k: number; x: number; y: number; sqz: number; op: number; has: boolean; odd: boolean; ex: string; exOp: number; w: number; sc: number; glow: number; tgt: boolean; cut: boolean; title: string }
+const rowU = (i: number) => fp.value - i;
+const contentOp = (i: number) => sg(rowU(i), 0.68, 0.88);
+const glowOf = (i: number) => (reduced.value || inMagic.value ? 0 : sg(rowU(i), 0.7, 0.88) * (1 - sg(rowU(i), 1.0, 1.35)) * (1 - sg(flipP.value, 0, 0.3)));
+const slotOp = (i: number) => (inMagic.value ? 1 : clamp01(frameOpen.value * (M.value + 1) - i));
+const waveOf = (i: number) => clamp01(flipE.value * 1.6 - 0.6 * (M.value > 1 ? i / (M.value - 1) : 0));
+const sCells = computed<SCell[]>(() => {
+  const out: SCell[] = [];
+  const Mv = M.value, Bv = B.value, c = cell.value;
+  const t = tpP.value > 0 && !inMagic.value ? tpP.value : 0;
+  const g = gx.value, y0 = gy.value;
+  const sCx = g + (Bv * c) / 2, sCy = y0 + (Mv * c) / 2, eCx = g + (Mv * c) / 2, eCy = y0 + (Bv * c) / 2;
+  const th = (Math.PI / 2) * ease(sg(t, 0, 0.55));
+  const cth = Math.cos(th), sth = Math.sin(th);
+  const fsx = Math.cos(Math.PI * ease(sg(t, 0.55, 1)));
+  const mv = ease(t);
+  const magic = inMagic.value;
+  const f = fillP.value;
+  for (let i = 0; i < Mv; i++) {
+    const rel = rels.value[i];
+    const co = contentOp(i);
+    const w = waveOf(i);
+    const so = slotOp(i);
+    const glow = glowOf(i);
+    const tg = !magic && f > 0 && f < 1 && i === ir.value && uCur.value < 0.9;
+    const lit = magic ? litOf(i) : 0;
+    const dim = magic ? 1 - 0.72 * rowsLit.value * (1 - lit) : 1;
+    for (let j = 0; j < Bv; j++) {
+      const e = rel.exponents[j] ?? 0;
+      // the whole grid turns 90° about its centre, then flips: a transpose with calm, ordered motion
+      const rx = (j + 0.5 - Bv / 2) * c, ry = (i + 0.5 - Mv / 2) * c;
+      const cxn = lerp(sCx, eCx, mv) + (rx * cth - ry * sth) * fsx;
+      const cyn = lerp(sCy, eCy, mv) + (rx * sth + ry * cth);
+      const sx = cxn - c / 2, sy = cyn - c / 2;
+      const filled = co > 0;
+      out.push({
+        k: i * Bv + j, x: sx, y: sy, sqz: Math.abs(fsx),
+        op: so * dim,
+        has: filled && e > 0,
+        odd: e % 2 === 1,
+        ex: filled && e > 0 ? String(e) : "",
+        exOp: co * (1 - w),
+        w,
+        sc: 1 + (e % 2 === 1 ? 0.16 * Math.sin(Math.PI * w) : 0) + glow * 0.06,
+        glow: Math.max(glow, lit * 0.6),
+        tgt: tg, cut: !fb.value[j].kept_by_qr_filter,
+        title: filled ? "x=" + rel.x + "  Q=" + rel.q + "  " + fb.value[j].p + "^" + e : "",
+      });
+    }
+  }
+  return out;
+});
+
+// ---------- labels that fly during the transpose ----------
+const tiles = computed(() => fb.value.map((f, j) => {
+  const t = tpE.value;
+  const d = Math.abs(j - (B.value - 1) / 2) / Math.max(1, B.value / 2);
+  const bl = ease(clamp01(bloom.value * 1.7 - 0.7 * d));
+  return {
+    j, p: f.p, sym: f.p === 2 ? "2" : f.legendre === 1 ? "+1" : "−1", cut: !f.kept_by_qr_filter,
+    left: lerp(gx.value + j * cell.value, gx.value - LW.value, t),
+    top: lerp(hdrY.value, gy.value + j * cell.value, t),
+    w: lerp(box.value, LW.value - 8, t),
+    h: lerp(PH.value, box.value, t),
+    tx: (((B.value - 1) / 2 - j) * cell.value) * (1 - bl),
+    op: bl * sOp.value,
+    title: "prime " + f.p + " · (N/" + f.p + ") = " + f.legendre + (f.kept_by_qr_filter ? "" : " — not a QR, dropped by the filter"),
+  };
+}));
+const relLabels = computed(() => rels.value.map((_, i) => {
+  const t = tpE.value;
+  const rowSlot = slotOp(i);
+  const filled = contentOp(i);
+  const hasX = filled > 0;
+  const lit = inMagic.value ? litOf(i) : 0;
+  const dim = inMagic.value ? 1 - 0.7 * rowsLit.value * (1 - lit) : 1;
+  return {
+    i,
+    left: lerp(gx.value - LW.value, gx.value + i * cell.value, t),
+    top: lerp(gy.value + i * cell.value, hdrY.value, t),
+    w: lerp(LW.value - 8, box.value, t),
+    h: lerp(box.value, PH.value, t),
+    xOp: rowSlot * (1 - sg(t, 0.0, 0.35)) * sOp.value * dim,
+    rOp: rowSlot * sg(t, 0.65, 1) * sOp.value,
+    hasX,
+    txt: hasX ? relX.value[i] : i === 0 ? "x ≥ ⌈√N⌉" : "x = ?",
+    glow: glowOf(i),
+    lit,
+    anc: i === 0 && !hasX ? anchorP.value : 0,
+  };
+}));
+const qLabels = computed(() => rels.value.map((_, i) => ({
+  i,
+  y: gy.value + i * cell.value,
+  op: contentOp(i) * sOp.value * (1 - sg(tpE.value, 0, 0.2)) * (inMagic.value ? 1 - 0.7 * rowsLit.value * (1 - litOf(i)) : 1),
+})));
+
+// ---------- E layer: GF(2) elimination replay ----------
+const steps = computed(() => el.value.steps);
+const stepW = computed(() => steps.value.map((s) => (s.pivot_row >= 0 ? 1 : 0.35)));
+const stepCum = computed(() => { let c = 0; return stepW.value.map((w) => (c += w)); });
+const es = computed(() => {
+  const n = steps.value.length;
+  const cum = stepCum.value;
+  const tw = cum[n - 1] ?? 1;
+  const x = ep.value * tw;
+  if (ep.value >= 1) return { k: n, u: 0 };
+  let k = 0;
+  while (k < n && cum[k] <= x) k++;
+  if (k >= n) return { k: n, u: 0 };
+  const start = k ? cum[k - 1] : 0;
+  return { k, u: (x - start) / stepW.value[k] };
+});
+interface ERow { s: number; y: number; label: number; bits: number[]; mask: number[] | null; cls: string }
+const eState = computed(() => {
+  const n = steps.value.length;
+  const { k, u } = es.value;
+  const FR = fr.value, ID = ident.value;
+  if (k >= n) {
+    const rows: ERow[] = FR[n].map((bits, s) => ({ s, y: s, label: ID[n][s], bits, mask: null, cls: "" }));
+    return { rows, k, u, col: -1, pr: -1, sf: -1, cleared: [] as number[], swapU: 0, xorU: 0, isPivot: false };
+  }
+  const st = steps.value[k];
+  const pre = FR[k];
+  if (st.pivot_row < 0) {
+    const rows: ERow[] = pre.map((bits, s) => ({ s, y: s, label: ID[k][s], bits, mask: null, cls: "" }));
+    return { rows, k, u, col: st.col, pr: -1, sf: -1, cleared: [] as number[], swapU: 0, xorU: 0, isPivot: false };
+  }
+  const pr = st.pivot_row;
+  const sf = st.swap_from >= 0 && st.swap_from !== pr ? st.swap_from : -1;
+  const swapU = sf >= 0 ? ease(sg(u, 0.14, 0.46)) : 0;
+  const swapped = pre.slice();
+  if (sf >= 0) { swapped[pr] = pre[sf]; swapped[sf] = pre[pr]; }
+  const done = sf < 0 || u >= 0.46;
+  const base = done ? swapped : pre;
+  const labels = done ? ID[k + 1] : ID[k];
+  const xorU = sg(u, 0.52, 0.88);
+  const pb = swapped[pr];
+  const rows: ERow[] = base.map((bits, s) => {
+    let y = s;
+    let cls = "";
+    if (!done) { if (s === pr) y = lerp(pr, sf, swapU); else if (s === sf) y = lerp(sf, pr, swapU); if (s === pr || s === sf) cls = "swp"; }
+    let b = bits, mask: number[] | null = null;
+    if (st.cleared.includes(s)) { mask = pb; cls = u >= 0.46 ? "tgt" : cls; if (xorU >= 0.5) b = bits.map((v, c) => v ^ pb[c]); }
+    if (done && s === pr && u > 0.08 && u < 0.94) cls = "piv";
+    return { s, y, label: labels[s], bits: b, mask, cls };
+  });
+  return { rows, k, u, col: st.col, pr, sf, cleared: st.cleared, swapU, xorU, isPivot: true };
+});
+const colBand = computed(() => { const s = eState.value; return s.col < 0 ? 0 : sg(s.u, 0, 0.1) * (1 - sg(s.u, 0.92, 1)); });
+const colState = (c: number) => {
+  const k = es.value.k;
+  if (k > c) return steps.value[c].pivot_row >= 0 ? "piv" : "free";
+  return k === c ? "cur" : "";
+};
+const curVec = computed(() => Math.max(0, Math.min(el.value.null_space.length - 1, Math.floor(nullsP.value * el.value.null_space.length))));
+const vecCols = computed(() => new Set(nullsP.value > 0 && es.value.k >= steps.value.length && !inMagic.value ? el.value.null_space[curVec.value]?.relations ?? [] : []));
+const rankSoFar = computed(() => steps.value.slice(0, es.value.k).filter((s) => s.pivot_row >= 0).length);
+
+// ---------- SVG overlay: chips, tracks, connectors ----------
+const laneY = PAD + 52;
+const lbFs = computed(() => Math.max(8, Math.min(16, Math.round(cell.value * 0.5))));
+const lbTxt = (n: number) => (cell.value < 22 ? String(n) : "r" + n);
+const feedFs = computed(() => {
+  const fl = Math.max(...rels.value.map((r) => parts2(r).length), 8);
+  const chars = 30 + Math.max(...relX.value.map((x) => x.length)) + Math.max(...relQ.value.map((x) => x.length)) + fl;
+  return Math.max(10, Math.min(16, Math.floor((regW.value - 2 * PAD) / (chars * 0.64))));
+});
+const parts2 = (r: { exponents: number[] }) => r.exponents.map((e, j) => (e > 0 ? String(fb.value[j].p) + (e > 1 ? String(e) : "") : "")).filter(Boolean).join("   ");
+const chipS = computed(() => Math.max(20, Math.min(34, cell.value * 0.9)));
+const chips = computed(() => {
+  if (feedFade.value <= 0.01 || !curRel.value) return [];
+  const u = uCur.value;
+  const t = ease(sg(u, 0.22, 0.74));
+  const a = sg(u, 0.1, 0.2) * (1 - sg(u, 0.74, 0.84)) * feedOp.value;
+  const rel = curRel.value;
+  const yT = gy.value + ir.value * cell.value + cell.value / 2;
+  return rel.exponents.map((e, j) => ({ e, j })).filter((q) => q.e > 0).map((q) => {
+    const cx = gx.value + q.j * cell.value + cell.value / 2;
+    return { j: q.j, e: q.e, cx, cy: lerp(laneY, yT, t), a, yT, trk: sg(u, 0.18, 0.3) * (1 - sg(u, 0.78, 0.9)) * feedOp.value };
+  });
+});
+const fallLine = computed(() => {
+  const x = gx.value + (B.value * cell.value) / 2;
+  const y1 = PAD + 34, y2 = hdrY.value - 4;
+  const f = ease(fall.value);
+  const op = fall.value * (1 - wb(2, 0.6, 1.0)) * (1 - feedOp.value);
+  return { x, y1, y2, ye: lerp(y1, y2, f), op, f };
+});
+const swapConn = computed(() => {
+  const s = eState.value;
+  if (!s.isPivot || s.sf < 0) return null;
+  const op = sg(s.u, 0.1, 0.2) * (1 - sg(s.u, 0.46, 0.54));
+  if (op <= 0) return null;
+  const x = gx.value + M.value * cell.value + 12;
+  const y1 = gy.value + s.pr * cell.value + cell.value / 2, y2 = gy.value + s.sf * cell.value + cell.value / 2;
+  return { x, y1, y2, op, d: "M" + (x - 8) + " " + y1 + " C" + (x + 20) + " " + y1 + " " + (x + 20) + " " + y2 + " " + (x - 8) + " " + y2, mid: (y1 + y2) / 2 };
+});
+const xorConn = computed(() => {
+  const s = eState.value;
+  if (!s.isPivot || !s.cleared.length) return [];
+  const op = sg(s.u, 0.46, 0.56) * (1 - sg(s.u, 0.9, 0.98));
+  if (op <= 0) return [];
+  const x = gx.value + M.value * cell.value + 12;
+  const yp = gy.value + s.pr * cell.value + cell.value / 2;
+  return s.cleared.map((r) => {
+    const yt = gy.value + r * cell.value + cell.value / 2;
+    return { r, op, d: "M" + (x - 8) + " " + yp + " C" + (x + 18) + " " + yp + " " + (x + 18) + " " + yt + " " + (x - 8) + " " + yt, yt };
+  });
+});
+const peel = computed(() => {
+  const nv = el.value.null_space.length;
+  if (nullsP.value <= 0 || inMagic.value) return [];
+  const w = 66;
+  const per = Math.max(1, Math.floor((M.value * cell.value) / w));
+  return el.value.null_space.map((v, k) => {
+    const t = ease(clamp01(nullsP.value * (nv + 1.2) - k * 0.9));
+    const sx = gx.value + v.free_column * cell.value + cell.value / 2, sy = hdrY.value + PH.value / 2;
+    const tx = gx.value + (k % per) * w + w / 2, ty = gy.value + B.value * cell.value + 18 + Math.floor(k / per) * 28;
+    return { name: v.name, n: v.relations.length, x: lerp(sx, tx, t), y: lerp(sy, ty, t), op: clamp01(t * 3) * (1 - magicIn.value), cur: k === curVec.value };
+  });
+});
+const recBands = computed(() => {
+  if (!inMagic.value || !curCard.value) return [];
+  return recOrder.value.map((i) => ({ i, y: gy.value + i * cell.value - 1, op: litOf(i) * magicIn.value }));
+});
+const sumCells = computed(() => {
+  if (!inMagic.value || !curCard.value) return [];
+  const tot = curCard.value.summed_exponents;
+  return fb.value.map((_, j) => {
+    const t = tot[j] ?? 0;
+    return { j, x: gx.value + j * cell.value, sum: Math.round(t * sumsP.value), half: Math.round((t / 2) * yP.value), t, odd: t % 2 === 1 };
+  });
+});
+const sumY = computed(() => gy.value + M.value * cell.value + 10);
+const xTerms = computed(() => (curCard.value ? recOrder.value.map((i) => relX.value[i]) : []));
+const yTerms = computed(() => (curCard.value ? curCard.value.summed_exponents.map((t, j) => ({ p: fb.value[j].p, k: t / 2 })).filter((q) => q.k > 0) : []));
+
+// ---------- side panel ----------
+const panel = computed(() => {
+  const b = beat.value;
+  if (b <= 0) return "n";
+  if (b === 1) return "fb";
+  if (b === 2) return "frame";
+  if (b === 3) return "fill";
+  if (b === 4) {
+    if (tpP.value <= 0) return "flip";
+    if (eOn.value < 1) return "tp";
+    if (ep.value < 1) return "elim";
+    return "nulls";
+  }
+  return "magic";
+});
+const flipRow = computed(() => Math.max(0, Math.min(M.value - 1, Math.floor(flipE.value * M.value))));
+const keptCount = computed(() => fb.value.filter((f) => f.kept_by_qr_filter).length);
+const stepPhase = computed(() => {
+  const s = eState.value;
+  if (!s.isPivot) return s.k >= steps.value.length ? 3 : 0;
+  if (s.u < 0.14) return 0;
+  if (s.sf >= 0 && s.u < 0.5) return 1;
+  if (s.u < 0.9) return 2;
+  return 3;
+});
+const showStepN = computed(() => Math.min(steps.value.length, es.value.k + (es.value.k < steps.value.length ? 1 : 0)));
+const pivotCols = computed(() => el.value.pivot_columns);
+const freeCols = computed(() => el.value.free_columns);
 </script>
 
 <template>
-  <div class="stage">
-    <!-- BEAT 0: N enters -->
-    <div class="nbig" :style="{ opacity: nBig, transform: 'scale(' + lerp(1, 0.86, 1 - nBig) + ')', pointerEvents: nBig > 0.02 ? 'auto' : 'none' }">
+  <div ref="root" class="stage">
+    <!-- BEAT 0: N enters, then travels up into the board -->
+    <div class="nbig" :style="{ width: regW + 'px', opacity: 1 - sg(nTravel, 0.7, 1), transform: 'translateY(' + (-(sh / 2 - 46) * ease(nTravel)) + 'px) scale(' + lerp(1, 0.3, ease(nTravel)) + ')', pointerEvents: 'none' }">
       <div class="nlabel">The number to factor</div>
       <div class="nval mono">{{ fmtInt(trace.n) }}</div>
-      <div class="ndig">{{ trace.digits }}-digit semiprime · N = p × q</div>
+      <div class="ndig">{{ trace.digits }}-digit semiprime · N = p × q · p and q unknown</div>
       <div class="sqrt mono" :style="{ opacity: sqrtShow }">search begins at&nbsp;&nbsp;⌈√N⌉ = <b>{{ fmtInt(trace.sqrt_n_ceil) }}</b></div>
     </div>
 
-    <!-- PERSISTENT ASSEMBLY BOARD -->
-    <div class="board" :style="{ opacity: board }">
-      <div class="badge mono"><span>N = {{ fmtInt(trace.n) }}</span><span class="dot">·</span><span>⌈√N⌉ = {{ fmtInt(trace.sqrt_n_ceil) }}</span><span class="dot">·</span><span class="fn" :style="{ opacity: primesOpen }">f(N) → B = {{ B }}</span></div>
+    <!-- BOARD (matrix region) -->
+    <div class="reg" :style="{ width: regW + 'px', height: regH + 'px', opacity: boardOp }">
+      <div class="badge mono" :style="{ opacity: badgeOp, left: PAD + 'px', width: regW - 2 * PAD + 'px', top: PAD + 'px' }">
+        <span>N = {{ fmtInt(trace.n) }}</span><span class="dot">·</span><span>⌈√N⌉ = {{ fmtInt(trace.sqrt_n_ceil) }}</span><span class="dot">·</span><span class="fn" :style="{ opacity: fall }">f(N) → B = {{ B }} primes</span>
+      </div>
+      <div v-if="curRel" class="feed" :style="{ opacity: feedFade, left: PAD + 'px', width: regW - 2 * PAD + 'px', top: PAD + 'px', fontSize: feedFs + 'px' }">
+        <span class="tag" v-if="curBatch">Batch {{ curBatch.idx + 1 }}</span>
+        <span class="mono">x = <b>{{ relX[ir] }}</b></span><span class="arr">→</span>
+        <span class="mono">Q(x) = x² − N = <b>{{ relQ[ir] }}</b></span><span class="arr">=</span>
+        <span class="mono pw"><template v-for="(pt, n) in parts(ir)" :key="pt.j"><span v-if="n" class="dotc">·</span><b>{{ pt.p }}</b><sup v-if="pt.e > 1">{{ pt.e }}</sup></template></span>
+      </div>
 
-      <!-- prime header tiles -->
-      <div class="primes" :style="{ opacity: primesOpen }">
-        <div v-for="(f, j) in fb" :key="f.p" class="ptile" :class="{ cut: !f.kept_by_qr_filter }"
-          :style="{ opacity: clamp01(primesOpen * (B + 1) - j), transform: 'translateY(' + lerp(12, 0, clamp01(primesOpen * (B + 1) - j)) + 'px)', width: cell + 'px' }"
-          :title="'prime ' + f.p + ' · (N/' + f.p + ') = ' + f.legendre + (f.kept_by_qr_filter ? '' : ' — not a QR, dropped by the filter')">
-          <b class="mono">{{ f.p }}</b><small>{{ f.p === 2 ? "2" : f.legendre === 1 ? "+1" : "−1" }}</small>
+      <svg class="ov" :width="regW" :height="regH">
+        <g v-if="fallLine.op > 0.01" :opacity="fallLine.op">
+          <line :x1="fallLine.x" :x2="fallLine.x" :y1="fallLine.y1" :y2="fallLine.ye" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4" />
+          <path v-if="fallLine.f > 0.9" :d="'M' + (fallLine.x - 6) + ' ' + (fallLine.ye - 8) + ' L' + fallLine.x + ' ' + fallLine.ye + ' L' + (fallLine.x + 6) + ' ' + (fallLine.ye - 8)" fill="none" stroke="var(--accent)" stroke-width="2" />
+          <text :x="fallLine.x + 12" :y="(fallLine.y1 + fallLine.y2) / 2 + 4" class="svgt">f(N) = B</text>
+        </g>
+        <g v-if="feedFade > 0.01">
+          <line :x1="gx" :x2="gx + B * cell" :y1="laneY" :y2="laneY" stroke="var(--border)" stroke-width="2" stroke-dasharray="2 5" :opacity="feedFade" />
+          <text :x="gx - 8" :y="laneY + 4" text-anchor="end" class="svgt dim" :opacity="feedFade">exponents</text>
+          <g v-for="ch in chips" :key="ch.j">
+            <line :x1="ch.cx" :x2="ch.cx" :y1="laneY" :y2="ch.yT" stroke="var(--accent)" stroke-width="2" stroke-dasharray="3 5" :opacity="ch.trk * 0.7" />
+            <g :opacity="ch.a">
+              <rect :x="ch.cx - chipS / 2" :y="ch.cy - chipS / 2" :width="chipS" :height="chipS" rx="7" fill="var(--accent)" stroke="var(--bg-elev)" stroke-width="2" />
+              <text :x="ch.cx" :y="ch.cy + chipS * 0.17" text-anchor="middle" class="chipt" :style="{ fontSize: Math.round(chipS * 0.56) + 'px' }">{{ ch.e }}</text>
+            </g>
+          </g>
+        </g>
+        <g v-for="b in recBands" :key="'rb' + b.i" :opacity="b.op">
+          <rect :x="gx - LW + 4" :y="b.y" :width="LW + B * cell + RW - 12" :height="cell + 1" rx="6" fill="var(--pass)" fill-opacity=".16" stroke="var(--pass)" stroke-width="2" />
+        </g>
+        <g v-if="swapConn" :opacity="swapConn.op">
+          <path :d="swapConn.d" fill="none" stroke="var(--c3)" stroke-width="3" />
+          <text :x="swapConn.x + 14" :y="swapConn.mid + 6" class="svgt sw">⇅</text>
+        </g>
+        <g v-for="xc in xorConn" :key="'x' + xc.r" :opacity="xc.op">
+          <path :d="xc.d" fill="none" stroke="var(--accent)" stroke-width="2.4" />
+          <circle :cx="gx + M * cell + 4" :cy="xc.yt" r="4" fill="var(--accent)" />
+          <text :x="gx + M * cell + 22" :y="xc.yt + 6" class="svgt xr">⊕</text>
+        </g>
+        <g v-for="pv in peel" :key="pv.name" :opacity="pv.op">
+          <rect :x="pv.x - 29" :y="pv.y - 12" width="58" height="24" rx="12" :fill="pv.cur ? 'var(--pass)' : 'var(--pass-bg)'" stroke="var(--pass)" stroke-width="1.5" />
+          <text :x="pv.x" :y="pv.y + 4.5" text-anchor="middle" class="chipt" :style="{ fontSize: '12px', fill: pv.cur ? '#fff' : 'var(--pass)' }">{{ pv.name }} · {{ pv.n }}r</text>
+        </g>
+      </svg>
+
+      <!-- extruding frame -->
+      <div class="frame" :style="{ left: gx - 5 + 'px', top: gy - 5 + 'px', width: lerp(B, M, tpE) * cell + 4 + 'px', height: Math.max(0, (lerp(M, B, tpE) * cell + 4) * ease(frameOpen)) + 'px', opacity: sOp * (frameOpen > 0 ? 1 : 0) + eOp }"></div>
+
+      <!-- prime tiles (header → left rows) -->
+      <div v-for="t in tiles" :key="'t' + t.j" class="ptile" :class="{ cut: t.cut }" :title="t.title"
+        :style="{ left: t.left + 'px', top: t.top + 'px', width: t.w + 'px', height: t.h + 'px', opacity: t.op, transform: 'translateX(' + t.tx + 'px)', fontSize: pfs + 'px' }">
+        <b class="mono">{{ t.p }}</b><small>{{ t.sym }}</small>
+      </div>
+      <!-- relation labels (x at left → r_i on top) -->
+      <div v-for="l in relLabels" :key="'l' + l.i" class="rlab" :class="{ lit: l.lit > 0.5, anc: l.anc > 0 }"
+        :style="{ left: l.left + 'px', top: l.top + 'px', width: l.w + 'px', height: l.h + 'px', fontSize: LFS + 'px' }">
+        <span class="lx mono" :style="{ opacity: l.xOp * (l.hasX ? 1 : 0.55 + 0.45 * l.anc), color: l.glow > 0.2 ? 'var(--accent)' : undefined, fontWeight: l.glow > 0.2 || l.lit > 0.5 ? 700 : 500 }">{{ l.txt }}</span>
+        <span class="lr mono" :style="{ opacity: l.rOp, fontSize: lbFs + 'px' }">{{ lbTxt(l.i + 1) }}</span>
+      </div>
+      <div v-for="q in qLabels" :key="'q' + q.i" class="qlab mono" :style="{ left: gx + B * cell + 10 + 'px', top: q.y + 'px', height: box + 'px', lineHeight: box + 'px', opacity: q.op, fontSize: LFS + 'px' }">{{ relQ[q.i] }}</div>
+
+      <!-- S layer: relations × primes (exponents → parity, then flies to the transpose) -->
+      <div class="slayer" :style="{ opacity: sOp }">
+        <div v-for="c in sCells" :key="c.k" class="sc" :class="{ has: c.has, cut: c.cut, tgt: c.tgt }"
+          :style="{ transform: 'translate(' + c.x + 'px,' + c.y + 'px) scale(' + c.sc * c.sqz + ',' + c.sc + ')', width: box + 'px', height: box + 'px', opacity: c.op, fontSize: cfs + 'px', lineHeight: box + 'px', boxShadow: c.glow > 0.02 ? '0 0 ' + Math.round(c.glow * 14) + 'px ' + Math.round(c.glow * 3) + 'px var(--accent)' : undefined }"
+          :title="c.title">
+          <i class="ex mono" :style="{ opacity: c.exOp * (1 - c.w) }">{{ c.ex }}</i>
+          <i v-if="c.w > 0" class="pb mono" :class="c.odd ? 'o1' : 'o0'" :style="{ opacity: c.w }">{{ c.odd ? 1 : 0 }}</i>
         </div>
       </div>
 
-      <!-- matrix wrap: sieve grid cross-fades into elimination grid -->
-      <div class="matwrap" :style="{ height: Math.max(M, B) * cell + 2 + 'px', opacity: matOpen }">
-        <!-- SIEVE: M rows (relations) x B cols (primes), exponents -->
-        <div class="grid" :style="{ opacity: 1 - flip, gridTemplateColumns: 'repeat(' + B + ', ' + cell + 'px)', transform: 'scale(' + lerp(1, 0.9, flip) + ')' }">
-          <template v-for="i in M" :key="'r' + i">
-            <div v-for="(f, j) in fb" :key="j" class="c"
-              :class="{ on: (i - 1) < filled && (rels[i - 1]?.exponents[j] ?? 0) % 2 === 1, has: (i - 1) < filled && (rels[i - 1]?.exponents[j] ?? 0) > 0, cutc: !f.kept_by_qr_filter }"
-              :style="{ width: cell + 'px', height: cell + 'px', opacity: rowOp(i - 1), lineHeight: cell + 'px', fontSize: Math.min(12, cell - 3) + 'px' }"
-              :title="(i - 1) < filled && rels[i - 1] ? 'x=' + rels[i - 1].x + '  Q=' + rels[i - 1].q + '  ' + f.p + '^' + (rels[i - 1].exponents[j] ?? 0) : ''">
-              <span v-if="(i - 1) < filled && (rels[i - 1]?.exponents[j] ?? 0) > 0">{{ rels[i - 1].exponents[j] }}</span>
-            </div>
-          </template>
-        </div>
-        <!-- GF(2): B rows (primes) x M cols (relations), parity + elimination sweep -->
-        <div class="grid elim" :style="{ opacity: flip, gridTemplateColumns: 'repeat(' + el.cols + ', ' + cell + 'px)', pointerEvents: flip > 0.5 ? 'auto' : 'none' }">
-          <template v-for="r in el.rows" :key="'e' + r">
-            <div v-for="c in el.cols" :key="c" class="c bit"
-              :class="{ one: elimRows[r - 1]?.charAt(c - 1) === '1', piv: isPivotCol(c - 1), free: isFreeCol(c - 1), sweep: sweepCol === c - 1, rec: magicP > 0 && recipeCols.has(c - 1) }"
-              :style="{ width: cell + 'px', height: cell + 'px', lineHeight: cell + 'px', fontSize: Math.min(12, cell - 3) + 'px' }">
-              {{ elimRows[r - 1]?.charAt(c - 1) === "1" ? "1" : "" }}
-            </div>
-          </template>
-        </div>
+      <!-- sums under the matrix (magic trick lineage) -->
+      <div v-if="sumCells.length" class="sums" :style="{ opacity: magicIn * sumsP }">
+        <div class="slab mono" :style="{ left: gx - LW + 'px', top: sumY + 'px', width: LW - 8 + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: LFS + 'px' }">Σ e</div>
+        <div class="slab mono" :style="{ left: gx - LW + 'px', top: sumY + cell + 'px', width: LW - 8 + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: LFS + 'px', opacity: yP }">Σ ÷ 2</div>
+        <div v-for="s in sumCells" :key="'sm' + s.j" class="sum mono" :class="{ odd: s.odd }" :style="{ left: s.x + 'px', top: sumY + 'px', width: box + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: cfs + 'px' }">{{ s.sum }}</div>
+        <div v-for="s in sumCells" :key="'hf' + s.j" class="sum half mono" :style="{ left: s.x + 'px', top: sumY + cell + 'px', width: box + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: cfs + 'px', opacity: yP }">{{ s.half }}</div>
+        <div class="slab ok mono" :style="{ left: gx + B * cell + 10 + 'px', top: sumY + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: LFS + 'px', opacity: sumsP }">all even ✓</div>
       </div>
 
-      <!-- transient panels share the lower band -->
-      <div class="panel">
-        <!-- BEAT 3 feed -->
-        <div class="feed" :style="{ opacity: clamp01((fillP > 0 ? 1 : 0) * (1 - flip) * (matOpen >= 1 ? 1 : 0)) }">
-          <div class="feedline" v-if="curBatch"><span class="tag">Batch {{ curBatch.idx + 1 }}</span> scanning Q(x) = x² − N for x = {{ fmtInt(curBatch.from) }} … {{ fmtInt(curBatch.to) }} → <b>{{ Math.min(filled, curBatch.endRow) - curBatch.startRow }} / {{ curBatch.hits }}</b> smooth</div>
-          <div class="feedrow" v-if="latest"><span class="chip mono">x = {{ fmtInt(latest.x) }}</span><span class="arr">→</span><span class="chip mono">Q = {{ fmtInt(latest.q) }}</span><span class="arr">=</span><span class="chip mono" v-for="part in latestParts" :key="part.p">{{ part.p }}<sup v-if="part.e > 1">{{ part.e }}</sup></span><span class="drop">↳ row {{ filled }} filled</span></div>
-          <div class="prog"><i :style="{ width: Math.round((filled / M) * 100) + '%' }"></i><span class="mono">{{ filled }} / {{ M }} smooth rows</span></div>
+      <!-- E layer: B × M parity matrix, row swaps and XORs -->
+      <div class="elayer" :style="{ opacity: eOp }">
+        <div class="ecol" :style="{ left: gx + Math.max(0, eState.col) * cell + 'px', top: gy - 4 + 'px', width: box + 'px', height: B * cell + 'px', opacity: colBand }"></div>
+        <div v-for="c in M" :key="'h' + c" class="eh" :class="[colState(c - 1), { vr: vecCols.has(c - 1) }]" :style="{ left: gx + (c - 1) * cell + 'px', top: hdrY + 'px', width: box + 'px', height: PH + 'px' }">
+          <b class="mono" :style="{ fontSize: lbFs + 'px' }">{{ lbTxt(c) }}</b><i></i>
         </div>
-
-        <!-- BEAT 4 null vectors -->
-        <div class="nulls" :style="{ opacity: nullsP * (1 - magicP) }">
-          <div class="nlab">rank {{ el.rank }} · nullity {{ el.nullity }} → null-space basis peels out:</div>
-          <div class="vecs"><span v-for="(v, k) in el.null_space" :key="v.name" class="vec mono" :style="{ opacity: clamp01(nullsP * (el.null_space.length + 1) - k) }">{{ v.name }}<small>{{ v.relations.length }}r</small></span></div>
-        </div>
-
-        <!-- BEAT 5 magic trick -->
-        <div class="magic" :style="{ opacity: magicP * (1 - finaleP * 0.85) }">
-          <div class="ticker">
-            <span v-if="winnerIdx >= 0 && curIdx >= winnerIdx && picked === null" class="stopnote">stopped — answer found</span>
-            <button v-for="(c, k) in cards" :key="c.dep_index" class="pill" :class="{ cur: k === curIdx, win: !c.trivial, done: picked === null && k < curIdx, skipped: k > winnerIdx }" :title="k > winnerIdx ? 'stopped — answer already found (click to inspect)' : ''" @click="picked = k">{{ names(c) }}</button>
-          </div>
-          <div v-if="curCard" class="mwork" :class="{ win: !curCard.trivial }">
-            <div class="mline mono">X = {{ fmtInt(curCard.X) }}<span class="sp"></span>Y = {{ fmtInt(curCard.Y) }}</div>
-            <div class="mline mono small">X² ≡ Y² (mod N) = {{ fmtInt(curCard.x2_mod_n) }} <span class="ok" v-if="curCard.congruent">✓</span></div>
-            <div class="mline mono">gcd(X−Y, N) = <b>{{ fmtInt(curCard.gcd_minus) }}</b><span class="sp"></span>gcd(X+Y, N) = <b>{{ fmtInt(curCard.gcd_plus) }}</b></div>
-            <div class="verdict" :class="curCard.trivial ? 'triv' : 'win'">{{ curCard.trivial ? "TRIVIAL — next recipe" : "NON-TRIVIAL SPLIT" }}</div>
-          </div>
+        <div v-for="r in eState.rows" :key="'s' + r.s" class="strip" :class="r.cls"
+          :style="{ transform: 'translate(' + gx + 'px,' + (gy + r.y * cell) + 'px)', width: M * cell + 'px', height: box + 'px', '--pulse': String(Math.sin(Math.PI * eState.xorU)) }">
+          <div class="elab mono" :class="{ cut: !fb[r.label].kept_by_qr_filter }" :style="{ width: LW - 8 + 'px', left: -LW + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: Math.max(11, Math.min(18, pfs + 2)) + 'px' }">{{ fb[r.label].p }}</div>
+          <div v-for="c in M" :key="c" class="ec mono" :class="{ one: r.bits[c - 1] === 1, fl: r.mask !== null && r.mask[c - 1] === 1 && eState.xorU > 0 && eState.xorU < 1, vt: vecCols.has(c - 1) }"
+            :style="{ left: (c - 1) * cell + 'px', width: box + 'px', height: box + 'px', lineHeight: box + 'px', fontSize: cfs + 'px' }">{{ r.bits[c - 1] }}</div>
         </div>
       </div>
     </div>
 
+    <!-- SIDE PANEL: live readout -->
+    <aside class="side" :class="{ narrow: !wide }" :style="wide ? { left: regW + 'px', width: SIDE + 'px' } : { height: PNH + 'px' }">
+      <Transition name="pf" mode="out-in">
+        <div :key="panel" class="pbody">
+          <template v-if="panel === 'n'">
+            <div class="pt">The target</div>
+            <div class="pbig mono">{{ fmtInt(trace.n) }}</div>
+            <div class="pcards">
+              <div class="pc"><span>digits</span><b class="mono">{{ trace.digits }}</b></div>
+              <div class="pc"><span>bits</span><b class="mono">{{ trace.bits }}</b></div>
+              <div class="pc hl"><span>⌈√N⌉ — where we start</span><b class="mono">{{ fmtInt(trace.sqrt_n_ceil) }}</b></div>
+              <div class="pc"><span>unknown</span><b class="mono">p × q = N</b></div>
+            </div>
+            <p class="pp">We never divide N. We hunt for squares that agree modulo N.</p>
+          </template>
+
+          <template v-else-if="panel === 'fb'">
+            <div class="pt">Factor base · f(N) = B</div>
+            <div class="pcards">
+              <div class="pc hl"><span>B primes</span><b class="mono">{{ B }}</b></div>
+              <div class="pc ok"><span>kept (N/p) = +1</span><b class="mono">{{ keptCount }}</b></div>
+            </div>
+            <div class="pp mono">{{ trace.bound_formula }}</div>
+            <div class="plist">
+              <span v-for="f in fb" :key="f.p" class="pchip mono" :class="{ cut: !f.kept_by_qr_filter }">{{ f.p }}<small>{{ f.p === 2 ? "" : f.legendre === 1 ? "+1" : "−1" }}</small></span>
+            </div>
+            <p class="pp">A prime p can divide x² − N only if N is a square mod p, i.e. (N/p) = +1. Others are struck out.</p>
+          </template>
+
+          <template v-else-if="panel === 'frame'">
+            <div class="pt">The empty matrix</div>
+            <div class="pcards">
+              <div class="pc"><span>columns = primes B</span><b class="mono">{{ B }}</b></div>
+              <div class="pc hl"><span>rows = relations M = B + 1</span><b class="mono">{{ M }}</b></div>
+              <div class="pc ok"><span>M &gt; B ⇒ nullity ≥</span><b class="mono">1</b></div>
+              <div class="pc"><span>cells</span><b class="mono">{{ B * M }}</b></div>
+            </div>
+            <p class="pp">Each row will hold one smooth value Q(x) = x² − N written as prime exponents. We begin at x = ⌈√N⌉ = <b class="mono">{{ fmtInt(trace.sqrt_n_ceil) }}</b> and march right.</p>
+          </template>
+
+          <template v-else-if="panel === 'fill'">
+            <div class="pt">Sieve batches</div>
+            <div class="pcards">
+              <div class="pc hl"><span>rows filled</span><b class="mono">{{ filledRows }} / {{ M }}</b></div>
+              <div class="pc"><span>x scanned</span><b class="mono">{{ trace.sieve.scanned.toLocaleString() }}</b></div>
+            </div>
+            <div class="batches">
+              <div v-for="bt in batches" :key="bt.idx" class="bt" :class="{ cur: curBatch && curBatch.idx === bt.idx }">
+                <b>Batch {{ bt.idx + 1 }}</b><span class="mono">x {{ fmtInt(bt.from) }} … {{ fmtInt(bt.to) }}</span><em class="mono">{{ Math.max(0, Math.min(filledRows, bt.end) - bt.start) }} / {{ bt.hits }}</em>
+              </div>
+            </div>
+            <div v-if="curRel" class="pc wide"><span>current hit · row {{ ir + 1 }}</span><b class="mono">Q = {{ relQ[ir] }}</b>
+              <div class="pw2 mono"><template v-for="(pt, n) in parts(ir)" :key="pt.j"><span v-if="n"> · </span>{{ pt.p }}<sup v-if="pt.e > 1">{{ pt.e }}</sup></template></div></div>
+            <p class="pp">Smooth hit rate {{ (trace.sieve.hit_rate * 100).toFixed(trace.sieve.hit_rate < 0.01 ? 3 : 1) }} % — most x are rejected.</p>
+          </template>
+
+          <template v-else-if="panel === 'flip'">
+            <div class="pt">Transform · exponent → parity</div>
+            <div class="rule mono"><span>e</span><i>→</i><span>e mod 2</span></div>
+            <div class="rmap mono"><span v-for="e in [0, 1, 2, 3, 4]" :key="e" :class="e % 2 ? 'o1' : 'o0'">{{ e }} → {{ e % 2 }}</span></div>
+            <div class="pc wide"><span>row {{ flipRow + 1 }} · x = {{ relX[flipRow] }}</span>
+              <div class="ptab mono">
+                <div v-for="(f, j) in fb" :key="j" class="pcol"><small>{{ f.p }}</small><b>{{ rels[flipRow].exponents[j] }}</b><b :class="rels[flipRow].exponents[j] % 2 ? 'o1' : 'o0'" :style="{ opacity: waveOf(flipRow) > 0.3 ? 1 : 0.2 }">{{ rels[flipRow].exponents[j] % 2 }}</b></div>
+              </div>
+            </div>
+            <p class="pp">Only odd/even matters for a perfect square, so every number collapses to a bit.</p>
+          </template>
+
+          <template v-else-if="panel === 'tp'">
+            <div class="pt">Transpose</div>
+            <div class="pcards"><div class="pc"><span>was</span><b class="mono">{{ M }} × {{ B }}</b></div><div class="pc hl"><span>now</span><b class="mono">{{ B }} × {{ M }}</b></div></div>
+            <p class="pp">Primes become rows, relations become columns, so we can add (XOR) <b>relations</b> together by combining columns — and find which ones cancel to zero.</p>
+          </template>
+
+          <template v-else-if="panel === 'elim'">
+            <div class="pt">GF(2) elimination · step {{ showStepN }} / {{ steps.length }}</div>
+            <div class="pbig mono">column r{{ Math.max(0, eState.col) + 1 }}</div>
+            <div class="stp" :class="{ on: stepPhase === 0, past: stepPhase > 0 }"><i>①</i><span v-if="eState.isPivot">pivot: a 1 in row <b class="mono">{{ eState.pr + 1 }}</b> (prime {{ fb[ident[eState.k + 1]?.[eState.pr] ?? 0].p }})</span><span v-else>no 1 left at or below row {{ rankSoFar + 1 }} → <b class="warn">free column</b></span></div>
+            <div v-if="eState.isPivot" class="stp" :class="{ on: stepPhase === 1, past: stepPhase > 1 }"><i>②</i><span v-if="eState.sf >= 0">swap rows <b class="mono">{{ eState.pr + 1 }}</b> ⇅ <b class="mono">{{ eState.sf + 1 }}</b></span><span v-else>already in place — no swap</span></div>
+            <div v-if="eState.isPivot" class="stp" :class="{ on: stepPhase === 2, past: stepPhase > 2 }"><i>③</i><span v-if="eState.cleared.length">XOR pivot row into rows <b class="mono">{{ eState.cleared.map((r) => r + 1).join(", ") }}</b></span><span v-else>nothing to clear in this column</span></div>
+            <div class="pcards"><div class="pc ok"><span>pivots so far (rank)</span><b class="mono">{{ rankSoFar }}</b></div><div class="pc"><span>free columns so far</span><b class="mono">{{ Math.min(es.k, steps.length) - rankSoFar }}</b></div></div>
+            <p class="pp">1 ⊕ 1 = 0. XORing the pivot row clears every other 1 in the column.</p>
+          </template>
+
+          <template v-else-if="panel === 'nulls'">
+            <div class="pt">Pivot vs free columns</div>
+            <div class="pcards"><div class="pc ok"><span>rank (pivot columns)</span><b class="mono">{{ el.rank }}</b></div><div class="pc warn"><span>nullity (free columns)</span><b class="mono">{{ el.nullity }}</b></div></div>
+            <div class="plist"><span v-for="c in pivotCols" :key="'pc' + c" class="pchip mono ok">r{{ c + 1 }}</span><span v-for="c in freeCols" :key="'fc' + c" class="pchip mono warn">r{{ c + 1 }}</span></div>
+            <div v-for="(v, k) in el.null_space" :key="v.name" class="vrow mono" :class="{ cur: k === curVec }" :style="{ opacity: nullsP * (el.null_space.length + 1) > k ? 1 : 0.15 }"><b>{{ v.name }}</b> = {{ v.relations.map((r) => 'r' + (r + 1)).join(' ⊕ ') }}</div>
+            <p class="pp">Each free column peels off one <b>null vector</b>: a set of relations whose parities XOR to zero — their product is a perfect square.</p>
+          </template>
+
+          <template v-else>
+            <div class="pt">The magic trick</div>
+            <div class="ticker">
+              <span v-if="winnerIdx >= 0 && curIdx >= winnerIdx && picked === null && finaleP > 0" class="stopnote">stopped — answer found</span>
+              <button v-for="(c, k) in cards" :key="c.dep_index" class="pill" :class="{ cur: k === curIdx, win: !c.trivial, done: picked === null && k < curIdx, skipped: k > winnerIdx }" :title="k > winnerIdx ? 'stopped — answer already found (click to inspect)' : ''" @click="picked = k">{{ names(c) }}</button>
+            </div>
+            <div v-if="curCard" class="mwork" :class="{ win: !curCard.trivial && verdictP > 0.5 }">
+              <div class="ml1" :style="{ opacity: 0.35 + 0.65 * rowsLit }"><span>rows</span> {{ recOrder.map((i) => 'r' + (i + 1)).join(' ⊕ ') }}</div>
+              <div class="ml1" :style="{ opacity: 0.15 + 0.85 * sumsP }"><span>Σ exponents</span> {{ curCard.summed_exponents.join(' ') }} <em class="ok">{{ curCard.all_even ? 'all even ✓' : '' }}</em></div>
+              <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * sumsP }"><span>X = ∏ x<sub>i</sub> mod N</span> {{ xTerms.slice(0, 5).join(' × ') }}{{ xTerms.length > 5 ? ' …' : '' }} = <b>{{ fmtInt(curCard.X) }}</b></div>
+              <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * yP }"><span>Y = ∏ p<sup>Σ/2</sup> mod N</span> <template v-for="(q, n) in yTerms" :key="q.p"><template v-if="n"> · </template>{{ q.p }}<sup v-if="q.k > 1">{{ q.k }}</sup></template> = <b>{{ fmtInt(curCard.Y) }}</b></div>
+              <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * congP }"><span>X² ≡ Y² (mod N)</span> {{ fmtInt(curCard.x2_mod_n) }} <em class="ok" v-if="curCard.congruent">✓</em></div>
+              <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * congP }"><span>gcd(X−Y, N)</span> <b>{{ fmtInt(curCard.gcd_minus) }}</b> &nbsp; <span>gcd(X+Y, N)</span> <b>{{ fmtInt(curCard.gcd_plus) }}</b></div>
+              <div class="verdict" :class="curCard.trivial ? 'triv' : 'win'" :style="{ opacity: verdictP }">{{ curCard.trivial ? "TRIVIAL — next recipe" : "NON-TRIVIAL SPLIT — stop" }}</div>
+            </div>
+          </template>
+        </div>
+      </Transition>
+    </aside>
+
     <!-- FINALE -->
-    <div v-if="solved" class="finale" :style="{ opacity: finaleP, transform: 'scale(' + lerp(0.9, 1, finaleP) + ')' }">
-      <div class="flab">factored</div>
+    <div v-if="solved" class="finale" :style="{ opacity: finaleP, transform: 'scale(' + lerp(0.94, 1, finaleP) + ')', pointerEvents: finaleP > 0.6 ? 'auto' : 'none' }">
+      <div class="flab">first non-trivial split · stop</div>
       <div class="feq mono"><b>{{ fmtInt(solved.factors![0]) }}</b> × <b>{{ fmtInt(solved.factors![1]) }}</b> = {{ fmtInt(trace.n) }}</div>
+      <div class="fsub mono">p × q = N</div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.stage { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; overflow: hidden; }
+.stage { position: relative; width: 100%; height: 100%; overflow: hidden; }
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.reg { position: absolute; left: 0; top: 0; }
 /* Beat 0 */
-.nbig { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
-.nlabel { font-size: 12px; text-transform: uppercase; letter-spacing: .14em; color: var(--text-faint); font-weight: 700; }
-.nval { font-size: clamp(34px, 6vw, 68px); font-weight: 750; letter-spacing: -.03em; color: var(--text); }
-.ndig { font-size: 13px; color: var(--text-dim); }
-.sqrt { margin-top: 10px; font-size: 15px; color: var(--text-dim); } .sqrt b { color: var(--accent); }
-/* Board */
-.board { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 6px; }
-.badge { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-dim); flex-wrap: wrap; justify-content: center; }
-.badge .dot { color: var(--text-faint); } .badge .fn { color: var(--accent); font-weight: 650; }
-.primes { display: flex; gap: 3px; justify-content: center; flex-wrap: nowrap; }
-.ptile { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4px 0; border-radius: 6px; background: var(--accent-soft); min-width: 0; }
-.ptile b { color: var(--accent); font-size: 13px; } .ptile small { font-size: 8.5px; color: var(--text-faint); }
-.ptile.cut { background: var(--bg-elev-2); opacity: .5; } .ptile.cut b { color: var(--text-faint); text-decoration: line-through; }
-.matwrap { position: relative; display: flex; align-items: center; justify-content: center; }
-.grid { position: absolute; display: grid; gap: 1px; transition: opacity .12s linear; }
-.c { background: var(--bg-elev-2); border-radius: 2px; text-align: center; color: var(--text-faint); }
-.c.has { background: var(--accent-soft); color: var(--accent); }
-.c.on { background: var(--accent); color: #fff; font-weight: 700; }
-.c.cutc { filter: grayscale(.6) opacity(.72); }
-.c.bit { background: var(--bg-elev-2); color: transparent; }
-.c.bit.one { background: var(--accent); color: #fff; font-weight: 700; }
-.c.bit.piv { outline: 1.5px solid var(--pass); outline-offset: -1.5px; }
-.c.bit.free { outline: 1.5px solid var(--xfail); outline-offset: -1.5px; }
-.c.bit.sweep { box-shadow: 0 0 0 2px var(--accent); z-index: 2; }
-.c.bit.rec { background: var(--pass); color: #fff; }
-/* lower panel */
-.panel { position: relative; width: 100%; max-width: 560px; min-height: 128px; }
-.feed, .nulls, .magic { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 7px; justify-content: center; }
-.feedline { font-size: 12px; color: var(--text-dim); } .feedline .tag { background: var(--accent-soft); color: var(--accent); padding: 1px 7px; border-radius: 6px; font-weight: 650; font-size: 11px; }
-.feedrow { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 11.5px; }
-.chip { background: var(--panel); border: 1px solid var(--border-soft); border-radius: 6px; padding: 1px 6px; font-size: 11px; }
-.arr { color: var(--text-faint); } .drop { color: var(--pass); font-size: 11px; margin-left: 4px; }
-.prog { position: relative; height: 16px; background: var(--bg-elev-2); border-radius: 8px; overflow: hidden; display: flex; align-items: center; }
-.prog i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: .3; } .prog span { position: relative; margin: 0 auto; font-size: 10.5px; color: var(--text-dim); }
-.nlab { font-size: 12px; color: var(--text-dim); } .vecs { display: flex; gap: 6px; flex-wrap: wrap; }
-.vec { background: var(--pass-bg); color: var(--pass); border-radius: 7px; padding: 3px 9px; font-size: 12px; font-weight: 650; } .vec small { color: var(--text-faint); margin-left: 3px; font-weight: 400; }
-.ticker { display: flex; gap: 5px; flex-wrap: wrap; }
-.pill { font-family: var(--font-mono); font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text-dim); cursor: pointer; }
-.pill.cur { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
-.pill.win.cur { border-color: var(--pass); background: var(--pass-bg); color: var(--pass); }
-.pill.done { opacity: .5; }
-.pill.skipped { opacity: .32; text-decoration: line-through; }
-.stopnote { font-size: 10.5px; color: var(--pass); font-weight: 650; align-self: center; margin-right: 2px; }
-.mwork { margin-top: 2px; border: 1px solid var(--border-soft); border-radius: 10px; padding: 8px 12px; background: var(--panel); display: flex; flex-direction: column; gap: 3px; }
-.mwork.win { border-color: var(--pass); background: var(--pass-bg); }
-.mline { font-size: 12px; color: var(--text-dim); word-break: break-all; } .mline.small { font-size: 11px; } .mline b { color: var(--text); } .mline .sp { display: inline-block; width: 16px; } .mline .ok { color: var(--pass); }
-.verdict { font-size: 12px; font-weight: 750; letter-spacing: .04em; } .verdict.triv { color: var(--xfail); } .verdict.win { color: var(--pass); }
+.nbig { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; z-index: 4; }
+.nlabel { font-size: 14px; text-transform: uppercase; letter-spacing: .16em; color: var(--text-faint); font-weight: 700; }
+.nval { font-size: clamp(40px, 7vw, 92px); font-weight: 750; letter-spacing: -.03em; color: var(--text); }
+.ndig { font-size: 16px; color: var(--text-dim); }
+.sqrt { margin-top: 14px; font-size: 19px; color: var(--text-dim); } .sqrt b { color: var(--accent); }
+/* top strip */
+.badge { position: absolute; display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--text-dim); flex-wrap: wrap; justify-content: center; }
+.badge .dot { color: var(--text-faint); } .badge .fn { color: var(--accent); font-weight: 700; }
+.feed { position: absolute; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 16px; color: var(--text-dim); flex-wrap: nowrap; white-space: nowrap; }
+.feed b { color: var(--text); } .feed .tag { background: var(--accent-soft); color: var(--accent); padding: 2px 10px; border-radius: 8px; font-weight: 700; font-size: 13px; }
+.feed .arr { color: var(--text-faint); } .feed .pw b { color: var(--accent); font-size: 1.12em; } .feed .dotc { margin: 0 4px; color: var(--text-faint); }
+.ov { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 6; overflow: visible; }
+.svgt { font-family: var(--font-mono); font-size: 13px; fill: var(--accent); font-weight: 700; } .svgt.dim { fill: var(--text-faint); font-weight: 500; } .svgt.sw { fill: var(--c3); } .svgt.xr { fill: var(--accent); font-size: 18px; }
+.chipt { font-family: var(--font-mono); font-weight: 800; fill: #fff; }
+.frame { position: absolute; border: 2px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent-soft) 40%, transparent); pointer-events: none; }
+/* prime tiles / labels */
+.ptile { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 9px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); overflow: hidden; z-index: 3; }
+.ptile b { color: var(--accent); font-weight: 800; line-height: 1.1; } .ptile small { font-size: 11px; color: var(--text-dim); line-height: 1.2; }
+.ptile.cut { background: var(--bg-elev-2); border-color: var(--border); } .ptile.cut b { color: var(--text-faint); text-decoration: line-through; }
+.rlab { position: absolute; display: flex; align-items: center; justify-content: flex-end; z-index: 3; color: var(--text-dim); white-space: nowrap; }
+.rlab .lx { position: absolute; right: 0; } .rlab .lr { position: absolute; left: 0; right: 0; text-align: center; color: var(--text); font-weight: 700; }
+.qlab { position: absolute; color: var(--text-dim); white-space: nowrap; z-index: 3; }
+/* cells */
+.slayer { position: absolute; inset: 0; }
+.sc { position: absolute; left: 0; top: 0; background: var(--bg-elev-2); border-radius: 5px; text-align: center; color: var(--text-faint); will-change: transform; border: 1px solid var(--border-soft); box-sizing: border-box; }
+.sc.has { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.sc.cut { filter: grayscale(.55) opacity(.75); }
+.sc.tgt { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 70%, var(--bg-elev-2)); }
+.sc .ex { position: absolute; inset: 0; font-style: normal; color: var(--accent); font-weight: 800; }
+.sc .pb { position: absolute; inset: 0; font-style: normal; font-weight: 800; border-radius: 4px; }
+.sc .pb.o1 { background: var(--accent); color: #fff; } .sc .pb.o0 { background: transparent; color: var(--text-faint); }
+.sums { position: absolute; inset: 0; z-index: 5; }
+.slab { position: absolute; color: var(--text-dim); text-align: right; font-weight: 700; } .slab.ok { color: var(--pass); text-align: left; }
+.sum { position: absolute; text-align: center; border-radius: 5px; background: var(--pass-bg); color: var(--pass); font-weight: 800; border: 1px solid var(--pass); box-sizing: border-box; } .sum.half { background: var(--pass); color: #fff; } .sum.odd { background: var(--fail-bg); color: var(--fail); border-color: var(--fail); }
+/* elimination layer */
+.elayer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.ecol { position: absolute; border-radius: 6px; background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: 0 0 0 2px var(--accent); }
+.eh { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; color: var(--text-dim); padding-bottom: 2px; }
+.eh i { display: block; width: 100%; height: 5px; border-radius: 3px; background: var(--border); }
+.eh.cur i { background: var(--accent); } .eh.piv i { background: var(--pass); } .eh.free i { background: var(--xfail); }
+.eh.piv b { color: var(--pass); } .eh.free b { color: var(--xfail); } .eh.vr b { color: var(--pass); text-decoration: underline; }
+.strip { position: absolute; left: 0; top: 0; will-change: transform; }
+.strip.piv { box-shadow: 0 0 0 3px var(--accent); border-radius: 6px; z-index: 2; background: var(--accent-soft); }
+.strip.tgt { box-shadow: 0 0 0 2px var(--c3); border-radius: 6px; }
+.strip.swp { box-shadow: 0 0 0 3px var(--c3); border-radius: 6px; z-index: 3; background: var(--xfail-bg); }
+.elab { position: absolute; top: 0; text-align: right; color: var(--text); font-weight: 750; } .elab.cut { color: var(--text-faint); text-decoration: line-through; }
+.ec { position: absolute; top: 0; text-align: center; border-radius: 5px; background: var(--bg-elev-2); color: var(--text-faint); font-weight: 600; border: 1px solid var(--border-soft); box-sizing: border-box; }
+.ec.one { background: var(--accent); color: #fff; font-weight: 800; border-color: var(--accent); }
+.ec.vt { box-shadow: inset 0 0 0 2px var(--pass); }
+.ec.fl { box-shadow: 0 0 0 calc(var(--pulse) * 3px) var(--c3); transform: scale(calc(1 + var(--pulse) * .16)); z-index: 2; }
+/* side panel */
+.side { position: absolute; top: 0; bottom: 0; padding: 18px 18px 16px; border-left: 1px solid var(--border-soft); background: color-mix(in srgb, var(--bg-elev-2) 55%, transparent); overflow: hidden; z-index: 5; }
+.side.narrow { top: auto; left: 0; right: 0; width: auto; bottom: 0; border-left: none; border-top: 1px solid var(--border-soft); padding: 10px 14px; }
+.pbody { display: flex; flex-direction: column; gap: 12px; }
+.pt { font-size: 12.5px; text-transform: uppercase; letter-spacing: .12em; color: var(--text-faint); font-weight: 800; }
+.pbig { font-size: 30px; font-weight: 800; letter-spacing: -.02em; color: var(--text); word-break: break-all; line-height: 1.1; }
+.pp { font-size: 14px; line-height: 1.55; color: var(--text-dim); margin: 0; } .pp b { color: var(--text); }
+.pcards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pc { border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; background: var(--panel); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pc span { font-size: 12px; color: var(--text-dim); line-height: 1.25; } .pc b { font-size: 22px; color: var(--text); }
+.pc.hl { border-color: var(--accent); background: var(--accent-soft); } .pc.ok b { color: var(--pass); } .pc.warn b { color: var(--xfail); } .pc.wide { grid-column: 1 / -1; }
+.pw2 { font-size: 16px; color: var(--accent); font-weight: 700; }
+.plist { display: flex; flex-wrap: wrap; gap: 5px; }
+.pchip { font-size: 14px; padding: 3px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.pchip small { margin-left: 3px; font-size: 10.5px; color: var(--text-dim); font-weight: 600; } .pchip.cut { background: var(--bg-elev-2); color: var(--text-faint); text-decoration: line-through; border-color: var(--border); }
+.pchip.ok { background: var(--pass-bg); color: var(--pass); border-color: var(--pass); } .pchip.warn { background: var(--xfail-bg); color: var(--xfail); border-color: var(--xfail); }
+.batches { display: flex; flex-direction: column; gap: 5px; }
+.bt { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: baseline; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border-soft); font-size: 13px; color: var(--text-dim); opacity: .6; }
+.bt.cur { opacity: 1; border-color: var(--accent); background: var(--accent-soft); } .bt b { color: var(--text); } .bt em { font-style: normal; color: var(--pass); font-weight: 700; }
+.rule { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 24px; font-weight: 800; padding: 10px; border-radius: 12px; border: 1px dashed var(--accent); color: var(--accent); } .rule i { font-style: normal; color: var(--text-faint); }
+.rmap { display: flex; flex-wrap: wrap; gap: 6px; } .rmap span { padding: 4px 10px; border-radius: 8px; font-size: 15px; font-weight: 700; } .rmap .o1, .ptab .o1 { background: var(--accent); color: #fff; } .rmap .o0, .ptab .o0 { background: var(--bg-elev-2); color: var(--text-dim); }
+.ptab { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; } .pcol { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 32px; } .pcol small { color: var(--text-faint); font-size: 11px; } .pcol b { width: 100%; text-align: center; font-size: 17px; border-radius: 6px; padding: 2px 0; color: var(--text); }
+.stp { display: flex; gap: 9px; align-items: baseline; font-size: 15px; color: var(--text-faint); padding: 8px 11px; border-radius: 11px; border: 1px solid var(--border-soft); } .stp i { font-style: normal; font-size: 17px; } .stp b { color: var(--text); }
+.stp.on { color: var(--text); border-color: var(--accent); background: var(--accent-soft); } .stp.past { color: var(--text-dim); }
+.warn { color: var(--xfail); }
+.vrow { font-size: 14px; padding: 5px 10px; border-radius: 9px; background: var(--pass-bg); color: var(--text-dim); border: 1px solid transparent; } .vrow b { color: var(--pass); margin-right: 6px; } .vrow.cur { border-color: var(--pass); color: var(--text); }
+.ticker { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill { font-family: var(--font-mono); font-size: 13px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text-dim); cursor: pointer; }
+.pill.cur { border-color: var(--accent); color: var(--text); background: var(--accent-soft); } .pill.win.cur { border-color: var(--pass); background: var(--pass-bg); color: var(--pass); } .pill.done { opacity: .55; } .pill.skipped { opacity: .35; text-decoration: line-through; }
+.stopnote { font-size: 12.5px; color: var(--pass); font-weight: 700; align-self: center; margin-right: 2px; }
+.mwork { border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px; background: var(--panel); display: flex; flex-direction: column; gap: 7px; } .mwork.win { border-color: var(--pass); background: var(--pass-bg); }
+.ml1 { font-size: 14px; color: var(--text); word-break: break-word; line-height: 1.4; } .ml1 span { display: block; font-size: 11.5px; color: var(--text-faint); text-transform: none; letter-spacing: 0; } .ml1 b { color: var(--text); } .ml1 em { font-style: normal; color: var(--pass); font-weight: 700; }
+.verdict { font-size: 14px; font-weight: 800; letter-spacing: .04em; } .verdict.triv { color: var(--xfail); } .verdict.win { color: var(--pass); }
+.pf-enter-active, .pf-leave-active { transition: opacity .16s ease; } .pf-enter-from, .pf-leave-to { opacity: 0; }
 /* finale */
-.finale { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: color-mix(in srgb, var(--bg-elev) 82%, transparent); backdrop-filter: blur(2px); }
-.flab { font-size: 12px; text-transform: uppercase; letter-spacing: .16em; color: var(--pass); font-weight: 700; }
-.feq { font-size: clamp(22px, 3.6vw, 40px); font-weight: 750; letter-spacing: -.02em; color: var(--text); } .feq b { color: var(--pass); }
-@media (prefers-reduced-motion: reduce) { .grid { transition: none; } }
+.finale { position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: color-mix(in srgb, var(--bg-elev) 88%, transparent); backdrop-filter: blur(3px); }
+.flab { font-size: 14px; text-transform: uppercase; letter-spacing: .16em; color: var(--pass); font-weight: 800; }
+.feq { font-size: clamp(26px, 4.4vw, 56px); font-weight: 800; letter-spacing: -.02em; color: var(--text); text-align: center; } .feq b { color: var(--pass); }
+.fsub { font-size: 20px; color: var(--text-dim); }
+@media (prefers-reduced-motion: reduce) { .pf-enter-active, .pf-leave-active { transition: none; } }
 </style>

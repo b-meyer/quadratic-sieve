@@ -53,16 +53,42 @@ onBeforeUnmount(() => {
 });
 
 const STATIONS = ["N", "B", "B×M", "Fill", "GF(2)", "p×q"];
-const TH = [0, 0.14, 0.3, 0.44, 0.68, 0.84];
-const MID = [0.05, 0.22, 0.37, 0.56, 0.76, 0.93];
-const activeBeat = computed(() => { let a = 0; for (let i = 0; i < TH.length; i++) if (progress.value >= TH[i] - 0.001) a = i; return a; });
+// N tab keeps its original fixed beat thresholds.
+const TH_N = [0, 0.14, 0.3, 0.44, 0.68, 0.84];
+const MID_N = [0.05, 0.22, 0.37, 0.56, 0.76, 0.93];
+// Numbered examples: each beat's scroll runway (in vh) follows how much there is to watch —
+// rows to fill in beat 3, elimination steps in beat 4, recipes tried in beat 5.
+const beatVh = computed<number[]>(() => {
+  const t = selected.value;
+  if (!t) return [120, 150, 150, 300, 400, 260];
+  const units = t.elimination.steps.reduce((a, s) => a + (s.pivot_row >= 0 ? 1 : 0.35), 0);
+  const recipes = t.square_pairs.filter((q) => q.basis.length === 1);
+  const first = t.first_split_dep;
+  const wi = Math.max(0, recipes.findIndex((q) => q.dep_index === first));
+  return [120, 150, 150, 150 + 11 * t.M, Math.max(300, Math.round((18 * units) / 0.57)), 170 + 85 * (wi + 1)];
+});
+const thNum = computed<number[]>(() => {
+  const h = beatVh.value;
+  const total = h.reduce((a, b) => a + b, 0);
+  const D = Math.max(1, total - 100);
+  let cum = 0;
+  return h.map((x) => { const v = Math.max(0, Math.min(1, (cum - 50) / D)); cum += x; return v; });
+});
+const TH = computed(() => (symbolic.value ? TH_N : thNum.value));
+const MID = computed(() => {
+  if (symbolic.value) return MID_N;
+  const t = thNum.value;
+  return t.map((a, i) => { const b = i < 5 ? t[i + 1] : 1; return i === 0 ? 0.02 : a + (b - a) * (i === 5 ? 0.35 : 0.55); });
+});
+const stageTh = computed<number[]>(() => [...thNum.value, 1]);
+const activeBeat = computed(() => { let a = 0; for (let i = 0; i < TH.value.length; i++) if (progress.value >= TH.value[i] - 0.001) a = i; return a; });
 function goStation(i: number) {
   const el = scrolly.value;
   if (!el) return;
   const dist = el.offsetHeight - window.innerHeight;
   const top = window.scrollY + el.getBoundingClientRect().top;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  window.scrollTo({ top: top + MID[i] * dist, behavior: reduce ? "auto" : "smooth" });
+  window.scrollTo({ top: top + MID.value[i] * dist, behavior: reduce ? "auto" : "smooth" });
 }
 
 interface Beat { station: string; eyebrow: string; title: string; body: string; callout?: { k: string; t: string }; scale: string }
@@ -159,7 +185,7 @@ const nBeats: NBeat[] = [
 </script>
 
 <template>
-  <div class="algo">
+  <div class="algo" :class="{ wide: !symbolic }">
     <div class="topbar">
       <div class="bar-row">
         <span class="brand">Quadratic Sieve <span class="brand-sub">· assembly line</span></span>
@@ -187,7 +213,7 @@ const nBeats: NBeat[] = [
       <div class="mono">{{ error ?? "no traces" }} — generate with <code>python3 core/trace.py</code></div>
     </div>
 
-    <div v-else class="scrolly" ref="scrolly">
+    <div v-else class="scrolly" :class="{ numbered: !symbolic }" ref="scrolly">
       <div class="left">
         <template v-if="symbolic">
           <section v-for="(b, i) in nBeats" :key="'n' + b.station" class="beat n" :class="{ active: activeBeat === i }">
@@ -202,7 +228,7 @@ const nBeats: NBeat[] = [
           </section>
         </template>
         <template v-else>
-        <section v-for="(b, i) in beats" :key="b.station" class="beat" :class="{ active: activeBeat === i }">
+        <section v-for="(b, i) in beats" :key="b.station" class="beat numbered" :class="{ active: activeBeat === i }" :style="{ minHeight: beatVh[i] + 'vh' }">
           <div class="beat-in">
             <div class="eyebrow">{{ b.eyebrow }}</div>
             <h2>{{ b.title }}</h2>
@@ -219,7 +245,7 @@ const nBeats: NBeat[] = [
       <div class="right">
         <div class="stagebox">
           <AssemblyN v-if="symbolic" :digits="digits" :progress="progress" :ref11="{ fb: refTrace?.B ?? 25, M: refTrace?.M ?? 26 }" />
-          <AssemblyStage v-else-if="selected" :trace="selected" :progress="progress" />
+          <AssemblyStage v-else-if="selected" :trace="selected" :progress="progress" :th="stageTh" />
         </div>
       </div>
     </div>
@@ -232,6 +258,7 @@ const nBeats: NBeat[] = [
 
 <style scoped>
 .algo { display: flex; flex-direction: column; }
+.algo.wide { margin-inline: calc(50% - min(900px, 50vw - 28px)); }
 .topbar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border-soft); padding: 8px 2px 6px; display: flex; flex-direction: column; gap: 7px; }
 .bar-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .brand { font-weight: 750; font-size: 14px; letter-spacing: -.01em; } .brand-sub { color: var(--text-faint); font-weight: 500; }
@@ -253,6 +280,11 @@ const nBeats: NBeat[] = [
 .scrolly { position: relative; display: grid; grid-template-columns: 38% 62%; gap: 24px; }
 @media (max-width: 820px) { .scrolly { grid-template-columns: 1fr; } .right { display: none; } }
 .left { display: flex; flex-direction: column; }
+.scrolly.numbered { grid-template-columns: minmax(270px, 30%) minmax(0, 1fr); gap: 22px; }
+.beat.numbered { display: block; padding: 12vh 4px 0; }
+.beat.numbered .beat-in { position: sticky; top: 20vh; }
+.beat.numbered h2 { font-size: clamp(20px, 2vw, 28px); } .beat.numbered .body { font-size: 14.5px; }
+@media (max-width: 820px) { .beat.numbered { min-height: 70vh !important; padding-top: 4vh; } .beat.numbered .beat-in { position: static; } }
 .beat { min-height: 88vh; display: flex; align-items: center; padding: 20px 4px; }
 .beat-in { opacity: .4; transform: translateY(8px); transition: opacity .35s ease, transform .35s ease; border-left: 3px solid transparent; padding-left: 16px; }
 .beat.active .beat-in { opacity: 1; transform: none; border-left-color: var(--accent); }
