@@ -35,7 +35,7 @@ from qsp import gf2  # noqa: E402
 from qsp.intmath import isqrt  # noqa: E402
 
 TRACE_SCHEMA_VERSION = 1
-DEFAULT_NS = [119, 99301, 50203957, 10002200057]
+DEFAULT_NS = [119, 99301, 50203957, 10002200057, 62400206200153]
 MAX_DEPS = 64  # first dependencies (spec order) recorded in addition to every basis vector
 SEARCH_LIMIT = 20000  # dependencies tried when looking for the first splitting one
 
@@ -239,7 +239,11 @@ def trace(n: int, vector_id: str | None = None) -> dict:
             "cols": cols,
             "parity_matrix": [row_str(row, cols) for row in matrix],
             "steps": steps,
-            "frames": [[row_str(row, cols) for row in f] for f in frames],
+            # frame s+1 = frame s with these [row, "0/1 string"] replacements (frame 0 is parity_matrix)
+            "frame_deltas": [
+                [[i, row_str(b, cols)] for i, (a, b) in enumerate(zip(f0, f1)) if a != b]
+                for f0, f1 in itertools.pairwise(frames)
+            ],
             "rref": [row_str(row, cols) for row in full],
             "rank": reduced.rank,
             "nullity": nullity,
