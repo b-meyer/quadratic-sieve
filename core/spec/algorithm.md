@@ -28,6 +28,21 @@ visualisation stays valid; v2 only changes *how* relations and dependencies are 
 | 5 | Overflow-free null-space combination: test each basis vector, then XOR combinations; never `1 << nullity` | `3000001570000187` (nullity 32) and `140739635773439` (31) |
 | 6 | Adaptive relation fallback: keep sieving; if the budget runs out, double `B` | premature `failed` / `(1, N)` results |
 
+## Tuning revisions (spec_version 2)
+
+The seven stages and their outputs are unchanged; the *speed* constants and the log representation of stage 3 were
+re-tuned on the 5-seed sweep and the Quick bench (A/B on PyPy 3, 12d-43d):
+
+| Constant | before | after | effect |
+|---|---|---|---|
+| log-sieve slack | `4 + 1.5 · log₂ B` | `4 + 1.1 · log₂ B` | fewer false-positive trial divisions per block |
+| candidate budget per attempt | `2^14 · (|FB| + 16)` | `2^16 · (|FB| + 16)` | an attempt finishes instead of discarding its relations and restarting at `2B` |
+| log accumulators | `float` logs, `T = log₂ Q(s) − slack` | integers `round(log₂ p · 16)`, `T = ceil((floor(log₂ Q(s)) − slack) · 16)` | exact cross-language parity of `relations` / `deps_tried` |
+
+All three are correctness-neutral (stage 3c still verifies smoothness exactly and stage 1's bound may
+be any value), so `spec_version` stays 2; every implementation must use the new values so that
+`B`, `fb_size`, `relations` and `deps_tried` stay identical across languages.
+
 ## 1. Contract
 
 | | |
@@ -89,14 +104,14 @@ Notation: `isqrt` = floor integer square root; `Q(x) = x² − N`; all arithmeti
    Candidates are `x = x₀ + i` with `x₀ = isqrt(N) + 1`, processed in blocks `[s, s + S)`
    (block sizes `1024, 2048, … , 32768`). For each block:
    a. `acc[i] = 0`; for each `p ∈ FB` and each root `ρ ∈ {r_p, p − r_p}` (just `1` for `p = 2`), step
-      `i = (ρ − s) mod p, + p, + 2p, …` and add `log₂ p` to `acc[i]`.
-   b. Threshold `T = log₂ Q(s) − slack` with `slack = 4 + 1.5 · log₂ B` (prime powers are not
+      `i = (ρ − s) mod p, + p, + 2p, …` and add the **scaled integer log** `round(log₂ p · 16)` to `acc[i]` (integer accumulators: no float rounding, so every language sieves the same positions).
+   b. Threshold `T = ceil((floor(log₂ Q(s)) − slack) · 16)` with `slack = 4 + 1.1 · log₂ B` (prime powers are not
       sieved, the slack absorbs them). Only positions with `acc[i] ≥ T` are examined.
    c. For each such `x`, divide `Q(x)` by the factor-base primes. If it reduces to 1 the
       relation `(x, Q(x), e)` is recorded (`e[i]` = exponent of `FB[i]`); otherwise it is dropped.
       Smoothness is verified exactly, so the log threshold can only cost speed, never correctness.
    Relations are consumed in discovery order (increasing `x`). The relation budget per attempt is
-   `2^14 · (|FB| + 16)` candidate positions; when it is exhausted the attempt **widens**:
+   `2^16 · (|FB| + 16)` candidate positions; when it is exhausted the attempt **widens**:
    `B ← 2B` and stages 2–7 restart (**adaptive fallback**, at most 10 doublings, then outcome `failed`).
 
 4. **Parity matrix (bit-packed).** Each relation contributes the column

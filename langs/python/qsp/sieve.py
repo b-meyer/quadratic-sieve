@@ -4,10 +4,14 @@ Stages 1-3 and the online dependency search of stages 4-7:
 
 * Legendre-filtered factor base with one Tonelli-Shanks square root per prime,
 * log-sieve over blocks [x0, x0 + S): step each prime from its two roots, add log2(p),
-  trial-factor only positions whose accumulated log clears the threshold,
+  trial-factor only positions whose accumulated scaled integer log clears the threshold,
 * bit-packed GF(2) elimination reporting dependencies as soon as they appear,
 * basis dependencies are tested first, then XOR combinations (no 1 << nullity),
 * adaptive fallback: when the candidate budget runs out the bound B is doubled.
+
+Stage 1 / stage 3 constants follow the v2 tuning pass (core/spec/algorithm.md): the log-sieve
+threshold uses slack = 4 + 1.1 * log2(B) and each attempt may examine 2^16 * (|FB| + 16)
+candidate positions before the bound is widened.
 """
 
 from __future__ import annotations
@@ -26,6 +30,9 @@ MIN_BOUND = 30
 BOUND_FACTOR = 3.0
 MAX_BOUND_DOUBLINGS = 10
 EXTRA_SLACK_BITS = 4.0
+SLACK_FACTOR = 1.1
+SIEVE_BUDGET_SHIFT = 16
+LOG_SCALE = 16  # log-sieve accumulators are integers: round(log2(p) * LOG_SCALE)
 MAX_COMBINATION_WEIGHT = 3
 MAX_COMBINATIONS_PER_DEPENDENCY = 256
 FIRST_BLOCK = 1 << 10
@@ -63,9 +70,14 @@ def build_factor_base(n: int, bound: int) -> tuple[list[int], list[int]]:
     return primes, roots
 
 
+def scaled_logs(primes: list[int]) -> list[int]:
+    """Stage 3 log table: round(log2(p) * LOG_SCALE) per factor-base prime (integers, identical in every language)."""
+    return [round(math.log2(p) * LOG_SCALE) for p in primes]
+
+
 def _sieve_block(n: int, start: int, size: int, primes, roots, logs, slack: float) -> list[int]:
     """Stage 3 (log sieve): offsets i in [0, size) whose x = start + i accumulates enough log2(p)."""
-    acc = [0.0] * size
+    acc = [0] * size
     for p, r, lp in zip(primes, roots, logs):
         i = (r - start) % p
         if p == 2:
@@ -78,7 +90,7 @@ def _sieve_block(n: int, start: int, size: int, primes, roots, logs, slack: floa
         for pos in range(j, size, p):
             acc[pos] += lp
     q_start = max(start * start - n, 1)
-    threshold = math.log2(q_start) - slack
+    threshold = math.ceil(((q_start.bit_length() - 1) - slack) * LOG_SCALE)
     return [i for i, v in enumerate(acc) if v >= threshold]
 
 
@@ -145,13 +157,13 @@ def _attempt(n: int, bound: int, prof: Profile) -> int | None:
         primes, roots = build_factor_base(n, bound)  # may raise FactorFound
         if not primes:
             return None
-        logs = [math.log2(p) for p in primes]
+        logs = scaled_logs(primes)
         primorial = math.prod(primes)
     finally:
         prof.add("factor_base", t0)
     prof.fb_size = len(primes)
-    slack = EXTRA_SLACK_BITS + 1.5 * math.log2(bound)
-    budget = (1 << 14) * (len(primes) + 16)
+    slack = EXTRA_SLACK_BITS + SLACK_FACTOR * math.log2(bound)
+    budget = (1 << SIEVE_BUDGET_SHIFT) * (len(primes) + 16)
     x0 = isqrt(n) + 1  # n is not a perfect square, so Q(x0) > 0
     basis = IncrementalBasis()
     relations: list[GodelRelation] = []

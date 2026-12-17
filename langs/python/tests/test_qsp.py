@@ -404,10 +404,10 @@ class SpecV2Tests(unittest.TestCase):
 
         n = 7944981602881637
         primes, roots = sieve.build_factor_base(n, 500)
-        logs = [math.log2(p) for p in primes]
+        logs = sieve.scaled_logs(primes)
         primorial = math.prod(primes)
         start, size = isqrt(n) + 1, 4096
-        hits = sieve._sieve_block(n, start, size, primes, roots, logs, 4 + 1.5 * math.log2(500))
+        hits = sieve._sieve_block(n, start, size, primes, roots, logs, 4 + 1.1 * math.log2(500))
         truth = [i for i in range(size) if sieve._factor_over_base((start + i) ** 2 - n, primes, primorial)]
         self.assertTrue(set(truth) <= set(hits))
         self.assertLess(len(hits), size // 4)  # only a small fraction is trial-factored

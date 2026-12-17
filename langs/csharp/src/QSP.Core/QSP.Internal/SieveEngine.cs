@@ -14,6 +14,15 @@ internal static class SieveEngine
     internal const int MinBound = 30;
     internal const double BoundFactor = 3.0;
     internal const double ExtraSlackBits = 4.0;
+
+    /// <summary>Stage 3 log-sieve threshold slack: 4 + 1.1 * log2(B) bits (v2 tuning pass).</summary>
+    internal const double SlackFactor = 1.1;
+
+    /// <summary>Stage 3 candidate budget per attempt: 2^16 * (|FB| + 16) positions (v2 tuning pass).</summary>
+    internal const int SieveBudgetShift = 16;
+
+    /// <summary>Stage 3 log table scale: accumulators hold round(log2(p) * 16) (integers, identical in every language).</summary>
+    internal const int LogScale = 16;
     internal const int FirstBlock = 1 << 10;
     internal const int MaxBlock = 1 << 15;
     internal const int MaxCombinationWeight = 3;
@@ -91,23 +100,23 @@ internal static class SieveEngine
 
         int fb = primes.Length;
         var primeT = new T[fb];
-        var logs = new float[fb];
+        var logs = new int[fb];
         for (int i = 0; i < fb; i++)
         {
             primeT[i] = T.CreateChecked(primes[i]);
-            logs[i] = (float)Math.Log2(primes[i]);
+            logs[i] = (int)Math.Round(Math.Log2(primes[i]) * LogScale, MidpointRounding.ToEven);
         }
         prof.FbSize = fb;
         prof.AddFactorBase(t0);
-        double slack = ExtraSlackBits + 1.5 * Math.Log2(bound);
-        long budget = (1L << 14) * (fb + 16);
+        double slack = ExtraSlackBits + SlackFactor * Math.Log2(bound);
+        long budget = (1L << SieveBudgetShift) * (fb + 16);
         T x0 = T.CreateChecked(Spec2.ISqrt(nBig) + 1); // n is not a perfect square, so Q(x0) > 0
         int words = (fb + 63) >> 6;
         var basis = new Gf2Basis(fb);
         var xs = new List<BigInteger>();
         var exps = new List<int[]>();
         var dependencies = new List<ulong[]>();
-        var acc = new float[MaxBlock];
+        var acc = new int[MaxBlock];
 
         long offset = 0;
         int size = FirstBlock;
@@ -120,7 +129,7 @@ internal static class SieveEngine
             {
                 int p = primes[idx], r = roots[idx];
                 int sm = int.CreateTruncating(start % primeT[idx]);
-                float lp = logs[idx];
+                int lp = logs[idx];
                 int i0 = (r - sm) % p;
                 if (i0 < 0) i0 += p;
                 for (int pos = i0; pos < size; pos += p)
@@ -134,7 +143,7 @@ internal static class SieveEngine
                 }
             }
             T qStart = start * start - n;
-            double threshold = int.CreateChecked(T.Log2(qStart)) - slack;
+            double threshold = Math.Ceiling((int.CreateChecked(T.Log2(qStart)) - slack) * LogScale);
             prof.AddSieve(t0);
             for (int i = 0; i < size; i++)
             {
