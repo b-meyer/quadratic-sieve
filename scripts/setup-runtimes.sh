@@ -5,6 +5,7 @@
 #                                         # (persistent = under $HOME, survives a box reimage; ephemeral = on /)
 #   ./scripts/setup-runtimes.sh           # user-space setup (no sudo): uv Pythons + the python-numpy venv
 #                                         # + JavaScript runtimes (Node.js 20 / 22 LTS, Bun, Deno)
+#                                         # + rustup stable toolchain + x86_64-unknown-linux-musl target
 #   ./scripts/setup-runtimes.sh --system  # also install apt-only compilers (clang, musl-tools) via sudo apt-get
 #
 # Persistent user-space locations used here:
@@ -15,6 +16,8 @@
 #   ~/.local/share/qsp-runtimes/node-22  Node.js 22 LTS (nodejs.org linux tarball, SHA-256 verified)
 #   ~/.bun/bin/bun                     Bun (GitHub release zip)
 #   ~/.deno/bin/deno                   Deno (dl.deno.land release zip)
+#   ~/.rustup, ~/.cargo/bin            rustup + stable toolchain (rust-1.100*) and the musl std target;
+#                                      the system /usr/bin/rustc (1.85) is left untouched
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -38,6 +41,8 @@ tool_label() {
     */qsp-runtimes/node-22/*) echo node-22 ;;
     */.bun/bin/bun) echo bun ;;
     */.deno/bin/deno) echo deno ;;
+    */.cargo/bin/rustup) echo rustup ;;
+    */.cargo/bin/rustc) echo rustc-rustup ;;
     *) echo "$1" ;;
   esac
 }
@@ -70,7 +75,7 @@ PY
   echo "tools:"
   for t in uv gcc clang musl-gcc cargo rustc go node dotnet python3.13 \
            "$HOME/.local/share/qsp-runtimes/node-20/bin/node" "$HOME/.local/share/qsp-runtimes/node-22/bin/node" \
-           "$HOME/.bun/bin/bun" "$HOME/.deno/bin/deno"; do
+           "$HOME/.bun/bin/bun" "$HOME/.deno/bin/deno" "$HOME/.cargo/bin/rustup" "$HOME/.cargo/bin/rustc"; do
     p="$(command -v "$t" 2>/dev/null || true)"
     if [ -n "$p" ]; then
       case "$(readlink -f "$p")" in "$HOME"/*) s=persistent ;; *) s=ephemeral ;; esac
@@ -193,6 +198,33 @@ else
   install_bun || true
   install_deno || true
 fi
+
+# --- Rust toolchains (persistent, user-space rustup; system /usr/bin/rustc untouched) -------------
+RUSTUP_BIN="$HOME/.cargo/bin/rustup"
+MUSL_TARGET=x86_64-unknown-linux-musl
+
+echo "== Rust toolchains (rustup stable + $MUSL_TARGET) =="
+if [ -x "$RUSTUP_BIN" ]; then
+  echo "  rustup: present ($("$RUSTUP_BIN" --version 2>/dev/null | head -1) at $RUSTUP_BIN)"
+elif command -v curl >/dev/null 2>&1; then
+  echo "  rustup: installing stable into $HOME/.rustup + $HOME/.cargo (no PATH changes)"
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain stable >/dev/null     || echo "  rustup: install failed" >&2
+else
+  echo "  rustup: curl not found; install rustup manually (https://rustup.rs)" >&2
+fi
+if [ -x "$RUSTUP_BIN" ]; then
+  if "$RUSTUP_BIN" toolchain list 2>/dev/null | grep -q '^stable'; then
+    echo "  stable: present ($("$HOME/.cargo/bin/rustc" --version))"
+  else
+    "$RUSTUP_BIN" toolchain install stable --profile default && echo "  stable: installed"
+  fi
+  if "$RUSTUP_BIN" target list --installed --toolchain stable 2>/dev/null | grep -qx "$MUSL_TARGET"; then
+    echo "  $MUSL_TARGET: present"
+  else
+    "$RUSTUP_BIN" target add --toolchain stable "$MUSL_TARGET" && echo "  $MUSL_TARGET: installed"
+  fi
+fi
+if [ -x /usr/bin/rustc ]; then echo "  system: $(/usr/bin/rustc --version) at /usr/bin/rustc (base image)"; fi
 
 if [ "$MODE" = system ]; then
   echo "== apt compilers ($APT_COMPILERS) =="

@@ -110,7 +110,8 @@ const FIXED: Record<string, string> = {
   "csharp-net10": "--rt-net10",
   "csharp-net11": "--rt-net11",
   csharp: "--rt-net10", // legacy key: those runs used .NET 10
-  rust: "--rt-rust",
+  rust: "--rt-rust", // recorded runs before the rust -> rust-1.100 rename
+  "rust-1.100": "--rt-rust",
   c: "--rt-c", // recorded runs before the c -> c-gcc14 rename
   "c-gcc14": "--rt-c",
   go: "--rt-go",
