@@ -165,9 +165,29 @@ def _exe_exists(exe: str, cwd: Path) -> bool:
     return shutil.which(exe) is not None
 
 
+ENTRY_SUFFIXES = (".dll", ".mjs", ".js", ".cjs", ".ts", ".py", ".jar")
+# Launcher subcommands that precede the script (e.g. "deno run --quiet qsp.mjs").
+LAUNCHER_SUBCOMMANDS = {"run"}
+
+
+def _entrypoint_arg(cmd) -> str | None:
+    """The script / assembly a launcher runs, if cmd names one: the first argument after cmd[0], skipping
+    launcher subcommands ("run") and flags ("--quiet"). None when that argument is not a file-like entrypoint
+    (e.g. "python -m qsp", or a compiled binary invoked directly)."""
+    for arg in cmd[1:]:
+        if arg in LAUNCHER_SUBCOMMANDS:
+            continue
+        if arg.startswith("-"):
+            continue
+        if arg.endswith(ENTRY_SUFFIXES) or os.sep in arg:
+            return arg
+        return None
+    return None
+
+
 def is_target_available(target: dict, repo_root: Path | str | None = None) -> tuple[bool, str]:
     """(available, reason). Checks cmd[0] (PATH or filesystem, relative to the target cwd) and, for launchers
-    such as dotnet / node / python running a script or assembly given as cmd[1], that entrypoint file."""
+    such as dotnet / node / bun / 'deno run' running a script or assembly, that entrypoint file."""
     root = Path(repo_root or ROOT)
     cmd = target.get("cmd")
     if not cmd:
@@ -181,12 +201,12 @@ def is_target_available(target: dict, repo_root: Path | str | None = None) -> tu
         if not hint and target.get("install"):
             hint = f"; install with: {target['install']}"
         return False, f"executable not found: {exe}{hint}"
-    if len(cmd) > 1 and not cmd[1].startswith("-"):
-        entry = Path(cmd[1]) if os.path.isabs(cmd[1]) else cwd / cmd[1]
-        looks_like_file = cmd[1].endswith((".dll", ".mjs", ".js", ".cjs", ".py", ".jar")) or os.sep in cmd[1]
-        if looks_like_file and not entry.is_file():
+    entry_arg = _entrypoint_arg(cmd)
+    if entry_arg is not None:
+        entry = Path(entry_arg) if os.path.isabs(entry_arg) else cwd / entry_arg
+        if not entry.is_file():
             hint = f"; build with: {target['build']}" if target.get("build") else ""
-            return False, f"entrypoint not found: {target.get('cwd', '.')}/{cmd[1]}{hint}"
+            return False, f"entrypoint not found: {target.get('cwd', '.')}/{entry_arg}{hint}"
     launcher = Path(exe).name
     if launcher.startswith("dotnet") and str(target.get("runtime") or "").startswith("net"):
         major = str(target["runtime"])[3:].split(".")[0]
