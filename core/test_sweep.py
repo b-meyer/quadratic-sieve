@@ -186,8 +186,9 @@ class SweepCli(unittest.TestCase):
         self.assertEqual(full.returncode, 0, full.stderr)
         self.assertIn("best target per language family", full.stdout)
         quick = self.run_cli("--quick", "--select")
-        self.assertIn("quick selection (13)", quick.stdout)
-        self.assertIn("all selection (13)", self.run_cli("--all", "--select").stdout)
+        n = len(registry.load_languages())
+        self.assertIn(f"quick selection ({n})", quick.stdout)
+        self.assertIn(f"all selection ({n})", self.run_cli("--all", "--select").stdout)
 
     def test_exclusive_flags_and_record(self):
         self.assertEqual(self.run_cli("--all", "--headline", "--select").returncode, 2)
