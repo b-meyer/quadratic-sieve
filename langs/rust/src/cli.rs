@@ -83,7 +83,7 @@ pub fn solve_json(raw: &str) -> (String, i32) {
 
     match factor_with_profile(&n, &mut prof) {
         Ok(res) => {
-            let elapsed_ms = ((start.elapsed().as_secs_f64() * 1000.0) * 1000.0).round() / 1000.0;
+            let elapsed_ms = ((start.elapsed().as_secs_f64() * 1000.0) * 1_000_000.0).round() / 1_000_000.0;
             let status = if res.is_trivial() { "prime" } else { "factored" };
             let (g_ms, fb_ms, s_ms, gf2_ms, ex_ms) = prof.stage_ms_tuple();
             let json = format!(

@@ -90,16 +90,16 @@ static (Dictionary<string, object?> payload, int code) Solve(string raw)
         ["status"] = trivial ? "prime" : "factored",
         ["p"] = p.ToString(CultureInfo.InvariantCulture),
         ["q"] = q.ToString(CultureInfo.InvariantCulture),
-        ["elapsed_ms"] = Math.Round(elapsedMs, 3),
+        ["elapsed_ms"] = Math.Round(elapsedMs, 6),
         ["stats"] = new Dictionary<string, object?>
         {
             ["stage_ms"] = new Dictionary<string, object?>
             {
-                ["guards"] = Math.Round(profile.GuardsMs, 4),
-                ["factor_base"] = Math.Round(profile.FactorBaseMs, 4),
-                ["sieve"] = Math.Round(profile.SieveMs, 4),
-                ["gf2"] = Math.Round(profile.Gf2Ms, 4),
-                ["extract"] = Math.Round(profile.ExtractMs, 4),
+                ["guards"] = Math.Round(profile.GuardsMs, 6),
+                ["factor_base"] = Math.Round(profile.FactorBaseMs, 6),
+                ["sieve"] = Math.Round(profile.SieveMs, 6),
+                ["gf2"] = Math.Round(profile.Gf2Ms, 6),
+                ["extract"] = Math.Round(profile.ExtractMs, 6),
             },
             ["counters"] = new Dictionary<string, object?>
             {

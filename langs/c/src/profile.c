@@ -31,5 +31,5 @@ void profile_add(Profile *p, ProfileStage stage, uint64_t start_ns) {
 }
 
 double ns_to_ms_4(uint64_t ns) {
-    return round(((double)ns / 1e6) * 10000.0) / 10000.0;
+    return round(((double)ns / 1e6) * 1000000.0) / 1000000.0;
 }

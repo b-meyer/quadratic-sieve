@@ -187,7 +187,7 @@ int solve_and_print_json(const char *raw, FILE *out) {
     uint64_t elapsed_ns = now_ns() - t_start;
 
     if (st == QSP_OK) {
-        double elapsed_ms = round(((double)elapsed_ns / 1e6) * 1000.0) / 1000.0;
+        double elapsed_ms = round(((double)elapsed_ns / 1e6) * 1000000.0) / 1000000.0;
         char *ns = bu_to_dec(&res.n);
         char *ps = bu_to_dec(&res.p);
         char *qs = bu_to_dec(&res.q);
