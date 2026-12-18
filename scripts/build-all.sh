@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 # One family per line: family|compiler probe|build command (run in the family's cwd)
-FAMILIES="c|gcc|./build.sh build
+FAMILIES="c|gcc|./build.sh all
 rust|cargo|./build.sh
 go|go|./build.sh
 csharp|dotnet|./build.sh"

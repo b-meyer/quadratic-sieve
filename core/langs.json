@@ -20,6 +20,11 @@
     "js": {
       "cwd": "langs/js",
       "notes": "Pure JavaScript with native BigInt, zero external dependencies; the identical langs/js/qsp.mjs runs on Node.js, Bun and Deno. Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve."
+    },
+    "c": {
+      "cwd": "langs/c",
+      "build": "./build.sh all",
+      "notes": "Native compiled zero-dependency C17 (-O3 -flto); Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve with Granlund-Montgomery exact divisibility and i128/u64 fast paths. The identical langs/c/src/*.c is compiled by every C variant (GCC 14, GCC 14 -march=native, Clang, static musl); './build.sh all' builds each variant whose compiler is installed into bin/qsp-cli-<variant>."
     }
   },
   "languages": {
@@ -148,17 +153,43 @@
       "build": "./build.sh",
       "notes": "Native compiled Rust (rustc 1.85, release LTO); Spec v3 SIQS + 1LP + Phase 3 byte sieve with i128/u64 fast paths."
     },
-    "c": {
+    "c-gcc14": {
       "family": "c",
       "label": "C (GCC 14)",
       "runtime": "gcc-14",
       "headline": true,
-      "cwd": "langs/c",
       "cmd": [
-        "./bin/qsp-cli"
+        "./bin/qsp-cli-gcc14"
+      ]
+    },
+    "c-gcc14-native": {
+      "family": "c",
+      "label": "C (GCC 14 native)",
+      "runtime": "gcc-14-native",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-gcc14-native"
+      ]
+    },
+    "c-clang": {
+      "family": "c",
+      "label": "C (Clang)",
+      "runtime": "clang",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-clang"
       ],
-      "build": "./build.sh build",
-      "notes": "Native compiled zero-dependency C17 (gcc 14.2, -O3 -flto); Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve with Granlund-Montgomery exact divisibility and i128/u64 fast paths."
+      "install": "./scripts/setup-runtimes.sh --system   # apt: clang"
+    },
+    "c-musl": {
+      "family": "c",
+      "label": "C (musl)",
+      "runtime": "musl",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-musl"
+      ],
+      "install": "./scripts/setup-runtimes.sh --system   # apt: musl-tools"
     },
     "go": {
       "family": "go",
