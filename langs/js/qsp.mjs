@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// QSP — Quadratic Sieve (Spec v3: SIQS + 1LP + Phase 3 byte sieve) in pure Node.js.
+// QSP — Quadratic Sieve (Spec v3: SIQS + 1LP + Phase 3 byte sieve) in pure JavaScript (Node.js, Bun, Deno).
 // Port of langs/python/qsp (zero dependencies; native BigInt). CLI: core/spec/cli.md.
 
 import { readFileSync } from "node:fs";
@@ -854,8 +854,20 @@ export function solve(raw) {
   }
 }
 
+/** Runtime name + version actually executing this file, e.g. "node v24.24.0", "bun 1.4.5", "deno 2.9.9". */
+function runtimeVersion() {
+  if (typeof Deno !== "undefined" && Deno.version?.deno) return `deno ${Deno.version.deno}`;
+  if (typeof Bun !== "undefined" && Bun.version) return `bun ${Bun.version}`;
+  if (process.versions?.node) return `node ${process.version}`;
+  return "unknown JavaScript runtime";
+}
+
 async function main() {
   const args = process.argv.slice(2);
+  if (args.length === 1 && args[0] === "--version") {
+    process.stdout.write(runtimeVersion() + "\n");
+    return 0;
+  }
   if (args.length === 1 && args[0] === "--batch") {
     const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
     for await (const line of rl) {
@@ -866,7 +878,7 @@ async function main() {
     return 0;
   }
   if (args.length > 1) {
-    process.stderr.write("usage: node qsp.mjs [N | --batch]   (reads N from stdin when omitted)\n");
+    process.stderr.write("usage: <js-runtime> qsp.mjs [N | --batch | --version]   (reads N from stdin when omitted)\n");
     return 2;
   }
   const raw = args.length === 1 ? args[0] : readFileSync(0, "utf8");

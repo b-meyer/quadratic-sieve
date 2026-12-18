@@ -98,6 +98,41 @@ class HeadlineAndAvailability(unittest.TestCase):
             self.assertIn("entrypoint not found", why)
 
 
+class JsRuntimes(unittest.TestCase):
+    JS = ("js", "js-node20", "js-node22", "js-bun", "js-deno")
+
+    def test_js_family_defaults_and_targets(self):
+        langs = registry.load_languages(discover=False)
+        for name in self.JS:
+            self.assertIn(name, langs)
+            self.assertEqual(langs[name]["family"], "js")
+            self.assertEqual(langs[name]["cwd"], "langs/js")
+            self.assertEqual(langs[name]["cmd"][-1], "qsp.mjs")
+        self.assertEqual([n for n in self.JS if langs[n]["headline"]], ["js"])
+        self.assertEqual(langs["js"]["cmd"][0], "node")
+        self.assertEqual(langs["js-deno"]["cmd"][1:3], ["run", "--quiet"])
+        for name in self.JS[1:]:
+            self.assertTrue(langs[name]["cmd"][0].startswith(os.path.expanduser("~") + "/"), name)
+
+    def test_entrypoint_arg_skips_launcher_subcommand_and_flags(self):
+        self.assertEqual(registry._entrypoint_arg(["node", "qsp.mjs"]), "qsp.mjs")
+        self.assertEqual(registry._entrypoint_arg(["bun", "qsp.mjs"]), "qsp.mjs")
+        self.assertEqual(registry._entrypoint_arg(["deno", "run", "--quiet", "qsp.mjs"]), "qsp.mjs")
+        self.assertEqual(registry._entrypoint_arg(["dotnet", "QSP.Cli/bin/Release/net8.0/QSP.Cli.dll"]),
+                         "QSP.Cli/bin/Release/net8.0/QSP.Cli.dll")
+        self.assertIsNone(registry._entrypoint_arg(["python3", "-m", "qsp"]))
+        self.assertIsNone(registry._entrypoint_arg(["./bin/qsp-cli"]))
+
+    def test_deno_missing_entrypoint_is_reported(self):
+        ok, why = registry.is_target_available({"cwd": "langs/js", "cmd": [sys.executable, "run", "--quiet", "nope.mjs"]})
+        self.assertFalse(ok)
+        self.assertIn("entrypoint not found", why)
+        ok, why = registry.is_target_available({"cwd": "langs/js", "cmd": ["/definitely/not/here/deno", "run", "--quiet", "qsp.mjs"],
+                                                "install": "./scripts/setup-runtimes.sh"})
+        self.assertFalse(ok)
+        self.assertIn("install with: ./scripts/setup-runtimes.sh", why)
+
+
 class Cli(unittest.TestCase):
     def run_cli(self, script, *args, path=None):
         env = dict(os.environ)

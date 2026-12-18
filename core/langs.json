@@ -16,6 +16,10 @@
         "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
       },
       "build": "./build.sh"
+    },
+    "js": {
+      "cwd": "langs/js",
+      "notes": "Pure JavaScript with native BigInt, zero external dependencies; the identical langs/js/qsp.mjs runs on Node.js, Bun and Deno. Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve."
     }
   },
   "languages": {
@@ -173,12 +177,56 @@
       "label": "JavaScript (Node.js 24)",
       "runtime": "node-24",
       "headline": true,
-      "cwd": "langs/js",
       "cmd": [
         "node",
         "qsp.mjs"
+      ]
+    },
+    "js-node20": {
+      "family": "js",
+      "label": "JavaScript (Node.js 20)",
+      "runtime": "node-20",
+      "headline": false,
+      "cmd": [
+        "~/.local/share/qsp-runtimes/node-20/bin/node",
+        "qsp.mjs"
       ],
-      "notes": "Pure Node.js with native BigInt, zero external dependencies; Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve."
+      "install": "./scripts/setup-runtimes.sh"
+    },
+    "js-node22": {
+      "family": "js",
+      "label": "JavaScript (Node.js 22)",
+      "runtime": "node-22",
+      "headline": false,
+      "cmd": [
+        "~/.local/share/qsp-runtimes/node-22/bin/node",
+        "qsp.mjs"
+      ],
+      "install": "./scripts/setup-runtimes.sh"
+    },
+    "js-bun": {
+      "family": "js",
+      "label": "JavaScript (Bun)",
+      "runtime": "bun",
+      "headline": false,
+      "cmd": [
+        "~/.bun/bin/bun",
+        "qsp.mjs"
+      ],
+      "install": "./scripts/setup-runtimes.sh"
+    },
+    "js-deno": {
+      "family": "js",
+      "label": "JavaScript (Deno)",
+      "runtime": "deno",
+      "headline": false,
+      "cmd": [
+        "~/.deno/bin/deno",
+        "run",
+        "--quiet",
+        "qsp.mjs"
+      ],
+      "install": "./scripts/setup-runtimes.sh"
     }
   }
 }
