@@ -4,7 +4,7 @@ import type { Run, SweepDoc } from "../../metrics";
 import { fmtRatio, langColors } from "../../metrics";
 import type { Metric, Source } from "../../sweepData";
 import { activeLangs, describeTiers, ratioSeries, samplesFor } from "../../sweepData";
-import { linearScale, logScale, polyline } from "../../chart";
+import { linearScale, logScale, niceTicks, polyline } from "../../chart";
 import { langLabel, preferredBaseline, runtimeView } from "../../runtimes";
 
 const props = defineProps<{ run: Run | null; sweep: SweepDoc | null; langs: string[]; source: Source; metric: Metric }>();
@@ -37,16 +37,39 @@ const digitsDomain = computed(() => {
   if (!Number.isFinite(lo)) return [0, 1] as const;
   return lo === hi ? ([lo - 1, hi + 1] as const) : ([lo, hi] as const);
 });
-// Symmetric log axis around 1.0x.
-const span = computed(() => {
-  let m = 2;
-  for (const l of others.value) for (const p of series.value[l]) m = Math.max(m, p.max, 1 / p.min);
-  const steps = [2, 5, 10, 20, 50, 100, 200, 500, 1000];
-  return steps.find((s) => s >= m * 1.1) ?? m;
+// Log axis fitted to the plotted data (median lines and min-max bands) instead of a range symmetric around 1x,
+// so a view whose ratios all sit far from 1x (e.g. C at 20x-80x) doesn't waste most of the plot height.
+const dataExtent = computed(() => {
+  let lo = Infinity, hi = 0;
+  for (const l of others.value) for (const p of series.value[l]) {
+    for (const v of [p.min, p.med, p.max]) if (v > 0 && Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  }
+  return Number.isFinite(lo) && hi > 0 ? ([lo, hi] as const) : ([0.5, 2] as const);
 });
+const yDomain = computed(() => {
+  const [lo, hi] = dataExtent.value;
+  const lLo = Math.log(lo), lHi = Math.log(hi);
+  // Symmetric multiplicative padding: ~14% of the data's log span on each side, at least x1.06.
+  const pad = Math.max((lHi - lLo) * 0.14, Math.log(1.06));
+  return [Math.exp(lLo - pad), Math.exp(lHi + pad)] as const;
+});
+const showOne = computed(() => yDomain.value[0] <= 1 && 1 <= yDomain.value[1]);
 const x = computed(() => linearScale(digitsDomain.value[0], digitsDomain.value[1], M.l, W - M.r));
-const y = computed(() => logScale(1 / span.value, span.value, M.t + plotH, M.t));
-const yTicks = computed(() => [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].filter((t) => t >= 1 / span.value * 0.999 && t <= span.value * 1.001));
+const y = computed(() => logScale(yDomain.value[0], yDomain.value[1], M.t + plotH, M.t));
+const yTicks = computed(() => {
+  const [lo, hi] = yDomain.value;
+  const inside = (t: number) => t >= lo * 0.999 && t <= hi * 1.001;
+  const logC: number[] = [];
+  for (let e = Math.floor(Math.log10(lo)) - 1; e <= Math.ceil(Math.log10(hi)) + 1; e++) for (const m of [1, 2, 5]) logC.push(Number((m * Math.pow(10, e)).toPrecision(12)));
+  const lt = logC.filter(inside);
+  // Narrow ranges (less than ~half a decade of ticks) get evenly spaced linear ticks instead.
+  if (lt.length >= 3) return lt;
+  const lin = niceTicks(lo, hi, 6).filter(inside);
+  return lin.length >= 2 ? lin : lt;
+});
+function fmtRatioTick(t: number): string {
+  return t >= 1000 ? t.toLocaleString() : Number(t.toPrecision(3)).toString();
+}
 const xTicks = computed(() => {
   const [lo, hi] = digitsDomain.value;
   // Quick bench: tick exactly the sparse anchor digits (every-other-digit ticks would miss odd anchors such as 39d).
@@ -114,10 +137,10 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
     </div>
 
     <svg v-if="others.length && series[others[0]]?.length" class="chart-svg" :viewBox="`0 0 ${W} ${H}`" @mousemove="onMove" @mouseleave="tip.show = false">
-      <rect :x="M.l" :y="M.t" :width="plotW" :height="y(1) - M.t" fill="var(--fail)" opacity="0.04" />
-      <rect :x="M.l" :y="y(1)" :width="plotW" :height="M.t + plotH - y(1)" fill="var(--pass)" opacity="0.05" />
+      <rect :x="M.l" :y="M.t" :width="plotW" :height="Math.max(0, Math.min(y(1), M.t + plotH) - M.t)" fill="var(--fail)" opacity="0.04" />
+      <rect :x="M.l" :y="Math.max(M.t, Math.min(y(1), M.t + plotH))" :width="plotW" :height="Math.max(0, M.t + plotH - Math.max(M.t, Math.min(y(1), M.t + plotH)))" fill="var(--pass)" opacity="0.05" />
       <line v-for="t in yTicks" :key="'g' + t" class="grid-line" :x1="M.l" :x2="W - M.r" :y1="y(t)" :y2="y(t)" />
-      <text v-for="t in yTicks" :key="'yt' + t" class="axis-text" :x="M.l - 8" :y="y(t) + 3" text-anchor="end">{{ t }}×</text>
+      <text v-for="t in yTicks" :key="'yt' + t" class="axis-text" :x="M.l - 8" :y="y(t) + 3" text-anchor="end">{{ fmtRatioTick(t) }}×</text>
       <text v-for="t in xTicks" :key="'xt' + t" class="axis-text" :x="x(t)" :y="M.t + plotH + 16" text-anchor="middle">{{ t }}</text>
       <text class="axis-title" :x="M.l + plotW / 2" :y="H - 6" text-anchor="middle">digits of N</text>
       <text class="axis-title" :x="-(M.t + plotH / 2)" :y="13" transform="rotate(-90)" text-anchor="middle">time ratio (log)</text>
@@ -125,8 +148,10 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
       <text class="axis-text" :x="W - M.r - 6" :y="M.t + plotH - 6" text-anchor="end">faster than {{ langLabel(baseline) }}</text>
       <line class="axis-line" :x1="M.l" :x2="M.l" :y1="M.t" :y2="M.t + plotH" />
       <line class="axis-line" :x1="M.l" :x2="W - M.r" :y1="M.t + plotH" :y2="M.t + plotH" />
-      <line :x1="M.l" :x2="W - M.r" :y1="y(1)" :y2="y(1)" :stroke="colors[baseline]" stroke-width="2" stroke-dasharray="6 4" />
-      <text :x="W - M.r - 6" :y="y(1) - 6" text-anchor="end" class="axis-title" style="fill: var(--text)">1.0× = {{ langLabel(baseline) }}</text>
+      <template v-if="showOne">
+        <line :x1="M.l" :x2="W - M.r" :y1="y(1)" :y2="y(1)" :stroke="colors[baseline]" stroke-width="2" stroke-dasharray="6 4" />
+        <text :x="W - M.r - 6" :y="y(1) - 6" text-anchor="end" class="axis-title" style="fill: var(--text)">1.0× = {{ langLabel(baseline) }}</text>
+      </template>
 
       <template v-for="l in others" :key="l">
         <polygon :points="band(l)" :fill="colors[l]" opacity="0.16" />
