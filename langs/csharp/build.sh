@@ -4,14 +4,12 @@
 #
 #   ./build.sh                 # framework-dependent net8.0 .. net11.0 -> QSP.Cli/bin/Release/<tfm>/ (default; unchanged paths)
 #   ./build.sh <variant>       # one variant: net8 | net9 | net10 | net11
-#                                          net8-r2r | net9-r2r | net10-r2r | net11-r2r   (ReadyToRun, framework-dependent)
 #                                          net8-aot | net9-aot | net10-aot | net11-aot   (NativeAOT, linux-x64)
 #   ./build.sh all             # every variant above whose SDK / prerequisites are installed (others are skipped)
 #   ./build.sh --no-restore    # extra '-...' args are passed through to dotnet
 #
 # Outputs:
 #   netN       QSP.Cli/bin/Release/netN.0/QSP.Cli.dll      run with: dotnet QSP.Cli/bin/Release/netN.0/QSP.Cli.dll
-#   netN-r2r   bin/variants/netN-r2r/QSP.Cli               apphost + ReadyToRun images (DOTNET_ReadyToRun=0 falls back to JIT)
 #   netN-aot   bin/variants/netN-aot/QSP.Cli               self-contained native executable
 #
 # deps.json fix: 'dotnet build QSP.sln -c Release' could leave QSP.Cli/bin/Release/<tfm>/QSP.Cli.deps.json without
@@ -34,7 +32,7 @@ if [ -z "$DOTNET" ]; then
 fi
 
 TFMS="8 9 10 11"
-VARIANTS="net8 net9 net10 net11 net8-r2r net9-r2r net10-r2r net11-r2r net8-aot net9-aot net10-aot net11-aot"
+VARIANTS="net8 net9 net10 net11 net8-aot net9-aot net10-aot net11-aot"
 RID="linux-$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')"
 AOT_LIBS="${QSP_NATIVEAOT_LIBS:-$HOME/.local/share/qsp-runtimes/nativeaot-libs}"
 CLI=QSP.Cli/QSP.Cli.csproj
@@ -88,17 +86,6 @@ build_fd() {  # framework-dependent netN.0
   report "csharp-net$n" "$dir/QSP.Cli.dll" "$DOTNET" "$dir/QSP.Cli.dll"
 }
 
-build_r2r() {
-  n="$1"; tfm="net$n.0"; dir="bin/variants/net$n-r2r"
-  sdk_for "$n" || { skip "csharp-net$n-r2r" "no .NET SDK >= $n installed"; return 0; }
-  runtime_for "$n" || { skip "csharp-net$n-r2r" ".NET $n runtime not installed"; return 0; }
-  rm -rf "$dir"
-  # shellcheck disable=SC2086
-  "$DOTNET" publish "$CLI" -c Release -f "$tfm" -r "$RID" --self-contained false -p:PublishReadyToRun=true -o "$dir" $PASSTHRU >/dev/null
-  deps_ok "$dir" || { echo "csharp-net$n-r2r: $dir lacks QSP.Core in deps.json" >&2; return 1; }
-  report "csharp-net$n-r2r" "$dir/QSP.Cli" "$dir/QSP.Cli"
-}
-
 # aot_library_path: prints "" when the system linker finds -lz, the persistent lib dir when that provides it,
 # or returns 1 when neither does. Probed once per invocation with the C compiler NativeAOT links through.
 AOT_LIBPATH_CHECKED=""
@@ -141,7 +128,6 @@ build_aot() {
 run_variant() {
   case "$1" in
     net8|net9|net10|net11) build_fd "${1#net}" ;;
-    net8-r2r|net9-r2r|net10-r2r|net11-r2r) v="${1#net}"; build_r2r "${v%-r2r}" ;;
     net8-aot|net9-aot|net10-aot|net11-aot) v="${1#net}"; build_aot "${v%-aot}" ;;
     *) echo "unknown variant: $1 (expected one of: $VARIANTS)" >&2; return 2 ;;
   esac

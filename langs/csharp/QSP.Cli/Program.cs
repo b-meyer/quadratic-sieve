@@ -16,7 +16,7 @@ using QSP;
 const int ExitOk = 0, ExitFailed = 1, ExitInvalid = 2;
 
 // --version: the runtime actually executing this build (e.g. ".NET 11.0.1"), the TFM it was built for,
-// and, for NativeAOT builds, "NativeAOT". Works on every variant (framework-dependent, ReadyToRun, NativeAOT).
+// and, for NativeAOT builds, "NativeAOT". Works on every variant (framework-dependent JIT, NativeAOT).
 if (args.Length == 1 && (args[0] == "--version" || args[0] == "-V"))
 {
     Console.Out.WriteLine(VersionString());
