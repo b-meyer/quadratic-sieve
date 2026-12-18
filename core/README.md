@@ -21,3 +21,20 @@ python3 core/verify.py --tier standard --json t.json  # heavy vectors, machine-r
 When the algorithm changes, update `spec/` (bump `spec_version`), then `vectors/` if the
 inputs change, then every language, ideally in one commit so history shows the abstract
 change next to the concrete ports.
+
+## Runtime registry
+
+`langs.json` may define top-level `families` defaults (`cwd`, `env`, `build`, `notes`, ...); each target inherits its
+family's defaults and overrides any key (`env` dicts merge). `registry.py` is the shared loader used by `verify.py`,
+`sweep.py` and `scripts/`: it merges those defaults, expands `~` / `$HOME` in `cmd`, resolves `uv:<request>`
+(e.g. `uv:cpython-3.12`, `uv:pypy-3.11`) to the uv-managed interpreter, and tries optional `cmd_fallback` commands when
+`cmd[0]` is missing. `--headline` in `sweep.py` is every target flagged `"headline": true`.
+
+```
+python3 core/verify.py --list                 # targets + availability
+python3 core/verify.py --tier all --skip-missing   # skip unavailable runtimes with a one-line reason
+python3 core/registry.py                      # availability + persistent (/home/box, /workspace) vs ephemeral (/) storage
+./scripts/build-all.sh                        # build all compiled targets whose compiler is installed
+./scripts/setup-runtimes.sh [--check|--system] # user-space runtimes + ~/.local/share/qsp-venvs/numpy
+python3 -m unittest discover -s core -p 'test_*.py'
+```

@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Unit tests for core/registry.py and the --list / --skip-missing handling in verify.py / sweep.py.
+
+  python3 -m unittest discover -s core -p 'test_*.py'
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+CORE = Path(__file__).resolve().parent
+sys.path.insert(0, str(CORE))
+import registry  # noqa: E402
+
+
+def write_registry(tmp: Path, doc: dict) -> Path:
+    p = tmp / "langs.json"
+    p.write_text(json.dumps(doc))
+    return p
+
+
+class FamilyDefaults(unittest.TestCase):
+    def test_family_defaults_merge_and_target_overrides(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = write_registry(Path(d), {
+                "families": {"python": {"cwd": "langs/python", "env": {"A": "1", "B": "1"}, "notes": "fam"}},
+                "languages": {
+                    "a": {"family": "python", "cmd": ["python3"], "env": {"B": "2"}},
+                    "b": {"family": "python", "cmd": ["python3"], "cwd": "langs/other", "notes": "own"},
+                    "c": {"family": "other", "cmd": ["python3"]},
+                },
+            })
+            langs = registry.load_languages(p, discover=False)
+        self.assertEqual(langs["a"]["cwd"], "langs/python")
+        self.assertEqual(langs["a"]["env"], {"A": "1", "B": "2"})
+        self.assertEqual(langs["a"]["notes"], "fam")
+        self.assertEqual(langs["b"]["cwd"], "langs/other")
+        self.assertEqual(langs["b"]["notes"], "own")
+        self.assertNotIn("cwd", langs["c"])
+
+    def test_checked_in_registry_is_complete(self):
+        langs = registry.load_languages(discover=False)
+        for name in ("python-3.12", "python-3.13", "python-3.14", "python-pypy3", "python-numpy", "csharp-net8",
+                     "csharp-net9", "csharp-net10", "csharp-net11", "rust", "c", "go", "js"):
+            self.assertIn(name, langs)
+            for key in ("family", "label", "runtime", "headline", "cwd", "cmd"):
+                self.assertIn(key, langs[name], f"{name} missing {key}")
+        self.assertEqual(langs["csharp-net8"]["build"], "./build.sh")
+        self.assertEqual(langs["python-3.12"]["env"], {"PYTHONDONTWRITEBYTECODE": "1"})
+        self.assertEqual(langs["python-numpy"]["cwd"], "langs/python-numpy")
+
+
+class Paths(unittest.TestCase):
+    def test_expand_home(self):
+        home = os.path.expanduser("~")
+        self.assertEqual(registry.expand_path("~/x"), home + "/x")
+        self.assertEqual(registry.expand_path("$HOME/x"), home + "/x")
+        self.assertEqual(registry.expand_path("${HOME}/x"), home + "/x")
+        self.assertEqual(registry.expand_path("/usr/bin/python3"), "/usr/bin/python3")
+
+    def test_uv_resolution(self):
+        for req in ("cpython-3.12", "cpython-3.14", "pypy-3.11"):
+            found = registry.resolve_uv(req)
+            if found is None:
+                self.skipTest(f"{req} not installed")
+            self.assertTrue(Path(found).exists(), found)
+
+    def test_uv_missing_returns_none(self):
+        self.assertIsNone(registry.resolve_uv("cpython-0.0"))
+
+
+class HeadlineAndAvailability(unittest.TestCase):
+    def test_headline_from_flag(self):
+        doc = {"languages": {"x": {"cmd": ["a"], "headline": True}, "y": {"cmd": ["a"], "headline": False},
+                             "z": {"cmd": None, "headline": True}, "w": {"cmd": ["a"], "headline": True}}}
+        self.assertEqual(registry.headline_targets(doc), ["x", "w"])
+        langs = registry.load_languages(discover=False)
+        self.assertEqual(registry.headline_targets(langs), [n for n, s in langs.items() if s.get("headline") is True])
+
+    def test_availability(self):
+        ok, _ = registry.is_target_available({"cwd": ".", "cmd": ["python3"]})
+        self.assertTrue(ok)
+        ok, why = registry.is_target_available({"cwd": ".", "cmd": ["/definitely/not/here"]})
+        self.assertFalse(ok)
+        self.assertIn("not found", why)
+        ok, why = registry.is_target_available({"cwd": ".", "cmd": None})
+        self.assertFalse(ok)
+        if shutil.which("node"):
+            ok, why = registry.is_target_available({"cwd": "langs/js", "cmd": ["node", "nope.mjs"]})
+            self.assertFalse(ok)
+            self.assertIn("entrypoint not found", why)
+
+
+class Cli(unittest.TestCase):
+    def run_cli(self, script, *args, path=None):
+        env = dict(os.environ)
+        if path is not None:
+            env["PATH"] = path
+        return subprocess.run([sys.executable, str(CORE / script), *args], capture_output=True, text=True, env=env, timeout=300)
+
+    def test_list(self):
+        for script in ("verify.py", "sweep.py"):
+            p = self.run_cli(script, "--list")
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn("python-3.14", p.stdout)
+
+    def test_unknown_lang_fails(self):
+        p = self.run_cli("verify.py", "--lang", "does-not-exist", "--skip-missing")
+        self.assertEqual(p.returncode, 2)
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_skip_missing(self):
+        p = self.run_cli("verify.py", "--skip-missing", "--quiet", path="/nonexistent")
+        self.assertIn("SKIP js: executable not found: node", p.stderr)
+        self.assertNotIn("Traceback", p.stderr)
+        p2 = self.run_cli("verify.py", "--quiet", path="/nonexistent")
+        self.assertEqual(p2.returncode, 2)
+        self.assertIn(": unavailable", p2.stderr)
+        p3 = self.run_cli("verify.py", "--lang", "js", "--skip-missing", path="/nonexistent")
+        self.assertEqual(p3.returncode, 2)
+        self.assertIn("js: unavailable", p3.stderr)
+        p4 = self.run_cli("sweep.py", "--quick", "--skip-missing", path="/nonexistent")
+        self.assertIn("SKIP js", p4.stderr)
+        self.assertNotIn("Traceback", p4.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -25,6 +25,9 @@ import time
 import uuid
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import registry  # noqa: E402  (shared core/langs.json loader: family defaults, ~ / uv: resolution)
+
 CORE = Path(__file__).resolve().parent
 ROOT = CORE.parent
 METRICS = ROOT / "metrics" / "runs.json"
@@ -33,13 +36,7 @@ PASS, FAIL, XFAIL, XPASS, TIMEOUT = "PASS", "FAIL", "XFAIL", "XPASS", "TIMEOUT"
 
 
 def load_languages() -> dict:
-    registry = json.loads((CORE / "langs.json").read_text())["languages"]
-    langs = {name: dict(spec) for name, spec in registry.items()}
-    for cli in sorted((ROOT / "langs").glob("*/qsp-cli")):  # auto-discovery
-        name = cli.parent.name
-        if os.access(cli, os.X_OK):
-            langs.setdefault(name, {"cwd": f"langs/{name}", "cmd": [str(cli)]})
-    return langs
+    return registry.load_languages(root=ROOT)
 
 
 def run_cli(lang: dict, n: str, timeout: float):
@@ -176,7 +173,7 @@ def lang_meta(name: str, lang: dict) -> dict:
 
 def _spec_version():
     try:
-        return json.loads((CORE / "langs.json").read_text()).get("spec_version")
+        return registry.load_registry().get("spec_version")
     except Exception:
         return None
 
@@ -208,6 +205,33 @@ def _record_run(tier: str, note, machine, lang_summaries: dict) -> str:
     return run_id
 
 
+def list_targets(langs: dict) -> int:
+    head = set(registry.headline_targets(langs))
+    print(f"{'target':14} {'family':8} {'headline':8} {'avail':5} reason / command")
+    for name, spec in langs.items():
+        ok, why = registry.is_target_available(spec, ROOT)
+        detail = why if not ok else " ".join(spec.get("cmd") or [])
+        print(f"{name:14} {str(spec.get('family') or '-'):8} {'yes' if name in head else '':8} {'yes' if ok else 'no':5} {detail}")
+    return 0
+
+
+def check_available(names: list, langs: dict, explicit: bool, skip_missing: bool):
+    """Drop or reject unavailable targets. Returns the kept names, or an exit code (int) on error.
+    Explicit --lang on a missing target always fails; otherwise missing targets fail unless --skip-missing."""
+    kept = []
+    for n in names:
+        ok, why = registry.is_target_available(langs[n], ROOT)
+        if ok:
+            kept.append(n)
+        elif skip_missing and not explicit:
+            print(f"SKIP {n}: {why}", file=sys.stderr)
+        else:
+            print(f"{n}: unavailable: {why}" + ("" if explicit or skip_missing else " (pass --skip-missing to skip unavailable targets)"),
+                  file=sys.stderr)
+            return 2
+    return kept
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--lang", action="append", help="language to test (repeatable; default: all with a CLI)")
@@ -218,6 +242,9 @@ def main() -> int:
     ap.add_argument("--record", action="store_true", help="append a run snapshot to metrics/runs.json")
     ap.add_argument("--note", metavar="TEXT", help="note stored with a --record snapshot")
     ap.add_argument("--quiet", action="store_true", help="only print the summary")
+    ap.add_argument("--list", action="store_true", help="list registered targets with availability (and why not) and exit")
+    ap.add_argument("--skip-missing", action="store_true",
+                    help="when no --lang is given, skip unavailable targets with a one-line reason instead of failing")
     args = ap.parse_args()
 
     vectors = json.loads((CORE / "vectors" / "semiprimes.json").read_text())["vectors"]
@@ -226,6 +253,8 @@ def main() -> int:
         vectors = [v for v in vectors if v["kind"] in args.kind]
 
     langs = load_languages()
+    if args.list:
+        return list_targets(langs)
     names = args.lang or [n for n, s in langs.items() if s.get("cmd")]
     unknown = [n for n in names if n not in langs]
     if unknown:
@@ -235,6 +264,10 @@ def main() -> int:
         if not langs[n].get("cmd"):
             print(f"{n}: no CLI registered (cmd is null) - skipped", file=sys.stderr)
     names = [n for n in names if langs[n].get("cmd")]
+    rc = check_available(names, langs, explicit=bool(args.lang), skip_missing=args.skip_missing)
+    if isinstance(rc, int):
+        return rc
+    names = rc
     if not names:
         print("no languages to test", file=sys.stderr)
         return 2

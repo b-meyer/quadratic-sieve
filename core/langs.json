@@ -1,73 +1,70 @@
 {
   "spec_version": 3,
-  "description": "Registry of language implementations for core/verify.py. 'cwd' is relative to the repo root; 'cmd' receives N as its final argument (see spec/cli.md). Set 'cmd' to null for a language without a CLI yet. Optional metadata per target: 'family' (language family; several runtimes of one language share it), 'label' (display name), 'runtime' (interpreter / target framework), 'headline' (true for the one target per family shown in the default 'Latest per language' dashboard view). Older recorded runs keyed 'python' (system CPython 3.13) / 'csharp' (.NET 10) carry no metadata; readers infer family from the key.",
+  "description": "Registry of language implementations for core/verify.py. 'cwd' is relative to the repo root; 'cmd' receives N as its final argument (see spec/cli.md). Set 'cmd' to null for a language without a CLI yet. Optional metadata per target: 'family' (language family; several runtimes of one language share it), 'label' (display name), 'runtime' (interpreter / target framework), 'headline' (true for the one target per family shown in the default 'Latest per language' dashboard view). Older recorded runs keyed 'python' (system CPython 3.13) / 'csharp' (.NET 10) carry no metadata; readers infer family from the key. Optional top-level 'families' holds defaults per family (cwd, env, build, notes, ...); each target inherits them and may override any key ('env' dicts merge). Targets are resolved by core/registry.py: '~' / '$HOME' in cmd are expanded, 'uv:<request>' (e.g. uv:cpython-3.12, uv:pypy-3.11) resolves to the uv-managed interpreter, and optional 'cmd_fallback' lists are tried when cmd[0] is missing. 'requires_module' names a Python module the interpreter must import.",
+  "families": {
+    "python": {
+      "cwd": "langs/python",
+      "env": {
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "notes": "stdlib only; arbitrary precision. Identical langs/python source on every Python runtime (no NumPy / library variants); unit suite: python -m unittest discover -s tests (68 tests)."
+    },
+    "csharp": {
+      "cwd": "langs/csharp",
+      "env": {
+        "DOTNET_NOLOGO": "1",
+        "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
+      },
+      "build": "./build.sh"
+    }
+  },
   "languages": {
     "python-3.12": {
       "family": "python",
       "label": "Python (3.12)",
       "runtime": "cpython-3.12",
       "headline": false,
-      "cwd": "langs/python",
       "cmd": [
-        "/home/box/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/bin/python3.12",
+        "uv:cpython-3.12",
         "-m",
         "qsp"
       ],
-      "env": {
-        "PYTHONDONTWRITEBYTECODE": "1"
-      },
-      "install": "uv python install cpython-3.12",
-      "notes": "stdlib only; arbitrary precision. Identical langs/python source on every Python runtime (no NumPy / library variants); unit suite: python -m unittest discover -s tests (68 tests)."
+      "install": "uv python install cpython-3.12"
     },
     "python-3.13": {
       "family": "python",
       "label": "Python (3.13)",
       "runtime": "cpython-3.13",
       "headline": false,
-      "cwd": "langs/python",
       "cmd": [
         "/usr/bin/python3.13",
         "-m",
         "qsp"
-      ],
-      "env": {
-        "PYTHONDONTWRITEBYTECODE": "1"
-      },
-      "notes": "stdlib only; arbitrary precision. Identical langs/python source on every Python runtime (no NumPy / library variants); unit suite: python -m unittest discover -s tests (68 tests)."
+      ]
     },
     "python-3.14": {
       "family": "python",
       "label": "Python (3.14)",
       "runtime": "cpython-3.14",
       "headline": true,
-      "cwd": "langs/python",
       "cmd": [
-        "/home/box/.local/share/uv/python/cpython-3.14.10-linux-x86_64-gnu/bin/python3.14",
+        "uv:cpython-3.14",
         "-m",
         "qsp"
       ],
-      "env": {
-        "PYTHONDONTWRITEBYTECODE": "1"
-      },
-      "install": "uv python install cpython-3.14",
-      "notes": "stdlib only; arbitrary precision. Identical langs/python source on every Python runtime (no NumPy / library variants); unit suite: python -m unittest discover -s tests (68 tests)."
+      "install": "uv python install cpython-3.14"
     },
     "python-pypy3": {
       "family": "python",
       "label": "Python (PyPy 3)",
       "runtime": "pypy-3.11",
       "headline": false,
-      "cwd": "langs/python",
       "cmd": [
-        "/home/box/.local/share/uv/python/pypy-3.11.17-linux-x86_64-gnu/bin/pypy3.11",
+        "uv:pypy-3.11",
         "-m",
         "qsp"
       ],
-      "env": {
-        "PYTHONDONTWRITEBYTECODE": "1"
-      },
-      "install": "uv python install pypy-3.11",
-      "notes": "stdlib only; arbitrary precision. Identical langs/python source on every Python runtime (no NumPy / library variants); unit suite: python -m unittest discover -s tests (68 tests)."
+      "install": "uv python install pypy-3.11"
     },
     "python-numpy": {
       "family": "python",
@@ -76,30 +73,30 @@
       "headline": false,
       "cwd": "langs/python-numpy",
       "cmd": [
-        "/usr/bin/python3.13",
+        "~/.local/share/qsp-venvs/numpy/bin/python",
         "-m",
         "qsp_numpy"
       ],
-      "env": {
-        "PYTHONDONTWRITEBYTECODE": "1"
-      },
-      "notes": "Vectorized NumPy (2.5.5) on CPython 3.13; Spec v3 SIQS + 1LP with hybrid strided/bincount uint8 sieve and vectorized Gray-code root updates. Separate target from stdlib langs/python; 100% 7-counter parity."
+      "cmd_fallback": [
+        [
+          "/usr/bin/python3.13",
+          "-m",
+          "qsp_numpy"
+        ]
+      ],
+      "notes": "Vectorized NumPy (2.5.5) on CPython 3.13; Spec v3 SIQS + 1LP with hybrid strided/bincount uint8 sieve and vectorized Gray-code root updates. Separate target from stdlib langs/python; 100% 7-counter parity.",
+      "requires_module": "numpy",
+      "install": "./scripts/setup-runtimes.sh   # creates ~/.local/share/qsp-venvs/numpy (uv venv + numpy)"
     },
     "csharp-net8": {
       "family": "csharp",
       "label": "C# (.NET 8)",
       "runtime": "net8.0",
       "headline": false,
-      "cwd": "langs/csharp",
       "cmd": [
         "dotnet",
         "QSP.Cli/bin/Release/net8.0/QSP.Cli.dll"
       ],
-      "env": {
-        "DOTNET_NOLOGO": "1",
-        "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
-      },
-      "build": "dotnet build QSP.sln -c Release",
       "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'. Same QSP.Core build multi-targeted to net8.0 (QSP.Cli TargetFrameworks net8.0;net9.0;net10.0;net11.0)."
     },
     "csharp-net9": {
@@ -107,16 +104,10 @@
       "label": "C# (.NET 9)",
       "runtime": "net9.0",
       "headline": false,
-      "cwd": "langs/csharp",
       "cmd": [
         "dotnet",
         "QSP.Cli/bin/Release/net9.0/QSP.Cli.dll"
       ],
-      "env": {
-        "DOTNET_NOLOGO": "1",
-        "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
-      },
-      "build": "dotnet build QSP.sln -c Release",
       "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'. Same QSP.Core build multi-targeted to net9.0 (QSP.Cli TargetFrameworks net8.0;net9.0;net10.0;net11.0)."
     },
     "csharp-net10": {
@@ -124,16 +115,10 @@
       "label": "C# (.NET 10)",
       "runtime": "net10.0",
       "headline": false,
-      "cwd": "langs/csharp",
       "cmd": [
         "dotnet",
         "QSP.Cli/bin/Release/net10.0/QSP.Cli.dll"
       ],
-      "env": {
-        "DOTNET_NOLOGO": "1",
-        "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
-      },
-      "build": "dotnet build QSP.sln -c Release",
       "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'. Same QSP.Core build multi-targeted to net10.0 (QSP.Cli TargetFrameworks net8.0;net9.0;net10.0;net11.0)."
     },
     "csharp-net11": {
@@ -141,16 +126,10 @@
       "label": "C# (.NET 11)",
       "runtime": "net11.0",
       "headline": true,
-      "cwd": "langs/csharp",
       "cmd": [
         "dotnet",
         "QSP.Cli/bin/Release/net11.0/QSP.Cli.dll"
       ],
-      "env": {
-        "DOTNET_NOLOGO": "1",
-        "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
-      },
-      "build": "dotnet build QSP.sln -c Release",
       "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'. Same QSP.Core build multi-targeted to net11.0 (QSP.Cli TargetFrameworks net8.0;net9.0;net10.0;net11.0)."
     },
     "rust": {
@@ -162,7 +141,7 @@
       "cmd": [
         "./target/release/qsp-cli"
       ],
-      "build": "cargo build --release",
+      "build": "./build.sh",
       "notes": "Native compiled Rust (rustc 1.85, release LTO); Spec v3 SIQS + 1LP + Phase 3 byte sieve with i128/u64 fast paths."
     },
     "c": {
