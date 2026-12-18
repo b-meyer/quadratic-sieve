@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watchEffect } from "vue";
+import { computed, nextTick, onMounted, ref, watch, watchEffect } from "vue";
 import RunSelector from "./components/RunSelector.vue";
-import KpiCards from "./components/KpiCards.vue";
+import LeaderboardChart from "./components/LeaderboardChart.vue";
+import StageBreakdownCard from "./components/StageBreakdownCard.vue";
 import ConformanceMatrix from "./components/ConformanceMatrix.vue";
 import VectorTable from "./components/VectorTable.vue";
-import PipelineHeatmap from "./components/PipelineHeatmap.vue";
 import ScalingChart from "./components/charts/ScalingChart.vue";
 import SpeedupRatioChart from "./components/charts/SpeedupRatioChart.vue";
 import StageShareChart from "./components/charts/StageShareChart.vue";
@@ -13,13 +13,12 @@ import AlgorithmPage from "./views/AlgorithmPage.vue";
 import LogPage from "./views/LogPage.vue";
 import { PAGES, useRoute } from "./lib/route";
 import type { Metric, Source } from "./sweepData";
-import { describeTiers } from "./sweepData";
 import { fmtDate, langNames, shortCommit } from "./metrics";
+import { countedFromRun, countedFromSweep, parity } from "./sweepData";
 import { useMetrics } from "./useData";
 import { useTheme } from "./useTheme";
 import type { RuntimeView } from "./runtimes";
 import { familyLabel, multiRuntimeFamilies, registerMeta, runtimeView, setRuntimeView, visibleLangs } from "./runtimes";
-import { setTimeUnit, timeUnit } from "./units";
 
 const { runs, loading, error, loadMetrics, sweep, sweepError, loadSweep, quickSweep, loadQuickSweep } = useMetrics();
 const { theme, toggle } = useTheme();
@@ -38,7 +37,6 @@ const source = computed<SourcePick>(() => {
 const activeSweep = computed(() => (source.value === "quick" ? quickSweep.value : sweep.value));
 /** Charts only distinguish warm sweep vs cold conformance. */
 const chartSource = computed<Source>(() => (source.value === "cold" ? "cold" : "warm"));
-const quickAnchors = computed(() => activeSweep.value?.anchor_digits ?? []);
 const metric = ref<Metric>("inner");
 
 const selectedId = ref<string | null>(null);
@@ -73,6 +71,98 @@ function pickLatest() {
 async function refresh() {
   await Promise.all([loadMetrics(), loadSweep(), loadQuickSweep()]);
   if (!current.value) pickLatest();
+}
+
+// --- Band 1: health & context strip -------------------------------------------------------------
+const stripLangs = computed(() => langs.value.filter((n) => current.value?.languages[n] || activeSweep.value?.languages[n]));
+const targetsTotal = computed(() => allLangs.value.length);
+
+/** Solved / attempted vectors of the active source, worst visible runtime first so a shortfall is visible. */
+const contextPill = computed(() => {
+  const ls = stripLangs.value;
+  if (source.value === "cold") {
+    const run = current.value;
+    const tot = Math.max(0, ...ls.map((n) => run?.languages[n]?.total ?? 0));
+    return { text: "Conformance run · cold, fresh process per vector · " + tot + " vectors", title: "Conformance run " + (run?.id ?? "") };
+  }
+  const sw = activeSweep.value;
+  const quick = source.value === "quick";
+  const name = quick ? "Quick bench" : "Full sweep";
+  if (!sw) return { text: name + " · not recorded", title: "" };
+  const per = ls.filter((n) => sw.languages[n]).map((n) => {
+    const vs = sw.languages[n].vectors.filter((v) => v.status !== "skipped");
+    return { ok: vs.filter((v) => v.status === "ok").length, total: vs.length, top: sw.languages[n].max_digits_solved };
+  });
+  if (!per.length) return { text: name, title: "" };
+  const worst = [...per].sort((a, b) => a.ok / Math.max(a.total, 1) - b.ok / Math.max(b.total, 1))[0];
+  const tops = per.map((p) => p.top).filter((d): d is number => d != null);
+  const top = tops.length ? Math.max(...tops) : sw.max_digits;
+  const allSame = per.every((p) => p.ok === worst.ok && p.total === worst.total);
+  const solved = worst.ok + "/" + worst.total + (allSame ? "" : " (lowest)");
+  if (quick) {
+    const anchors = sw.anchor_digits?.length ? sw.anchor_digits : [...new Set(Object.values(sw.languages).flatMap((l) => l.vectors.map((v) => v.digits)))].sort((a, b) => a - b);
+    const seeds = sw.seeds?.length ?? (sw.seed != null ? 1 : null);
+    const span = anchors.length ? " (" + anchors[0] + "–" + anchors[anchors.length - 1] + "d" + (seeds ? " ×" + seeds + " seeds" : "") + ")" : "";
+    const stamp = (sw.recorded_at ? " · " + fmtDate(sw.recorded_at) : "") + " · " + shortCommit(sw.git_commit ?? null);
+    return {
+      text: "Quick bench · " + solved + " solved · " + anchors.length + " anchor" + (anchors.length === 1 ? "" : "s") + span + stamp,
+      title: "metrics/sweep-quick.json · anchors " + anchors.join(", ") + "d · " + (sw.timeout_s ?? "?") + " s cutoff" + (sw.seeds?.length ? " · seeds " + sw.seeds.join(", ") : ""),
+    };
+  }
+  return {
+    text: name + " · " + solved + (top != null ? " up to " + top + "d" : ""),
+    title: (sw.seeds?.length ? sw.seeds.length + " seeds · " : "") + (sw.timeout_s ?? "?") + " s cutoff · " + (sw.recorded_at ? fmtDate(sw.recorded_at) : "") + " · " + shortCommit(sw.git_commit ?? null),
+  };
+});
+
+const conformance = computed(() => {
+  const run = current.value;
+  const ls = langs.value.filter((n) => run?.languages[n]);
+  let pass = 0, total = 0, bad = 0;
+  for (const n of ls) {
+    const l = run!.languages[n];
+    pass += l.pass + l.xpass; total += l.total; bad += l.fail + l.timeout + l.xfail;
+  }
+  const perTarget = ls.length ? Math.max(...ls.map((n) => run!.languages[n].total)) : 0;
+  const perPass = ls.length ? Math.min(...ls.map((n) => { const l = run!.languages[n]; return l.pass + l.xpass; })) : 0;
+  const ok = total > 0 && pass === total && bad === 0;
+  return { ok, targets: ls.length, text: (ok ? perPass + "/" + perTarget : pass + "/" + total) + " Conformance", title: ok ? "every visible target passes all " + perTarget + " conformance vectors · spec v" + (run?.spec_version ?? "?") : (total - pass) + " failing vector results across " + ls.length + " targets — open the Conformance tab" };
+});
+
+const parityPill = computed(() => {
+  const ls = stripLangs.value;
+  const a = parity(countedFromSweep(activeSweep.value, ls), ls);
+  const b = parity(countedFromRun(current.value, ls), ls);
+  const diffs = a.diffs.length + b.diffs.length;
+  return { diffs, compared: a.compared + b.compared, text: diffs + " Parity " + (diffs === 1 ? "Diff" : "Diffs"), title: "B, |FB|, M, deps compared on " + (a.compared + b.compared) + " vectors (" + a.compared + " sweep + " + b.compared + " conformance), visible targets vs the first" };
+});
+
+// --- Band 2: scaling toggle -----------------------------------------------------------------------
+const scalingMode = ref<"time" | "speedup">("time");
+
+// --- Band 3: tabbed deep dive ---------------------------------------------------------------------
+type DeepTab = "vectors" | "conformance" | "history";
+const deepTab = ref<DeepTab>("vectors");
+const deepOpen = ref(false);
+const deepInit = ref(false);
+const healthy = computed(() => conformance.value.ok && parityPill.value.diffs === 0);
+watch([current, () => sweep.value], () => {
+  if (deepInit.value || !current.value) return;
+  deepInit.value = true;
+  // Collapsed while everything is green; open on Conformance when a target fails.
+  if (!conformance.value.ok) { deepTab.value = "conformance"; deepOpen.value = true; }
+  else if (parityPill.value.diffs > 0) { deepTab.value = "vectors"; deepOpen.value = true; }
+}, { immediate: true });
+
+function openDeep(tab: DeepTab) {
+  deepTab.value = tab;
+  deepOpen.value = true;
+  nextTick(() => document.getElementById("deep-dive")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+}
+function pickTab(tab: DeepTab) {
+  if (deepOpen.value && deepTab.value === tab) { deepOpen.value = false; return; }
+  deepTab.value = tab;
+  deepOpen.value = true;
 }
 
 onMounted(async () => {
@@ -117,9 +207,18 @@ onMounted(async () => {
       </div>
 
       <template v-else>
-        <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
+        <div v-if="current" class="stack metrics">
+          <!-- Band 1: status strip + controls + leaderboard -->
+          <div class="status-strip card">
+            <span class="pill mono ctx" :class="{ quick: source === 'quick' }" :title="contextPill.title">{{ contextPill.text }}</span>
+            <span class="pill mono">Spec v{{ current.spec_version ?? "?" }}</span>
+            <button class="pill mono" :class="conformance.ok ? 'ok' : 'bad'" :title="conformance.title" @click="openDeep('conformance')">{{ conformance.ok ? "✓" : "✗" }} {{ conformance.text }}</button>
+            <button class="pill mono" :class="parityPill.diffs ? 'warn' : 'ok'" :title="parityPill.title" @click="openDeep('vectors')">{{ parityPill.diffs ? "≠" : "✓" }} {{ parityPill.text }}</button>
+            <span class="pill mono" :title="stripLangs.length + ' of ' + targetsTotal + ' registered runtime targets are visible in this view'">{{ langs.length }} target{{ langs.length === 1 ? "" : "s" }}<template v-if="langs.length !== targetsTotal"> of {{ targetsTotal }}</template></span>
+            <span class="spacer"></span>
+            <span class="mono run-meta" :title="current.git_subject ?? ''">run {{ shortCommit(current.git_commit) }} · {{ fmtDate(current.recorded_at) }}</span>
+          </div>
 
-        <div v-if="current" class="stack" style="margin-top: 16px">
           <div class="view-bar">
             <div class="controls">
               <span class="label">View</span>
@@ -128,45 +227,73 @@ onMounted(async () => {
                 <button :class="{ active: view === 'all' }" title="Every registered runtime target" @click="setRuntimeView('all')">All</button>
                 <button v-for="f in families" :key="f" :class="{ active: view === 'family:' + f }" :title="familyLabel(f) + ' runtimes only; speed-up baseline = oldest runtime'" @click="setRuntimeView(('family:' + f) as RuntimeView)">{{ familyLabel(f) }}</button>
               </div>
-              <div class="control-group" title="Full sweep: warm 3-48d ladder (ceilings). Quick bench: 7 anchor digits x 3 seeds, ~1 minute (day-to-day performance checks). Conformance: cold run, a fresh process per vector. Both sweeps keep one warm batch process per language (no start-up / JIT in the timings).">
+              <div class="spacer"></div>
+              <span class="label">Source</span>
+              <div class="control-group source-switch" title="Full sweep: warm 3-48d ladder (ceilings). Quick bench: 7 anchor digits x 3 seeds, ~1 minute (day-to-day performance checks). Conformance: cold run, a fresh process per vector. Both sweeps keep one warm batch process per language (no start-up / JIT in the timings).">
                 <button :class="{ active: source === 'full' }" :disabled="!sweep" title="Warm 3-48d ladder with rotated seeds (metrics/sweep.json)" @click="picked = 'full'">Full sweep</button>
                 <button :class="{ active: source === 'quick' }" :disabled="!quickSweep" title="Fast analog: sparse anchor digits x 3 rotated seeds, short cutoff (metrics/sweep-quick.json)" @click="picked = 'quick'">Quick bench</button>
                 <button :class="{ active: source === 'cold' }" title="Conformance run: a fresh process per vector (metrics/runs.json)" @click="picked = 'cold'">Conformance</button>
               </div>
+              <div class="spacer"></div>
               <div class="control-group" title="Inner: timed inside the process around parse + factor. Wall: seen by the caller (batch round trip / whole process).">
                 <button :class="{ active: metric === 'inner' }" @click="metric = 'inner'">Inner</button>
                 <button :class="{ active: metric === 'wall' }" @click="metric = 'wall'">Wall</button>
               </div>
-              <div class="control-group" title="Time unit for every chart, heat-map cell, table column and tooltip">
-                <button :class="{ active: timeUnit === 'ms' }" @click="setTimeUnit('ms')">ms</button>
-                <button :class="{ active: timeUnit === 's' }" @click="setTimeUnit('s')">s</button>
-              </div>
             </div>
           </div>
-          <KpiCards :run="current" :sweep="activeSweep" :langs="langs" />
-          <PipelineHeatmap :key="source === 'quick' ? 'quick' : 'full'" :run="current" :sweep="activeSweep" :langs="langs" />
 
-          <div class="section-head">
-            <h2>N-digit sweep</h2>
-            <span v-if="activeSweep" class="mono sweep-meta">
-              <template v-if="quickAnchors.length"><b>Quick bench</b> · </template>
-              <span v-if="activeSweep.seeds?.length" :title="'seeds: ' + activeSweep.seeds.join(', ')" style="cursor: help">{{ activeSweep.seeds.length }} {{ activeSweep.seed_mode === "multi-rotated" || activeSweep.seed_mode === "random" ? "rotated " : "" }}seeds</span>
-              <template v-else>seed {{ activeSweep.seed }}{{ activeSweep.seed_mode === "random" ? " (random)" : "" }}</template> ·
-              <template v-if="quickAnchors.length">anchors {{ quickAnchors.join(", ") }}d ×{{ activeSweep.tiers?.[0]?.per_digit ?? activeSweep.seeds?.length ?? 3 }}</template>
-              <template v-else>balanced semiprimes {{ describeTiers(activeSweep.tiers) || activeSweep.min_digits + "–" + activeSweep.max_digits + " digits" }}</template> ·
-              {{ activeSweep.timeout_s }} s cutoff · {{ activeSweep.recorded_at ? fmtDate(activeSweep.recorded_at) : "" }} · {{ shortCommit(activeSweep.git_commit ?? null) }}
-            </span>
-            <span v-else-if="source === 'quick'" class="mono sweep-meta">no quick bench recorded: <code>python3 core/sweep.py --quick --record</code></span>
-            <span v-else class="mono sweep-meta">no sweep recorded: <code>python3 core/sweep.py --record</code> <template v-if="sweepError">({{ sweepError }})</template></span>
+          <div v-if="(source === 'quick' && !quickSweep) || (source !== 'quick' && source !== 'cold' && !sweep)" class="card-sub mono" style="margin: 0">
+            <template v-if="source === 'quick'">no quick bench recorded: <code>python3 core/sweep.py --quick --record</code></template>
+            <template v-else>no sweep recorded: <code>python3 core/sweep.py --record</code> <template v-if="sweepError">({{ sweepError }})</template></template>
           </div>
-          <ScalingChart :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" :metric="metric" />
-          <SpeedupRatioChart :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" :metric="metric" />
-          <StageShareChart :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" />
 
-          <div class="section-head"><h2>History &amp; conformance</h2></div>
-          <HistoryChart :runs="runs" />
-          <ConformanceMatrix :run="current" :langs="langs" />
-          <VectorTable :run="current" :sweep="activeSweep" :langs="langs" />
+          <LeaderboardChart :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" :metric="metric" />
+
+          <!-- Band 2: scaling analysis + where time goes -->
+          <div class="band-2">
+            <div class="card scaling-card">
+              <div class="sc-head">
+                <div class="card-title">Scaling analysis</div>
+                <div class="spacer"></div>
+                <div class="control-group" title="Time: median time per digit count. Speedup ×: time relative to a baseline runtime.">
+                  <button :class="{ active: scalingMode === 'time' }" @click="scalingMode = 'time'">Time</button>
+                  <button :class="{ active: scalingMode === 'speedup' }" @click="scalingMode = 'speedup'">Speedup ×</button>
+                </div>
+              </div>
+              <div class="embedded">
+                <ScalingChart v-if="scalingMode === 'time'" :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" :metric="metric" />
+                <SpeedupRatioChart v-else :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" :metric="metric" />
+              </div>
+            </div>
+            <StageBreakdownCard :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" />
+          </div>
+
+          <!-- Band 3: tabbed deep dive -->
+          <div id="deep-dive" class="card deep">
+            <div class="deep-head">
+              <span class="label">Deep dive</span>
+              <div class="tabs" role="tablist">
+                <button role="tab" :aria-selected="deepOpen && deepTab === 'vectors'" :class="{ active: deepOpen && deepTab === 'vectors' }" @click="pickTab('vectors')">Vectors</button>
+                <button role="tab" :aria-selected="deepOpen && deepTab === 'conformance'" :class="{ active: deepOpen && deepTab === 'conformance' }" :style="conformance.ok ? {} : { color: 'var(--fail)' }" @click="pickTab('conformance')">Conformance <span class="mono">({{ conformance.text.split(" ")[0] }})</span></button>
+                <button role="tab" :aria-selected="deepOpen && deepTab === 'history'" :class="{ active: deepOpen && deepTab === 'history' }" @click="pickTab('history')">History</button>
+              </div>
+              <span class="spacer"></span>
+              <span v-if="!deepOpen" class="mono deep-hint">{{ healthy ? "all green · " : "" }}vectors, conformance matrix, run history</span>
+              <button class="deep-toggle" :aria-expanded="deepOpen" @click="deepOpen = !deepOpen">{{ deepOpen ? "Collapse ▴" : "Expand ▾" }}</button>
+            </div>
+
+            <div v-if="deepOpen" class="deep-body embedded">
+              <VectorTable v-if="deepTab === 'vectors'" :run="current" :sweep="activeSweep" :langs="langs" :initial-source="source === 'cold' ? 'conf' : 'sweep'" />
+              <template v-else-if="deepTab === 'conformance'">
+                <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
+                <ConformanceMatrix :run="current" :langs="langs" />
+              </template>
+              <template v-else>
+                <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
+                <HistoryChart :runs="runs" />
+              </template>
+            </div>
+          </div>
         </div>
       </template>
     </template>
@@ -191,12 +318,45 @@ onMounted(async () => {
 .pages { display: inline-flex; gap: 4px; margin-left: 18px; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elev); }
 .pages button { border: none; background: transparent; padding: 5px 16px; font-weight: 600; }
 .pages button.active { background: var(--accent-soft); color: var(--accent); }
-.section-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; padding-bottom: 4px; border-bottom: 1px solid var(--border-soft); }
-.section-head h2 { font-size: 17px; }
-.sweep-meta { font-size: 11.5px; color: var(--text-faint); }
 .view-bar { position: sticky; top: var(--nav-h, 0px); z-index: 30; padding: 8px 0; margin: -8px 0 -4px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border-soft); }
-.view-bar .controls { justify-content: flex-end; }
+.view-bar .controls { justify-content: flex-start; }
 .view-bar .label { margin-right: 2px; }
+
+/* Band 1: status strip */
+.status-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); background: var(--bg-elev); color: var(--text-dim); }
+button.pill { cursor: pointer; }
+.pill.ctx { color: var(--text); font-weight: 600; }
+.pill.ctx.quick { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+.source-switch { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.source-switch button { padding: 6px 16px; font-weight: 650; }
+.pill.ok { color: var(--pass); background: var(--pass-bg); border-color: transparent; }
+.pill.bad { color: var(--fail); background: var(--fail-bg); border-color: transparent; }
+.pill.warn { color: var(--xfail); background: var(--xfail-bg); border-color: transparent; }
+.run-meta { font-size: 11.5px; color: var(--text-faint); }
+
+/* Band 2 */
+.band-2 { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+@media (min-width: 1024px) { .band-2 { grid-template-columns: 1fr 1fr; } }
+.scaling-card { min-width: 0; }
+.sc-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.band-2 > * { min-width: 0; }
+
+/* Nested components keep their own controls but lose the outer card chrome. */
+.embedded { display: flex; flex-direction: column; gap: 14px; }
+.embedded :deep(> .card), .embedded :deep(> * > .card) { background: transparent; border: 0; box-shadow: none; padding: 0; border-radius: 0; }
+.scaling-card .embedded :deep(.card-title) { display: none; }
+
+/* Band 3 */
+.deep { padding: 12px 16px; scroll-margin-top: calc(var(--nav-h, 0px) + 60px); }
+.deep-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tabs { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elev); }
+.tabs button { border: none; background: transparent; padding: 4px 14px; font-weight: 600; }
+.tabs button.active { background: var(--accent-soft); color: var(--accent); }
+.deep-hint { font-size: 11.5px; color: var(--text-faint); }
+.deep-toggle { padding: 4px 10px; font-size: 12px; }
+.deep-body { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-soft); }
+.deep-body :deep(h1) { display: none; }
 .foot { color: var(--text-faint); font-size: 12px; text-align: center; margin-top: 40px; }
 .foot code { color: var(--text-dim); }
 </style>

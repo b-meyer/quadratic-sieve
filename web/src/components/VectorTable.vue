@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import type { Run, SweepDoc } from "../metrics";
 import { COUNTER_KEYS, fmtMs, fmtRatio } from "../metrics";
 import { sweepAsRun } from "../sweepData";
@@ -8,9 +8,12 @@ import { mergeVectors } from "../tableData";
 import { langLabel } from "../runtimes";
 import { timeUnit } from "../units";
 
-const props = defineProps<{ run: Run; sweep: SweepDoc | null; langs: string[] }>();
+const props = defineProps<{ run: Run; sweep: SweepDoc | null; langs: string[]; initialSource?: "conf" | "sweep" }>();
 
-const source = ref<"conf" | "sweep">("conf");
+const source = ref<"conf" | "sweep">(props.initialSource === "sweep" && props.sweep ? "sweep" : "conf");
+// Follow the page-level Full sweep / Quick bench / Conformance switch.
+watch(() => props.initialSource, (v) => { source.value = v === "sweep" && props.sweep ? "sweep" : "conf"; });
+watch(() => props.sweep, (sw) => { if (!sw) source.value = "conf"; });
 const active = computed<Run>(() => (source.value === "sweep" && props.sweep ? sweepAsRun(props.sweep) : props.run));
 const rows = computed(() => mergeVectors(active.value, props.langs).map(decorate));
 

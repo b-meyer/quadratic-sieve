@@ -61,3 +61,19 @@ export function fmtTimeTick(ms: number): string {
 export function unitLabel(): string {
   return timeUnit.value;
 }
+
+/** Auto-scaled duration for the redesigned Metrics visuals: 0.42 ms · 13.8 ms · 146.4 ms · 1.40 s · 9.04 s · 124 s. */
+export function fmtAuto(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms)) return "—";
+  const a = Math.abs(ms);
+  if (a >= 1000) {
+    const s = ms / 1000;
+    if (Math.abs(s) >= 100) return s.toFixed(0) + " s";
+    if (Math.abs(s) >= 10) return s.toFixed(1) + " s";
+    return s.toFixed(2) + " s";
+  }
+  if (a >= 10) return ms.toFixed(1) + " ms";
+  if (a >= 1) return ms.toFixed(2) + " ms";
+  if (a === 0) return "0 ms";
+  return smallFixed(ms, 2) + " ms";
+}
