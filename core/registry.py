@@ -61,16 +61,20 @@ def _version_key(name: str):
 
 @lru_cache(maxsize=None)
 def resolve_uv(request: str) -> str | None:
-    """Resolve "cpython-3.12" / "pypy-3.11" to an interpreter path installed by uv (None if not found)."""
+    """Resolve "cpython-3.12" / "pypy-3.11" / free-threaded "cpython-3.13t" to an interpreter path installed by uv
+    (None if not found)."""
     root = _uv_python_dir()
     candidates: list[Path] = []
-    exact = sorted(root.glob(f"{request}-*"), key=lambda p: _version_key(p.name), reverse=True)
+    # Free-threaded builds: uv's request "cpython-3.13t" installs "cpython-3.13+freethreaded-<platform>".
+    ft = re.fullmatch(r"(cpython-\d+\.\d+)t", request)
+    pattern = f"{ft.group(1)}+freethreaded" if ft else request
+    exact = sorted(root.glob(f"{pattern}-*"), key=lambda p: _version_key(p.name), reverse=True)
     for d in exact:  # minor-version symlink first (uv keeps it pointing at the newest patch)
         if d.is_symlink():
             candidates.append(d)
     candidates += [d for d in exact if not d.is_symlink()]
     if not exact:  # patch-pinned or wildcard-free request not found: try "<impl>-<minor>.<patch>-*"
-        candidates += sorted(root.glob(f"{request}.*"), key=lambda p: _version_key(p.name), reverse=True)
+        candidates += sorted(root.glob(f"{pattern}.*"), key=lambda p: _version_key(p.name), reverse=True)
     impl = request.split("-", 1)[0]
     exe_names = ["pypy3", "pypy"] if impl == "pypy" else ["python3", "python"]
     minor = request.split("-", 1)[1] if "-" in request else ""
