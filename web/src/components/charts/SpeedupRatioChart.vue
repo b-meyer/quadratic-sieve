@@ -4,13 +4,13 @@ import type { Run, SweepDoc } from "../../metrics";
 import { fmtRatio, langColors } from "../../metrics";
 import type { Metric, Source } from "../../sweepData";
 import { activeLangs, describeTiers, ratioSeries, samplesFor } from "../../sweepData";
-import { linearScale, logScale, niceTicks, polyline } from "../../chart";
+import { linearScale, logScale, polyline } from "../../chart";
 import { langLabel, preferredBaseline, runtimeView } from "../../runtimes";
 
 const props = defineProps<{ run: Run | null; sweep: SweepDoc | null; langs: string[]; source: Source; metric: Metric }>();
 
 const W = 860, H = 340;
-const M = { l: 58, r: 16, t: 14, b: 46 };
+const M = { l: 68, r: 16, t: 14, b: 46 };
 const plotW = W - M.l - M.r;
 const plotH = H - M.t - M.b;
 
@@ -56,20 +56,57 @@ const yDomain = computed(() => {
 const showOne = computed(() => yDomain.value[0] <= 1 && 1 <= yDomain.value[1]);
 const x = computed(() => linearScale(digitsDomain.value[0], digitsDomain.value[1], M.l, W - M.r));
 const y = computed(() => logScale(yDomain.value[0], yDomain.value[1], M.t + plotH, M.t));
+/**
+ * Percent labels, symmetric on the log axis: the baseline is 0%, a runtime k times faster is +(k-1)*100%,
+ * and one k times slower is -(k-1)*100% (time ratio = time(language) / time(baseline); below 1 is faster).
+ */
+function pctValue(ratio: number): number {
+  if (Math.abs(ratio - 1) < 1e-9) return 0;
+  return ratio < 1 ? (1 / ratio - 1) * 100 : -(ratio - 1) * 100;
+}
+function fmtPct(ratio: number): string {
+  const v = pctValue(ratio);
+  if (Math.abs(v) < 0.5) return "0%";
+  const sign = v > 0 ? "+" : "\u2212";
+  const k = v > 0 ? 1 / ratio : ratio; // factor faster / slower than the baseline
+  // 2x and beyond: signed multiplier (+2x, -5x, +10x); under 2x: whole-integer percent.
+  if (k >= 2 - 1e-9) {
+    const r = Math.abs(k - Math.round(k)) < 0.05 ? Math.round(k) : Number(k.toFixed(1));
+    return sign + r.toLocaleString() + "\u00d7";
+  }
+  return sign + Math.round(Math.abs(v)) + "%";
+}
+// Round steps: whole percents under 2x, then multipliers 2x, 5x, 10x, ...; each on the faster and slower side.
+const PCT_STEPS = [1, 2, 5, 10, 20, 25, 50];
+const MULT_STEPS = [2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
 const yTicks = computed(() => {
   const [lo, hi] = yDomain.value;
   const inside = (t: number) => t >= lo * 0.999 && t <= hi * 1.001;
-  const logC: number[] = [];
-  for (let e = Math.floor(Math.log10(lo)) - 1; e <= Math.ceil(Math.log10(hi)) + 1; e++) for (const m of [1, 2, 5]) logC.push(Number((m * Math.pow(10, e)).toPrecision(12)));
-  const lt = logC.filter(inside);
-  // Narrow ranges (less than ~half a decade of ticks) get evenly spaced linear ticks instead.
-  if (lt.length >= 3) return lt;
-  const lin = niceTicks(lo, hi, 6).filter(inside);
-  return lin.length >= 2 ? lin : lt;
+  const cand: number[] = [];
+  for (const p of PCT_STEPS) cand.push(1 / (1 + p / 100), 1 + p / 100);
+  for (const m of MULT_STEPS) cand.push(1 / m, m);
+  cand.push(1);
+  const all = cand.filter(inside).sort((a, b) => a - b);
+  // Keep ticks at least ~24px apart so labels don't crowd. When the baseline is in view its 0% tick is kept,
+  // and neighbours closer than the gap to it are dropped instead.
+  const zero = all.findIndex((t) => Math.abs(t - 1) < 1e-9);
+  for (const minGap of [24, 36, 48]) {
+    let out: number[];
+    if (zero >= 0) {
+      out = [1];
+      for (let i = zero + 1; i < all.length; i++) if (Math.abs(y.value(all[i]) - y.value(out[out.length - 1])) >= minGap) out.push(all[i]);
+      const down: number[] = [];
+      let prev = 1;
+      for (let i = zero - 1; i >= 0; i--) if (Math.abs(y.value(all[i]) - y.value(prev)) >= minGap) { down.push(all[i]); prev = all[i]; }
+      out = [...down.reverse(), ...out];
+    } else {
+      out = [];
+      for (const t of all) if (!out.length || Math.abs(y.value(t) - y.value(out[out.length - 1])) >= minGap) out.push(t);
+    }
+    if (out.length <= 9) return out;
+  }
+  return all;
 });
-function fmtRatioTick(t: number): string {
-  return t >= 1000 ? t.toLocaleString() : Number(t.toPrecision(3)).toString();
-}
 const xTicks = computed(() => {
   const [lo, hi] = digitsDomain.value;
   // Quick bench: tick exactly the sparse anchor digits (every-other-digit ticks would miss odd anchors such as 39d).
@@ -116,7 +153,7 @@ interface Tip { show: boolean; x: number; y: number; title: string; rows: string
 const tip = ref<Tip>({ show: false, x: 0, y: 0, title: "", rows: [] });
 function onEnter(e: MouseEvent, l: string, p: { digits: number; med: number; min: number; max: number; count: number; raw: number }) {
   const runs = p.raw === p.count ? `${p.raw} paired vector${p.raw > 1 ? "s" : ""}` : `${p.raw} paired runs (trimmed ${p.count})`;
-  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${langLabel(l)} / ${langLabel(baseline.value)} · ${p.digits} digits`, rows: [`median ${fmtRatio(p.med)}`, `range ${fmtRatio(p.min)} – ${fmtRatio(p.max)}`, runs] };
+  tip.value = { show: true, x: e.clientX, y: e.clientY, title: `${langLabel(l)} / ${langLabel(baseline.value)} · ${p.digits} digits`, rows: [`median ${fmtPct(p.med)} (${fmtRatio(p.med)})`, `range ${fmtPct(p.max)} – ${fmtPct(p.min)}`, runs] };
 }
 function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.clientY; }
 </script>
@@ -126,7 +163,7 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
     <div class="row" style="margin-bottom: 10px">
       <div>
         <div class="card-title">Relative speed: time(language) ÷ time({{ baseline ? langLabel(baseline) : "baseline" }})</div>
-        <div class="card-sub" style="margin: 0">Paired per vector, median per digit count, shaded min–max · below 1.0× is faster than the baseline · crossovers show where a language overtakes</div>
+        <div class="card-sub" style="margin: 0">Paired per vector, median per digit count, shaded min–max · + % is faster and − % is slower than the baseline (0%) · crossovers show where a language overtakes</div>
         <div v-if="source === 'warm' && sweep?.tiers" class="card-sub" style="margin: 2px 0 0">{{ sweep.anchor_digits?.length ? "Quick bench anchors" : "Tiers" }}: {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)"> Trimmed buckets drop the fastest and slowest paired ratio.</template></div>
       </div>
       <div class="spacer"></div>
@@ -140,17 +177,17 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
       <rect :x="M.l" :y="M.t" :width="plotW" :height="Math.max(0, Math.min(y(1), M.t + plotH) - M.t)" fill="var(--fail)" opacity="0.04" />
       <rect :x="M.l" :y="Math.max(M.t, Math.min(y(1), M.t + plotH))" :width="plotW" :height="Math.max(0, M.t + plotH - Math.max(M.t, Math.min(y(1), M.t + plotH)))" fill="var(--pass)" opacity="0.05" />
       <line v-for="t in yTicks" :key="'g' + t" class="grid-line" :x1="M.l" :x2="W - M.r" :y1="y(t)" :y2="y(t)" />
-      <text v-for="t in yTicks" :key="'yt' + t" class="axis-text" :x="M.l - 8" :y="y(t) + 3" text-anchor="end">{{ fmtRatioTick(t) }}×</text>
+      <text v-for="t in yTicks" :key="'yt' + t" class="axis-text" :x="M.l - 8" :y="y(t) + 3" text-anchor="end">{{ fmtPct(t) }}</text>
       <text v-for="t in xTicks" :key="'xt' + t" class="axis-text" :x="x(t)" :y="M.t + plotH + 16" text-anchor="middle">{{ t }}</text>
       <text class="axis-title" :x="M.l + plotW / 2" :y="H - 6" text-anchor="middle">digits of N</text>
-      <text class="axis-title" :x="-(M.t + plotH / 2)" :y="13" transform="rotate(-90)" text-anchor="middle">time ratio (log)</text>
-      <text class="axis-text" :x="W - M.r - 6" :y="M.t + 12" text-anchor="end">slower than {{ langLabel(baseline) }}</text>
-      <text class="axis-text" :x="W - M.r - 6" :y="M.t + plotH - 6" text-anchor="end">faster than {{ langLabel(baseline) }}</text>
+      <text class="axis-title" :x="-(M.t + plotH / 2)" :y="13" transform="rotate(-90)" text-anchor="middle">speed vs baseline (log)</text>
+      <text class="axis-text" :x="W - M.r - 6" :y="M.t + 12" text-anchor="end">&#9650; slower than {{ langLabel(baseline) }}</text>
+      <text class="axis-text" :x="W - M.r - 6" :y="M.t + plotH - 6" text-anchor="end">&#9660; faster than {{ langLabel(baseline) }}</text>
       <line class="axis-line" :x1="M.l" :x2="M.l" :y1="M.t" :y2="M.t + plotH" />
       <line class="axis-line" :x1="M.l" :x2="W - M.r" :y1="M.t + plotH" :y2="M.t + plotH" />
       <template v-if="showOne">
         <line :x1="M.l" :x2="W - M.r" :y1="y(1)" :y2="y(1)" :stroke="colors[baseline]" stroke-width="2" stroke-dasharray="6 4" />
-        <text :x="W - M.r - 6" :y="y(1) - 6" text-anchor="end" class="axis-title" style="fill: var(--text)">1.0× = {{ langLabel(baseline) }}</text>
+        <text :x="W - M.r - 6" :y="y(1) - 6" text-anchor="end" class="axis-title" style="fill: var(--text)">0% = {{ langLabel(baseline) }}</text>
       </template>
 
       <template v-for="l in others" :key="l">
