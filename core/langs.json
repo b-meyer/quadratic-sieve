@@ -176,6 +176,30 @@
       ],
       "build": "./build.sh build",
       "notes": "Native compiled zero-dependency C17 (gcc 14.2, -O3 -flto); Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve with Granlund-Montgomery exact divisibility and i128/u64 fast paths."
+    },
+    "go": {
+      "family": "go",
+      "label": "Go (1.27)",
+      "runtime": "go",
+      "headline": true,
+      "cwd": "langs/go",
+      "cmd": [
+        "./bin/qsp-cli"
+      ],
+      "build": "./build.sh",
+      "notes": "Pure Go standard library (math/big), zero external dependencies; Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve."
+    },
+    "js": {
+      "family": "js",
+      "label": "JavaScript (Node.js 24)",
+      "runtime": "node-24",
+      "headline": true,
+      "cwd": "langs/js",
+      "cmd": [
+        "node",
+        "qsp.mjs"
+      ],
+      "notes": "Pure Node.js with native BigInt, zero external dependencies; Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve."
     }
   }
 }
