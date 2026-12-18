@@ -4,6 +4,25 @@
   "generated_from": "git log",
   "entries": [
     {
+      "id": "lang-c-spec-v3",
+      "timestamp": "2026-12-17T19:09:56-06:00",
+      "category": "language",
+      "kind": "added",
+      "title": "Native C17 Spec v3 target (langs/c)",
+      "summary": "Added a zero-dependency native compiled C17 implementation (gcc 14.2, -O3 -flto) of Spec v3 (SIQS + 1LP + Phase 3 uint8 byte sieve and small-prime skipping) under langs/c, wired into core/langs.json, core/sweep.py (--headline), and the web dashboard. Uses a realloc-safe inline 512-bit BigUint/BigInt, Granlund-Montgomery exact divisibility (pinv64/pinv128), and a 64-byte block threshold scan while maintaining 100% bit-exact 7-counter parity with Rust, C#, and Python up through 60-digit semiprimes.",
+      "commit": null,
+      "spec_version": 3,
+      "language": "c",
+      "highlights": [
+        "Quick headline wall time (21 vectors): C 0.1s vs Rust 0.3s, .NET 11 0.8s, PyPy 3.11 1.8s, CPython 3.14 6.0s",
+        "39d median: C 15.5 ms vs Rust 29.2 ms (1.88x), .NET 11 83.1 ms (5.36x), PyPy 3.11 211.1 ms (13.6x), CPython 3.14 949.5 ms (61.3x)",
+        "Ceiling spot-checks (C vs Rust vs .NET 11, exact 7-counter parity): 45d 50.8 vs 118.3 ms (2.33x) / 462.6 ms, 50d 260.7 vs 433.7 ms (1.66x) / 1156.7 ms, 55d 960.4 vs 1786.0 ms (1.86x) / 4802.1 ms, 60d 4503.5 vs 7331.1 ms (1.63x) / 17439.4 ms",
+        "44/44 conformance PASS across all 10 targets; 21/21 quick + 37/37 valid verify + 45d-60d ceiling exact parity across all 7 counters (0 diffs)",
+        "13/13 C17 unit tests PASS (0 compiler warnings under -Wall -Wextra -Werror); web dashboard updated with --rt-c color and verified with vue-tsc + vp build"
+      ],
+      "metrics_commit": null
+    },
+    {
       "id": "lang-rust-spec-v3",
       "timestamp": "2026-12-17T18:49:21-06:00",
       "category": "language",
