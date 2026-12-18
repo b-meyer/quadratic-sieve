@@ -103,63 +103,83 @@ function goStation(i: number) {
   scrollToProgress(thNum.value[i] + (first ? first.f : 0.5) * (stageTh.value[i + 1] - thNum.value[i]));
 }
 
+const CTAGS: Record<string, string> = { why: "why it works", v2: "spec v2 · built", v3: "spec v3 · built", next: "phase 5 · not built yet" };
+const ctag = (k: string) => CTAGS[k] ?? "optimization";
 interface Beat { station: string; eyebrow: string; title: string; body: string; callout?: { k: string; t: string }; callouts?: { k: string; t: string }[]; scale?: string }
 const beats: Beat[] = [
   { station: "N", eyebrow: "The target", title: "A number enters the line",
     body: "We are handed a semiprime <b>N = p × q</b> and want its two prime factors. Trial division would take about √N steps — hopeless past a handful of digits. The Quadratic Sieve never divides N. Instead it manufactures a <b>difference of squares</b> X² ≡ Y² (mod N), because then gcd(X − Y, N) is very likely a real factor.",
-    callout: { k: "why", t: "The search starts at ⌈√N⌉. Just above √N the values x² − N are smallest, so they are the most likely to factor into small primes." },
-    scale: "The whole pipeline below is identical from 3 digits to 50 — only the sizes grow." },
+    callouts: [
+      { k: "why", t: "Where the squares agree, gcd(X − Y, N) is very likely a real factor — and every language on <b>main</b> runs the same Spec v3 pipeline to find them." },
+      { k: "v3", t: "This small interactive trace replays the core <b>single-polynomial</b> pipeline (Q(x) = x² − N marching up from ⌈√N⌉). Spec v3 keeps the same seven stages but scales them with <b>SIQS</b> centered polynomials, <b>1LP</b> partial pairing and a <b>uint8</b> byte sieve — see the symbolic <b>N</b> walkthrough." } ] },
   { station: "B", eyebrow: "Step 1 · factor base", title: "N ⇒ f(N) = B primes",
     body: "We pick a <b>factor base</b>: the small primes a candidate is allowed to factor over. A number that splits completely over them is <b>B-smooth</b>. A prime <b>p</b> can only divide x² − N when N is a quadratic residue mod p, i.e. the Legendre symbol <b>(N/p) = +1</b> (plus 2). Primes that fail are dropped — about half of them — so every column pulls its weight.",
-    callout: { k: "v2", t: "Quadratic-residue filter: keep only (N/p) = +1. It halves the columns and makes the matrix ~8× cheaper to reduce." },
+    callouts: [
+      { k: "v2", t: "Quadratic-residue filter: keep only (N/p) = +1. It halves the columns and makes the matrix ~8× cheaper to reduce. The bound itself is B = max(30, ⌈exp(½·√(ln N · ln ln N))⌉)." },
+      { k: "v3", t: "Sign row: FB[0] = −1 records the sign of Q(x) (negative values are common inside the centered interval [−M, M]), so |FB| = primes + 1." } ],
     scale: "B grows sub-exponentially: ≈ 7 primes at 5 digits, 126 at 20, a few thousand at 50." },
   { station: "B×M", eyebrow: "Step 2 · the matrix", title: "Open the B × M matrix",
     body: "The row of primes extrudes downward into an empty <b>B × M</b> matrix: one column per prime, one row per smooth relation we are about to find. We aim for <b>M = |FB| + 1</b> rows — strictly more rows than columns, which is exactly what forces a linear dependency later.",
-    callout: { k: "why", t: "Starting at x = ⌈√N⌉ keeps Q(x) = x² − N small and smooth-friendly; every batch marches further right." },
+    callouts: [
+      { k: "why", t: "In the trace, starting at x = ⌈√N⌉ keeps Q(x) = x² − N small and smooth-friendly; every batch marches further right." },
+      { k: "v3", t: "Spec v3 sieves each SIQS polynomial over the centered window <b>x ∈ [−M, M]</b> (M = 2,048 … 65,536 by bit length). A = ∏ of s factor-base primes is chosen deterministically near √(2N)/M, and 2^(s−1) values of B per A come from Contini Gray-code steps." } ],
     scale: "The matrix stays near-square (M = |FB| + 1) at every scale — only the cell count explodes." },
   { station: "Fill", eyebrow: "Step 3 · the sieve", title: "Sieve in batches, fill the rows",
     body: "For x = ⌈√N⌉, ⌈√N⌉+1, … we test whether Q(x) = x² − N is B-smooth. A real sieve solves x² ≡ N (mod p) once per prime with <b>Tonelli–Shanks</b>, then strides the window adding <b>log p</b> — divisions become cheap additions. Each smooth hit drops into the next empty row as its prime-exponent vector.",
-    callout: { k: "v2", t: "Log-sieve + Tonelli–Shanks: only the few positions whose log-sum nearly reaches log Q(x) are ever trial-factored." },
-    scale: "Smooth hits get rarer as N grows, so the window widens far faster than the matrix does." },
+    callouts: [
+      { k: "v2", t: "Log-sieve + Tonelli–Shanks: only the few positions whose log-sum nearly reaches the threshold are ever trial-factored." },
+      { k: "v3", t: "SIQS: each polynomial is Q_poly(x) = A·x² + 2·B·x + C with (A·x + B)² ≡ A·Q_poly(x) (mod N), so |Q_poly| stays near M·√(N/2) instead of growing with x. Gray-code B changes update every root in O(1) per prime." },
+      { k: "v3", t: "Byte sieve: the accumulator is <b>uint8</b> (byte[] / bytearray), 4× denser in L1/L2 cache. LOG_SCALE = 2, stepping to 1 once log₂(q_ref) ≥ 115 (~62 digits) to avoid uint8 overflow. When s &gt; 0 and B ≥ 500, primes p ≤ 29 are skipped in the inner sieve and root-update loops (still trial-divided on every hit)." },
+      { k: "v3", t: "1LP: a hit whose cofactor c satisfies 1 &lt; c ≤ min(B², 30·B) is kept as a partial; two partials sharing the same c combine into one full relation (c rides into Y)." } ],
+    scale: "Smooth hits get rarer as N grows, so more polynomials are sieved rather than one interval stretching further." },
   { station: "GF(2)", eyebrow: "Step 4 · linear algebra", title: "Reduce over GF(2)",
     body: "A product of Q's is a perfect square exactly when every prime's total exponent is <b>even</b>. So only each exponent's <b>parity</b> matters: the matrix flips to 0/1 and multiplication becomes XOR over <b>GF(2)</b>. Gaussian elimination sweeps column by column, sorting them into <b>pivot</b> and <b>free</b> columns; each free column is one null-space vector — a recipe of rows that XOR to zero.",
-    callout: { k: "why", t: "Rank–nullity: with more relations than primes the nullity is ≥ 1, so a dependency must exist. A little margin gives several." },
-    scale: "Dense elimination is O(|FB|³) — instant to ~20 digits; past 10⁵ columns, solvers switch to sparse Block Lanczos / Wiedemann." },
+    callouts: [
+      { k: "why", t: "Rank–nullity: with more relations than columns the nullity is ≥ 1, so a dependency must exist. A little margin gives several." },
+      { k: "v2", t: "Built today: dense, online Gaussian elimination on bit-packed uint64 rows (64 columns per XOR), reporting dependencies as they appear. The sign bit (row 0) is one of the columns." },
+      { k: "next", t: "Not built yet (Phase 5): sparse matrix filtering (Structured Gauss) and Block Lanczos / Wiedemann, which matter once |FB| reaches ~10⁵ columns." } ],
+    scale: "Dense elimination is O(|FB|³) — instant at the sizes solved today." },
   { station: "p×q", eyebrow: "Step 5 · the payoff", title: "The magic trick → p × q",
     body: "The grid does not move: primes down the side, each relation's real <b>x</b> on its column. The reduced GF(2) matrix stays put as the <b>key</b>; each recipe lights a few solution <b>columns</b>, which reveal their real exponents (the parity bit sits in the corner). Those x's multiply to <b>X</b>, and each <b>prime row</b> sums to an even number whose half becomes that prime's exponent in <b>Y</b>, with <b>X² ≡ Y² (mod N)</b>. Then gcd(X − Y, N) either returns 1 or N (a <b>trivial</b> miss) or a real factor. We rapidly step the precomputed recipes until one splits — and N falls open into p × q.",
-    callout: { k: "v2", t: "About half of recipes are trivial; with k null-space vectors the chance all fail is ≈ 2⁻ᵏ. gcd itself is O(log N) — microseconds even at 50 digits." },
+    callouts: [
+      { k: "v2", t: "About half of recipes are trivial; with k null-space vectors the chance all fail is ≈ 2⁻ᵏ. gcd itself is O(log N) — microseconds even at 50 digits." },
+      { k: "v3", t: "Spec v3: X = ∏ (A·x + B) over the recipe (mod N), and Y also multiplies in each combined relation's large prime c. The sign row's exponent sum is even, so (−1) drops out." } ],
     scale: "Same four moves at every size: smooth squares → parity matrix → null space → difference of squares → gcd." },
 ];
 
 const nBeats: Beat[] = [
   { station: "N", eyebrow: "The target", title: "Guard, then choose QS",
-    body: "Short-circuit the easy cases, then pick the tool for the digit count. A balanced <b>N = p × q</b> of 20–110 digits is Quadratic Sieve territory.",
+    body: "Short-circuit the easy cases, then start the Spec v3 sieve. A balanced <b>N = p × q</b> of 20–110 digits is Quadratic Sieve territory.",
     callouts: [
-      { k: "v2", t: "Miller–Rabin first (prime ⇒ stop), trial-divide tiny primes, test s² = N, then start at ⌈√N⌉ with a Newton isqrt." },
+      { k: "v2", t: "Guards, in order: reject N &lt; 2, Miller–Rabin (prime ⇒ stop), even N ⇒ (2, N/2), trial-divide primes &lt; 100, perfect-square test r² = N." },
       { k: "why", t: "ECM wins only when a factor is small (≲ 40 digits); NFS overtakes QS beyond ~110 digits." } ] },
   { station: "B", eyebrow: "Step 1 · factor base", title: "N ⇒ B primes, filtered",
-    body: "Pick the smoothness bound <b>B ≈ L(N)^(1/√2)</b> and keep only primes where N is a square mod p.",
+    body: "Pick the smoothness bound <b>B = max(30, ⌈L(N)^(1/√2)⌉)</b> and keep only primes where N is a square mod p.",
     callouts: [
-      { k: "why", t: "Legendre symbol (N/p) = +1 (Euler criterion): the other half can never divide x² − N — half the columns." },
-      { k: "v2", t: "Tonelli–Shanks gives both roots r₁, r₂ of x² ≡ N (mod p) once per prime, so sieving never divides." } ] },
+      { k: "why", t: "Legendre symbol (N/p) = +1 (Euler criterion): the other half can never divide a quadratic residue — half the columns." },
+      { k: "v2", t: "Tonelli–Shanks gives both roots t_p, −t_p of t² ≡ N (mod p) once per prime; every later SIQS root is derived from them." },
+      { k: "v3", t: "Sign row FB[0] = −1: Q_poly(x) can be negative for x ∈ [−M, M], so the sign is tracked as an extra column. |FB| = primes + 1." } ] },
   { station: "B×M", eyebrow: "Step 2 · interval & polynomials", title: "Open the B × M matrix",
-    body: "One column per prime, one row per relation: aim for <b>M = |FB| + k</b> rows so a dependency must exist. The sieve interval is cut into cache-sized blocks.",
+    body: "One column per factor-base row, one row per relation: aim for <b>M = |FB| + k</b> rows so a dependency must exist. Each SIQS polynomial is sieved over <b>x ∈ [−M, M]</b>.",
     callouts: [
-      { k: "v2", t: "MPQS / SIQS: switch Q(x) = (ax + b)² − N per block so values stay small instead of growing with x." } ] },
+      { k: "v3", t: "SIQS: Q_poly(x) = A·x² + 2·B·x + C with C = (B² − N)/A and (A·x + B)² ≡ A·Q_poly(x) (mod N), so |Q_poly| stays near M·√(N/2) instead of growing with x." },
+      { k: "v3", t: "Self-initializing: A is a deterministic product of s factor-base primes near √(2N)/M; Contini Gray-code steps give 2^(s−1) values of B per A, updating each root in O(1) per prime without redoing Tonelli–Shanks." } ] },
   { station: "Fill", eyebrow: "Step 3 · the sieve", title: "Sieve, then flow into rows",
-    body: "Each prime strides a block <i>adding log p</i> — no division. Positions that reach log Q(x) are smooth and flow from the scanner into the next row.",
+    body: "Each prime strides the window <i>adding log p</i> — no division. Positions that reach the threshold are trial-divided and flow into the next row, full or partial.",
     callouts: [
-      { k: "v2", t: "Approximate logs in bytes inside an L1-sized block; only flagged positions are verified exactly." },
-      { k: "v2", t: "Large-prime variations: 1LP pairs and 2LP cycles of partial relations merge into extra full rows." } ] },
+      { k: "v3", t: "Byte log-sieve: uint8 accumulator (byte[] / bytearray), 4× smaller than int[] for L1/L2 cache. LOG_SCALE = 2, stepping to 1 at log₂(q_ref) ≥ 115 (~62 digits) to prevent uint8 overflow. Only positions at or above the threshold are verified exactly." },
+      { k: "v3", t: "Small-prime skipping: once s &gt; 0 and B ≥ 500, primes p ≤ 29 are skipped in the inner sieve and Gray-code root-update loops; they are still trial-divided on every hit." },
+      { k: "v3", t: "1LP (LP_MULTIPLIER = 30): cofactors 1 &lt; c ≤ min(B², 30·B) are kept as partials; two partials sharing the same c pair into one full relation, with c carried into Y." },
+      { k: "next", t: "Not built yet (Phase 5): 2LP cycles in the partial-relation graph, ECM / Pollard-rho cofactoring, and multi-threaded polynomial sieving." } ] },
   { station: "GF(2)", eyebrow: "Step 4 · linear algebra", title: "Reduce over GF(2)",
     body: "Only exponent parity matters. Rows are bit-packed and combined by XOR; <b>pivot</b> columns settle and each <b>free</b> column is a null-space recipe.",
     callouts: [
-      { k: "v2", t: "ulong[] rows: one XOR / SIMD lane updates 64+ columns at once." },
-      { k: "v2", t: "Structured Gauss drops singletons &amp; cliques, then Block Lanczos / Wiedemann: ~O(B²) sparse vs O(B³/64) dense." } ] },
+      { k: "v2", t: "Built today: dense, online Gaussian elimination on bit-packed uint64 rows — one XOR updates 64 columns at once." },
+      { k: "next", t: "Not built yet (Phase 5): Structured Gauss (drop singletons &amp; cliques) and sparse Block Lanczos / Wiedemann, ~O(B²) vs O(B³/64) dense." } ] },
   { station: "p×q", eyebrow: "Step 5 · the payoff", title: "Dependency → p × q",
     body: "Each recipe gives X² ≡ Y² (mod N). Trivial <b>X ≡ ±Y</b> misses stay amber; the first non-trivial gcd(X − Y, N) turns green and locks <b>p × q = N</b>.",
     callouts: [
-      { k: "v2", t: "Montgomery (or BigInteger) modular squaring keeps products below N; gcd is O(log N)." },
+      { k: "v3", t: "X = ∏ (A·x + B) mod N; Y = (∏ cofactors c) · ∏ p^(Σe/2) mod N, using each language's big-integer modular multiply. The sign row sums to an even exponent." },
       { k: "why", t: "With k recipes all-trivial odds are ≈ 2⁻ᵏ, so we stop at the first split." } ] },
 ];
 </script>
@@ -197,7 +217,7 @@ const nBeats: Beat[] = [
             <h2>{{ b.title }}</h2>
             <p class="body" v-html="b.body"></p>
             <div v-for="(c, ci) in (b.callouts ?? (b.callout ? [b.callout] : []))" :key="ci" class="callout" :class="c.k">
-              <span class="ctag">{{ c.k === "why" ? "why it works" : "optimization" }}</span>
+              <span class="ctag">{{ ctag(c.k) }}</span>
               <span v-html="c.t"></span>
             </div>
             <div v-if="b.scale" class="scale"><span class="sdot">↗</span> {{ b.scale }}</div>
@@ -256,6 +276,8 @@ h2 { font-size: clamp(22px, 2.4vw, 30px); letter-spacing: -.02em; margin: 6px 0 
 .body { font-size: 15px; line-height: 1.7; color: var(--text-dim); margin: 0; } .body :deep(b) { color: var(--text); }
 .callout { margin-top: 16px; border-radius: 12px; padding: 11px 14px; font-size: 13px; line-height: 1.55; color: var(--text-dim); display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--border-soft); }
 .callout.why { border-left: 3px solid var(--pass); } .callout.v2 { border-left: 3px solid var(--c3); }
+.callout.v3 { border-left: 3px solid var(--accent); } .callout.v3 .ctag { color: var(--accent); }
+.callout.next { border-left: 3px dashed var(--text-faint); } .callout.next .ctag { color: var(--xfail); }
 .ctag { font-size: 10px; text-transform: uppercase; letter-spacing: .09em; font-weight: 700; color: var(--text-faint); }
 .scale { margin-top: 14px; font-size: 12.5px; color: var(--text-faint); } .sdot { color: var(--c3); margin-right: 5px; }
 .right { position: sticky; top: var(--stage-top); height: calc(100vh - var(--stage-top) - 12px); }

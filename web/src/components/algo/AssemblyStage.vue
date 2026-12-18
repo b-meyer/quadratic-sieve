@@ -675,6 +675,7 @@ const freeCols = computed(() => el.value.free_columns);
               <div class="pc"><span>cells</span><b class="mono">{{ B * M }}</b></div>
             </div>
             <p class="pp">Each row will hold one smooth value Q(x) = x² − N written as prime exponents. We begin at x = ⌈√N⌉ = <b class="mono">{{ fmtInt(trace.sqrt_n_ceil) }}</b> and march right.</p>
+            <p class="pp">This trace replays the core single-polynomial pipeline; Spec v3 sieves SIQS polynomials Q_poly(x) = A·x² + 2·B·x + C over x ∈ [−M, M] and adds a −1 sign column.</p>
           </template>
 
           <template v-else-if="panel === 'fill'">
@@ -700,6 +701,7 @@ const freeCols = computed(() => el.value.free_columns);
               </div>
             </div>
             <p class="pp">Smooth hit rate {{ (trace.sieve.hit_rate * 100).toFixed(trace.sieve.hit_rate < 0.01 ? 3 : 1) }} % — most x are rejected.</p>
+            <p class="pp">Spec v3 keeps more hits: a uint8 byte sieve with p ≤ 29 skipped in the inner loop, plus 1LP partials that pair into full relations.</p>
           </template>
 
           <template v-else-if="panel === 'flip'">
