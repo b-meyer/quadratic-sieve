@@ -4,12 +4,10 @@
 #   ./build.sh gcc14                                          # gcc -std=c17 -O3 -flto              -> bin/qsp-cli-gcc14
 #   ./build.sh gcc14-native                                   # gcc -std=c17 -O3 -flto -march=native -> bin/qsp-cli-gcc14-native
 #   ./build.sh clang                                          # clang -std=c17 -O3 -flto            -> bin/qsp-cli-clang
-#   ./build.sh musl                                           # musl-gcc -std=c17 -O3 -flto -static -> bin/qsp-cli-musl
 #   ./build.sh all                                            # every variant above whose compiler is installed
 #                                                             # (missing compilers are skipped with a note)
 #   ./build.sh test | clean
 # Environment overrides for 'build' / 'test' (unchanged): CC, OUT, EXTRA_CFLAGS, EXTRA_LDFLAGS, TEST_OUT.
-#   OUT=bin/qsp-cli-musl CC=musl-gcc ./build.sh build
 set -eu
 cd "$(dirname "$0")"
 CC="${CC:-gcc}"
@@ -17,7 +15,7 @@ OUT="${OUT:-bin/qsp-cli}"
 EXTRA_CFLAGS="${EXTRA_CFLAGS:-}"
 EXTRA_LDFLAGS="${EXTRA_LDFLAGS:-}"
 
-VARIANTS="gcc14 gcc14-native clang musl"
+VARIANTS="gcc14 gcc14-native clang"
 WARN="-Wall -Wextra -Werror"
 LIB_SRCS="src/bigint.c src/intmath.c src/gf2.c src/profile.c src/sieve.c src/qsp.c"
 mkdir -p bin
@@ -49,7 +47,6 @@ variant_cc() {
   case "$1" in
     gcc14|gcc14-native) echo gcc ;;
     clang) echo clang ;;
-    musl) echo musl-gcc ;;
   esac
 }
 
@@ -60,7 +57,6 @@ build_variant() {
     gcc14)        compile "$cc" bin/qsp-cli-gcc14        "-std=c17 -O3 -flto $WARN"                "-flto"         "gcc $num" $LIB_SRCS src/main.c ;;
     gcc14-native) compile "$cc" bin/qsp-cli-gcc14-native "-std=c17 -O3 -flto $WARN -march=native"  "-flto"         "gcc $num (-march=native)" $LIB_SRCS src/main.c ;;
     clang)        compile "$cc" bin/qsp-cli-clang        "-std=c17 -O3 -flto $WARN"                "-flto"         "clang $num" $LIB_SRCS src/main.c ;;
-    musl)         compile "$cc" bin/qsp-cli-musl         "-std=c17 -O3 -flto $WARN -static"        "-flto -static" "musl-gcc $num (musl static)" $LIB_SRCS src/main.c ;;
   esac
   printf '  %-13s %s\n' "c-$v" "bin/qsp-cli-$v: $(./bin/qsp-cli-"$v" --version)"
 }
@@ -81,7 +77,7 @@ build_all() {
 case "${1:-build}" in
   build) build_default ;;
   all) build_all ;;
-  gcc14|gcc14-native|clang|musl) build_variant "$1" ;;
+  gcc14|gcc14-native|clang) build_variant "$1" ;;
   test)
     CC_VER="$("$CC" --version | head -n 1)"
     mkdir -p "$(dirname "$TEST_OUT")"
@@ -93,7 +89,7 @@ case "${1:-build}" in
     rm -rf bin
     ;;
   *)
-    echo "usage: [CC=cc] [OUT=path] [EXTRA_CFLAGS=...] [EXTRA_LDFLAGS=...] $0 [build|all|gcc14|gcc14-native|clang|musl|test|clean]" >&2
+    echo "usage: [CC=cc] [OUT=path] [EXTRA_CFLAGS=...] [EXTRA_LDFLAGS=...] $0 [build|all|gcc14|gcc14-native|clang|test|clean]" >&2
     exit 2
     ;;
 esac

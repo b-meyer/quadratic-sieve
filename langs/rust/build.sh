@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Build the Rust CLI (cargo build --release). Every variant compiles the identical src/*.rs; only the
-# toolchain, RUSTFLAGS and target triple differ. Each variant uses its own target dir
+# toolchain and RUSTFLAGS differ. Each variant uses its own target dir
 # (target/variants/<variant>) so differing flags / toolchains never rebuild or clobber each other's cache.
 #   ./build.sh                                   # -> target/release/qsp-cli (default, unchanged)
 #   OUT=bin/qsp-cli-native RUSTFLAGS="-C target-cpu=native" ./build.sh   # copies the binary to OUT
@@ -11,7 +11,6 @@
 #   ./build.sh 1.85-native     # system /usr/bin/cargo + RUSTFLAGS="-C target-cpu=native"
 #   ./build.sh <latest>        # rustup stable (~/.cargo/bin/cargo), release LTO        e.g. ./build.sh 1.100
 #   ./build.sh <latest>-native # rustup stable + RUSTFLAGS="-C target-cpu=native"
-#   ./build.sh musl            # rustup stable --target x86_64-unknown-linux-musl (static)
 #   ./build.sh all             # every variant above whose toolchain / target is installed (others skipped)
 set -eu
 cd "$(dirname "$0")"
@@ -19,8 +18,6 @@ CARGO="${CARGO:-cargo}"
 
 SYSTEM_CARGO="${QSP_SYSTEM_CARGO:-/usr/bin/cargo}"
 RUSTUP_CARGO="${QSP_RUSTUP_CARGO:-$HOME/.cargo/bin/cargo}"
-MUSL_TARGET=x86_64-unknown-linux-musl
-
 # "1.100" from "cargo 1.100.1 (...)"
 cargo_minor() {
   "$1" --version 2>/dev/null | awk '{split($2, a, "."); print a[1] "." a[2]}'
@@ -31,12 +28,6 @@ LATEST=""
 rustc_of() {  # rustc binary matching a cargo binary
   d="$(dirname "$1")"
   if [ -x "$d/rustc" ]; then echo "$d/rustc"; else echo rustc; fi
-}
-
-musl_installed() {
-  ru="$(dirname "$RUSTUP_CARGO")/rustup"
-  [ -x "$ru" ] || return 1
-  "$ru" target list --installed --toolchain stable 2>/dev/null | grep -qx "$MUSL_TARGET"
 }
 
 build_default() {
@@ -80,10 +71,6 @@ run_variant() {
     1.85-native)
       [ -x "$SYSTEM_CARGO" ] || { printf '  %-18s skipped (%s not installed)\n' "rust-$v" "$SYSTEM_CARGO"; return 0; }
       build_variant 1.85-native "$SYSTEM_CARGO" "-C target-cpu=native" "" "target-cpu=native" ;;
-    musl)
-      if [ -z "$LATEST" ]; then printf '  %-18s skipped (%s not installed)\n' "rust-musl" "$RUSTUP_CARGO"; return 0; fi
-      musl_installed || { printf '  %-18s skipped (%s target not installed; rustup target add %s)\n' "rust-musl" "$MUSL_TARGET" "$MUSL_TARGET"; return 0; }
-      build_variant musl "$RUSTUP_CARGO" "" "$MUSL_TARGET" "musl static" ;;
     *)
       if [ -n "$LATEST" ] && { [ "$v" = "$LATEST" ] || [ "$v" = "$LATEST-native" ]; }; then
         if [ "$v" = "$LATEST-native" ]; then
@@ -109,7 +96,6 @@ build_all() {
   else
     printf '  %-18s skipped (%s not installed; ./scripts/setup-runtimes.sh)\n' "rust-<latest>" "$RUSTUP_CARGO"
   fi
-  run_variant musl || failed=1
   return $failed
 }
 

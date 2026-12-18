@@ -25,12 +25,12 @@
     "c": {
       "cwd": "langs/c",
       "build": "./build.sh all",
-      "notes": "Native compiled zero-dependency C17 (-O3 -flto); Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve with Granlund-Montgomery exact divisibility and i128/u64 fast paths. The identical langs/c/src/*.c is compiled by every C variant (GCC 14, GCC 14 -march=native, Clang, static musl); './build.sh all' builds each variant whose compiler is installed into bin/qsp-cli-<variant>."
+      "notes": "Native compiled zero-dependency C17 (-O3 -flto); Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve with Granlund-Montgomery exact divisibility and i128/u64 fast paths. The identical langs/c/src/*.c is compiled by every C variant (GCC 14, GCC 14 -march=native, Clang); './build.sh all' builds each variant whose compiler is installed into bin/qsp-cli-<variant>."
     },
     "rust": {
       "cwd": "langs/rust",
       "build": "./build.sh all",
-      "notes": "Native compiled Rust (release, fat LTO, codegen-units=1); Spec v3 SIQS + 1LP + Phase 3 byte sieve with i128/u64 fast paths. The identical langs/rust/src/*.rs is compiled by every Rust variant (system rustc 1.85, rustup stable, -C target-cpu=native, static musl); './build.sh all' builds each variant whose toolchain / target is installed into bin/qsp-cli-<variant>, each in its own target/variants/<variant> dir."
+      "notes": "Native compiled Rust (release, fat LTO, codegen-units=1); Spec v3 SIQS + 1LP + Phase 3 byte sieve with i128/u64 fast paths. The identical langs/rust/src/*.rs is compiled by every Rust variant (system rustc 1.85, rustup stable, -C target-cpu=native); './build.sh all' builds each variant whose toolchain / target is installed into bin/qsp-cli-<variant>, each in its own target/variants/<variant> dir."
     },
     "go": {
       "cwd": "langs/go",
@@ -63,18 +63,6 @@
       ],
       "install": "uv python install cpython-3.13"
     },
-    "python-3.13t": {
-      "family": "python",
-      "label": "Python (3.13t free-threaded)",
-      "runtime": "cpython-3.13t",
-      "headline": false,
-      "cmd": [
-        "uv:cpython-3.13t",
-        "-m",
-        "qsp"
-      ],
-      "install": "uv python install cpython-3.13t"
-    },
     "python-3.14": {
       "family": "python",
       "label": "Python (3.14)",
@@ -86,18 +74,6 @@
         "qsp"
       ],
       "install": "uv python install cpython-3.14"
-    },
-    "python-3.14t": {
-      "family": "python",
-      "label": "Python (3.14t free-threaded)",
-      "runtime": "cpython-3.14t",
-      "headline": false,
-      "cmd": [
-        "uv:cpython-3.14t",
-        "-m",
-        "qsp"
-      ],
-      "install": "uv python install cpython-3.14t"
     },
     "python-3.15": {
       "family": "python",
@@ -268,16 +244,6 @@
       ],
       "install": "./scripts/setup-runtimes.sh   # rustup stable in ~/.rustup + ~/.cargo"
     },
-    "rust-musl": {
-      "family": "rust",
-      "label": "Rust (musl)",
-      "runtime": "rustc-musl",
-      "headline": false,
-      "cmd": [
-        "./bin/qsp-cli-musl"
-      ],
-      "install": "./scripts/setup-runtimes.sh   # rustup stable + target x86_64-unknown-linux-musl"
-    },
     "c-gcc14": {
       "family": "c",
       "label": "C (GCC 14)",
@@ -305,16 +271,6 @@
         "./bin/qsp-cli-clang"
       ],
       "install": "./scripts/setup-runtimes.sh --system   # apt: clang"
-    },
-    "c-musl": {
-      "family": "c",
-      "label": "C (musl)",
-      "runtime": "musl",
-      "headline": false,
-      "cmd": [
-        "./bin/qsp-cli-musl"
-      ],
-      "install": "./scripts/setup-runtimes.sh --system   # apt: musl-tools"
     },
     "go-1.22": {
       "family": "go",

@@ -5,14 +5,14 @@
 #                                         # (persistent = under $HOME, survives a box reimage; ephemeral = on /)
 #   ./scripts/setup-runtimes.sh           # user-space setup (no sudo): uv Pythons + the python-numpy venv
 #                                         # + JavaScript runtimes (Node.js 20 / 22 LTS, Bun, Deno)
-#                                         # + rustup stable toolchain + x86_64-unknown-linux-musl target
+#                                         # + rustup stable toolchain
 #                                         # + Go toolchains 1.22 .. 1.26 (go-1.27 is the base-image Go)
 #                                         # + NativeAOT link libraries for the C# variants (zlib1g-dev, extracted
 #                                         #   without sudo into ~/.local/share/qsp-runtimes/nativeaot-libs when missing)
-#   ./scripts/setup-runtimes.sh --system  # also install apt-only compilers (clang, musl-tools, zlib1g-dev) via sudo apt-get
+#   ./scripts/setup-runtimes.sh --system  # also install apt-only compilers (clang, zlib1g-dev) via sudo apt-get
 #
 # Persistent user-space locations used here:
-#   ~/.local/share/uv/python/          CPython 3.12 / 3.13 / 3.14 / 3.15, free-threaded 3.13t / 3.14t, PyPy 3.11
+#   ~/.local/share/uv/python/          CPython 3.12 / 3.13 / 3.14 / 3.15, PyPy 3.11
 #                                      (uv python install)
 #   ~/.local/share/qsp-venvs/numpy     python-numpy venv (uv venv + numpy), shared by every worktree
 #   ~/.dotnet                          .NET SDK + runtimes 8..11
@@ -20,7 +20,7 @@
 #   ~/.local/share/qsp-runtimes/node-22  Node.js 22 LTS (nodejs.org linux tarball, SHA-256 verified)
 #   ~/.bun/bin/bun                     Bun (GitHub release zip)
 #   ~/.deno/bin/deno                   Deno (dl.deno.land release zip)
-#   ~/.rustup, ~/.cargo/bin            rustup + stable toolchain (rust-1.100*) and the musl std target;
+#   ~/.rustup, ~/.cargo/bin            rustup + stable toolchain (rust-1.100*);
 #                                      the system /usr/bin/rustc (1.85) is left untouched
 #   ~/.local/share/qsp-runtimes/go-1.22 .. go-1.26
 #                                      Go 1.22.12 / 1.23.12 / 1.24.13 / 1.25.14 / 1.26.12 (go.dev linux tarball,
@@ -42,8 +42,8 @@ esac
 
 NUMPY_VENV="${QSP_NUMPY_VENV:-$HOME/.local/share/qsp-venvs/numpy}"
 NUMPY_PYTHON="${QSP_NUMPY_PYTHON:-cpython-3.13}"
-UV_PYTHONS="cpython-3.12 cpython-3.13 cpython-3.13t cpython-3.14 cpython-3.14t cpython-3.15 pypy-3.11"   # cpython-3.13 backs the python-numpy venv; *t = free-threaded
-APT_COMPILERS="clang musl-tools zlib1g-dev"
+UV_PYTHONS="cpython-3.12 cpython-3.13 cpython-3.14 cpython-3.15 pypy-3.11"   # cpython-3.13 backs the python-numpy venv
+APT_COMPILERS="clang zlib1g-dev"
 
 tool_label() {
   case "$1" in
@@ -85,7 +85,7 @@ print(f"summary: {counts['persistent']} persistent (/home/box or /workspace), {c
 PY
   echo
   echo "tools:"
-  for t in uv gcc clang musl-gcc cargo rustc go node dotnet python3.13 \
+  for t in uv gcc clang cargo rustc go node dotnet python3.13 \
            "$HOME/.local/share/qsp-runtimes/node-20/bin/node" "$HOME/.local/share/qsp-runtimes/node-22/bin/node" \
            "$HOME/.bun/bin/bun" "$HOME/.deno/bin/deno" "$HOME/.cargo/bin/rustup" "$HOME/.cargo/bin/rustc" \
            "$HOME/.local/share/qsp-runtimes/go-1.22/bin/go" "$HOME/.local/share/qsp-runtimes/go-1.23/bin/go" \
@@ -217,9 +217,7 @@ fi
 
 # --- Rust toolchains (persistent, user-space rustup; system /usr/bin/rustc untouched) -------------
 RUSTUP_BIN="$HOME/.cargo/bin/rustup"
-MUSL_TARGET=x86_64-unknown-linux-musl
-
-echo "== Rust toolchains (rustup stable + $MUSL_TARGET) =="
+echo "== Rust toolchains (rustup stable) =="
 if [ -x "$RUSTUP_BIN" ]; then
   echo "  rustup: present ($("$RUSTUP_BIN" --version 2>/dev/null | head -1) at $RUSTUP_BIN)"
 elif command -v curl >/dev/null 2>&1; then
@@ -233,11 +231,6 @@ if [ -x "$RUSTUP_BIN" ]; then
     echo "  stable: present ($("$HOME/.cargo/bin/rustc" --version))"
   else
     "$RUSTUP_BIN" toolchain install stable --profile default && echo "  stable: installed"
-  fi
-  if "$RUSTUP_BIN" target list --installed --toolchain stable 2>/dev/null | grep -qx "$MUSL_TARGET"; then
-    echo "  $MUSL_TARGET: present"
-  else
-    "$RUSTUP_BIN" target add --toolchain stable "$MUSL_TARGET" && echo "  $MUSL_TARGET: installed"
   fi
 fi
 if [ -x /usr/bin/rustc ]; then echo "  system: $(/usr/bin/rustc --version) at /usr/bin/rustc (base image)"; fi
@@ -342,10 +335,9 @@ if [ "$MODE" = system ]; then
   echo "== apt compilers ($APT_COMPILERS) =="
   missing=""
   command -v clang >/dev/null 2>&1 || missing="$missing clang"
-  command -v musl-gcc >/dev/null 2>&1 || missing="$missing musl-tools"
   lz_links || missing="$missing zlib1g-dev"
   if [ -z "$missing" ]; then
-    echo "  clang, musl-gcc and the zlib link library present"
+    echo "  clang and the zlib link library present"
   elif command -v apt-get >/dev/null 2>&1; then
     SUDO=""; [ "$(id -u)" -eq 0 ] || SUDO="sudo"
     $SUDO apt-get update && $SUDO apt-get install -y $missing
@@ -354,8 +346,8 @@ if [ "$MODE" = system ]; then
   fi
 else
   echo "== apt-only compilers (optional; wiped by a reimage, reinstall with --system) =="
-  for t in clang musl-gcc; do
-    command -v "$t" >/dev/null 2>&1 && echo "  $t: present" || echo "  $t: missing (./scripts/setup-runtimes.sh --system or: sudo apt-get install clang musl-tools)"
+  for t in clang; do
+    command -v "$t" >/dev/null 2>&1 && echo "  $t: present" || echo "  $t: missing (./scripts/setup-runtimes.sh --system or: sudo apt-get install clang)"
   done
   if lz_links; then echo "  zlib link library: present"
   elif lz_links "$AOT_LIBS/usr/lib/$AOT_LIBDIR"; then echo "  zlib link library: present ($AOT_LIBS, user-space)"
