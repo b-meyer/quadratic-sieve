@@ -15,3 +15,19 @@ Pure Go (standard library only, `math/big`) implementation of the Quadratic Siev
 ./bin/qsp-cli 10403
 printf '10403\n15\n' | ./bin/qsp-cli --batch
 ```
+
+`--version` (or `-V`) prints the Go toolchain that compiled the binary, e.g. `go1.27.3` (`go1.27.3 (pgo)` for the PGO build).
+
+## Variants
+
+Every variant compiles the identical `main.go`; only the Go toolchain (and, for `1.27-pgo`, the PGO profile) differs.
+`./build.sh all` builds each variant whose toolchain is installed into `bin/qsp-cli-<variant>` and skips the rest.
+
+| Target | Toolchain | Output |
+|---|---|---|
+| `go-1.22` … `go-1.26` | `~/.local/share/qsp-runtimes/go-1.xx/bin/go` (installed by `./scripts/setup-runtimes.sh`) | `bin/qsp-cli-1.22` … `bin/qsp-cli-1.26` |
+| `go-1.27` (headline) | base-image Go 1.27 (`/usr/local/go/bin/go`) | `bin/qsp-cli-1.27` |
+| `go-1.27-pgo` | base-image Go 1.27, `-pgo=pgo/qsp.pgo` | `bin/qsp-cli-1.27-pgo` |
+
+The PGO profile `pgo/qsp.pgo` is a CPU profile of `pgo_profile_test.go` factoring the `core/vectors/sweep.json`
+vectors from 12 to 39 digits; regenerate it with `./build.sh pgo-profile`.

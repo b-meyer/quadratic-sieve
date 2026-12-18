@@ -9,7 +9,7 @@ cd "$ROOT"
 # One family per line: family|compiler probe|build command (run in the family's cwd)
 FAMILIES="c|gcc|./build.sh all
 rust|cargo|./build.sh all
-go|go|./build.sh
+go|go|./build.sh all
 csharp|dotnet|./build.sh"
 
 TABLE="$(mktemp "${TMPDIR:-/workspace/Temp}/qsp-build-all.XXXXXX" 2>/dev/null || echo "$ROOT/.build-all-rows")"

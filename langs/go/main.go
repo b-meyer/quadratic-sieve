@@ -11,6 +11,7 @@ import (
 	"math"
 	"math/big"
 	"os"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -1218,8 +1219,26 @@ func solve(raw string) (string, int) {
 	return string(b), 0
 }
 
+// variantSuffix is set at build time by build.sh (-ldflags "-X main.variantSuffix=...") so --version can name
+// a build variant, e.g. "pgo".
+var variantSuffix string
+
+// versionString is the Go toolchain that compiled this binary (runtime.Version(), e.g. "go1.27.3"), plus the
+// optional variant suffix: "go1.27.3 (pgo)".
+func versionString() string {
+	v := runtime.Version()
+	if s := strings.TrimSpace(variantSuffix); s != "" {
+		v += " (" + s + ")"
+	}
+	return v
+}
+
 func main() {
 	args := os.Args[1:]
+	if len(args) == 1 && (args[0] == "--version" || args[0] == "-V") {
+		fmt.Println(versionString())
+		return
+	}
 	if len(args) == 1 && args[0] == "--batch" {
 		sc := bufio.NewScanner(os.Stdin)
 		sc.Buffer(make([]byte, 1<<20), 1<<24)
@@ -1237,7 +1256,7 @@ func main() {
 		return
 	}
 	if len(args) > 1 {
-		fmt.Fprintln(os.Stderr, "usage: qsp-cli [N | --batch]   (reads N from stdin when omitted)")
+		fmt.Fprintln(os.Stderr, "usage: qsp-cli [N | --batch | --version]   (reads N from stdin when omitted)")
 		os.Exit(2)
 	}
 	var raw string

@@ -6,6 +6,7 @@
 #   ./scripts/setup-runtimes.sh           # user-space setup (no sudo): uv Pythons + the python-numpy venv
 #                                         # + JavaScript runtimes (Node.js 20 / 22 LTS, Bun, Deno)
 #                                         # + rustup stable toolchain + x86_64-unknown-linux-musl target
+#                                         # + Go toolchains 1.22 .. 1.26 (go-1.27 is the base-image Go)
 #   ./scripts/setup-runtimes.sh --system  # also install apt-only compilers (clang, musl-tools) via sudo apt-get
 #
 # Persistent user-space locations used here:
@@ -18,6 +19,9 @@
 #   ~/.deno/bin/deno                   Deno (dl.deno.land release zip)
 #   ~/.rustup, ~/.cargo/bin            rustup + stable toolchain (rust-1.100*) and the musl std target;
 #                                      the system /usr/bin/rustc (1.85) is left untouched
+#   ~/.local/share/qsp-runtimes/go-1.22 .. go-1.26
+#                                      Go 1.22.12 / 1.23.12 / 1.24.13 / 1.25.14 / 1.26.12 (go.dev linux tarball,
+#                                      SHA-256 verified); go-1.27 uses the base-image /usr/local/go (Go 1.27.x)
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -43,6 +47,7 @@ tool_label() {
     */.deno/bin/deno) echo deno ;;
     */.cargo/bin/rustup) echo rustup ;;
     */.cargo/bin/rustc) echo rustc-rustup ;;
+    */qsp-runtimes/go-1.*/*) basename "$(dirname "$(dirname "$1")")" ;;
     *) echo "$1" ;;
   esac
 }
@@ -75,7 +80,10 @@ PY
   echo "tools:"
   for t in uv gcc clang musl-gcc cargo rustc go node dotnet python3.13 \
            "$HOME/.local/share/qsp-runtimes/node-20/bin/node" "$HOME/.local/share/qsp-runtimes/node-22/bin/node" \
-           "$HOME/.bun/bin/bun" "$HOME/.deno/bin/deno" "$HOME/.cargo/bin/rustup" "$HOME/.cargo/bin/rustc"; do
+           "$HOME/.bun/bin/bun" "$HOME/.deno/bin/deno" "$HOME/.cargo/bin/rustup" "$HOME/.cargo/bin/rustc" \
+           "$HOME/.local/share/qsp-runtimes/go-1.22/bin/go" "$HOME/.local/share/qsp-runtimes/go-1.23/bin/go" \
+           "$HOME/.local/share/qsp-runtimes/go-1.24/bin/go" "$HOME/.local/share/qsp-runtimes/go-1.25/bin/go" \
+           "$HOME/.local/share/qsp-runtimes/go-1.26/bin/go"; do
     p="$(command -v "$t" 2>/dev/null || true)"
     if [ -n "$p" ]; then
       case "$(readlink -f "$p")" in "$HOME"/*) s=persistent ;; *) s=ephemeral ;; esac
@@ -225,6 +233,50 @@ if [ -x "$RUSTUP_BIN" ]; then
   fi
 fi
 if [ -x /usr/bin/rustc ]; then echo "  system: $(/usr/bin/rustc --version) at /usr/bin/rustc (base image)"; fi
+
+# --- Go toolchains (persistent, user-space; base-image /usr/local/go = Go 1.27 used by go-1.27*) ----------
+# Pinned patch releases with the SHA-256 of the linux/amd64 tarball from https://go.dev/dl/.
+GO_TOOLCHAINS="1.22.12:4fa4f869b0f7fc6bb1eb2660e74657fbf04cdd290b5aef905585c86051b34d43
+1.23.12:d3847fef834e9db11bf64e3fb34db9c04db14e068eeb064f49af747010454f90
+1.24.13:1fc94b57134d51669c72173ad5d49fd62afb0f1db9bf3f798fd98ee423f8d730
+1.25.14:a21ae5633a269bcd7e90cf767e48225633795e99d831742cbf3397064fee7712
+1.26.12:625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f"
+case "$(uname -m)" in
+  x86_64|amd64) GO_ARCH=amd64 ;;
+  aarch64|arm64) GO_ARCH=arm64 ;;
+  *) GO_ARCH="" ;;
+esac
+
+install_go() {  # install_go <x.y.z> <sha256>: go<x.y.z> -> $NODE_RUNTIMES_DIR/go-<x.y>
+  ver="$1"; sum="$2"; minor="${ver%.*}"; dest="$NODE_RUNTIMES_DIR/go-$minor"
+  if [ -x "$dest/bin/go" ]; then
+    echo "  go-$minor: present ($("$dest/bin/go" version | awk '{print $3}') at $dest/bin/go)"
+    return 0
+  fi
+  file="go$ver.linux-$GO_ARCH.tar.gz"
+  echo "  go-$minor: installing $file"
+  mkdir -p "$DL_DIR" "$NODE_RUNTIMES_DIR"
+  fetch "https://go.dev/dl/$file" "$DL_DIR/$file" || { echo "  go-$minor: cannot fetch https://go.dev/dl/$file" >&2; return 1; }
+  if [ "$GO_ARCH" = amd64 ]; then
+    echo "$sum  $DL_DIR/$file" | sha256sum -c --quiet - || { echo "  go-$minor: SHA-256 mismatch" >&2; rm -f "$DL_DIR/$file"; return 1; }
+  else
+    echo "  go-$minor: warning: pinned SHA-256 is for linux/amd64; $GO_ARCH tarball not verified" >&2
+  fi
+  tmp="$(mktemp -d "$NODE_RUNTIMES_DIR/.dl-XXXXXX")"
+  tar -xzf "$DL_DIR/$file" -C "$tmp"
+  rm -rf "$dest"; mv "$tmp/go" "$dest"; rm -rf "$tmp" "$DL_DIR/$file"
+  echo "  go-$minor: installed $("$dest/bin/go" version | awk '{print $3}') at $dest/bin/go"
+}
+
+echo "== Go toolchains (1.22 .. 1.26; 1.27 = base image) =="
+if [ -z "$GO_ARCH" ]; then
+  echo "  unsupported architecture $(uname -m); install Go toolchains manually" >&2
+else
+  echo "$GO_TOOLCHAINS" | while IFS=: read -r ver sum; do
+    [ -n "$ver" ] && { install_go "$ver" "$sum" || true; }
+  done
+fi
+if [ -x /usr/local/go/bin/go ]; then echo "  go-1.27: $(/usr/local/go/bin/go version | awk '{print $3}') at /usr/local/go/bin/go (base image)"; fi
 
 if [ "$MODE" = system ]; then
   echo "== apt compilers ($APT_COMPILERS) =="

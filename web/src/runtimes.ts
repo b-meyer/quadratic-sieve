@@ -114,7 +114,8 @@ const FIXED: Record<string, string> = {
   "rust-1.100": "--rt-rust",
   c: "--rt-c", // recorded runs before the c -> c-gcc14 rename
   "c-gcc14": "--rt-c",
-  go: "--rt-go",
+  go: "--rt-go", // recorded runs before the go -> go-1.27 rename
+  "go-1.27": "--rt-go",
   js: "--rt-js", // recorded runs before the js -> js-node24 rename
   "js-node24": "--rt-js",
 };
