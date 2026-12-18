@@ -352,6 +352,262 @@ pub fn lp_slack_units(bound: u64, scale: i32) -> i32 {
     LP_SLACK_FACTOR * bits * scale / 100
 }
 
+#[cfg(all(feature = "simd", target_arch = "x86_64"))]
+#[target_feature(enable = "avx2")]
+unsafe fn gray_update_roots_add_avx2(
+    soln1: &mut [i32],
+    soln2: &mut [i32],
+    delta_row: &[i32],
+    primes32: &[i32],
+    upd_start: usize,
+) {
+    use std::arch::x86_64::*;
+    let n = soln1.len();
+    let ones = _mm256_set1_epi32(-1);
+    let mut k = upd_start;
+    while k + 8 <= n {
+        let r1 = _mm256_loadu_si256(soln1.as_ptr().add(k) as *const __m256i);
+        let r2 = _mm256_loadu_si256(soln2.as_ptr().add(k) as *const __m256i);
+        let d = _mm256_loadu_si256(delta_row.as_ptr().add(k) as *const __m256i);
+        let pv = _mm256_loadu_si256(primes32.as_ptr().add(k) as *const __m256i);
+        let neg_mask = _mm256_srai_epi32(r1, 31);
+
+        let sum1 = _mm256_add_epi32(r1, d);
+        let ge1 = _mm256_andnot_si256(_mm256_cmpgt_epi32(pv, sum1), ones);
+        let nr1 = _mm256_sub_epi32(sum1, _mm256_and_si256(ge1, pv));
+        let nr1 = _mm256_or_si256(_mm256_and_si256(neg_mask, r1), _mm256_andnot_si256(neg_mask, nr1));
+        _mm256_storeu_si256(soln1.as_mut_ptr().add(k) as *mut __m256i, nr1);
+
+        let sum2 = _mm256_add_epi32(r2, d);
+        let ge2 = _mm256_andnot_si256(_mm256_cmpgt_epi32(pv, sum2), ones);
+        let nr2 = _mm256_sub_epi32(sum2, _mm256_and_si256(ge2, pv));
+        let nr2 = _mm256_or_si256(_mm256_and_si256(neg_mask, r2), _mm256_andnot_si256(neg_mask, nr2));
+        _mm256_storeu_si256(soln2.as_mut_ptr().add(k) as *mut __m256i, nr2);
+        k += 8;
+    }
+    while k < n {
+        let r1 = soln1[k];
+        if r1 >= 0 {
+            let p = primes32[k];
+            let d = delta_row[k];
+            let mut nr1 = r1 + d;
+            if nr1 >= p {
+                nr1 -= p;
+            }
+            soln1[k] = nr1;
+            let mut nr2 = soln2[k] + d;
+            if nr2 >= p {
+                nr2 -= p;
+            }
+            soln2[k] = nr2;
+        }
+        k += 1;
+    }
+}
+
+#[cfg(all(feature = "simd", target_arch = "x86_64"))]
+#[target_feature(enable = "avx2")]
+unsafe fn gray_update_roots_sub_avx2(
+    soln1: &mut [i32],
+    soln2: &mut [i32],
+    delta_row: &[i32],
+    primes32: &[i32],
+    upd_start: usize,
+) {
+    use std::arch::x86_64::*;
+    let n = soln1.len();
+    let mut k = upd_start;
+    while k + 8 <= n {
+        let r1 = _mm256_loadu_si256(soln1.as_ptr().add(k) as *const __m256i);
+        let r2 = _mm256_loadu_si256(soln2.as_ptr().add(k) as *const __m256i);
+        let d = _mm256_loadu_si256(delta_row.as_ptr().add(k) as *const __m256i);
+        let pv = _mm256_loadu_si256(primes32.as_ptr().add(k) as *const __m256i);
+        let neg_mask = _mm256_srai_epi32(r1, 31);
+
+        let diff1 = _mm256_sub_epi32(r1, d);
+        let lt1 = _mm256_srai_epi32(diff1, 31);
+        let nr1 = _mm256_add_epi32(diff1, _mm256_and_si256(lt1, pv));
+        let nr1 = _mm256_or_si256(_mm256_and_si256(neg_mask, r1), _mm256_andnot_si256(neg_mask, nr1));
+        _mm256_storeu_si256(soln1.as_mut_ptr().add(k) as *mut __m256i, nr1);
+
+        let diff2 = _mm256_sub_epi32(r2, d);
+        let lt2 = _mm256_srai_epi32(diff2, 31);
+        let nr2 = _mm256_add_epi32(diff2, _mm256_and_si256(lt2, pv));
+        let nr2 = _mm256_or_si256(_mm256_and_si256(neg_mask, r2), _mm256_andnot_si256(neg_mask, nr2));
+        _mm256_storeu_si256(soln2.as_mut_ptr().add(k) as *mut __m256i, nr2);
+        k += 8;
+    }
+    while k < n {
+        let r1 = soln1[k];
+        if r1 >= 0 {
+            let p = primes32[k];
+            let d = delta_row[k];
+            let mut nr1 = r1 - d;
+            if nr1 < 0 {
+                nr1 += p;
+            }
+            soln1[k] = nr1;
+            let mut nr2 = soln2[k] - d;
+            if nr2 < 0 {
+                nr2 += p;
+            }
+            soln2[k] = nr2;
+        }
+        k += 1;
+    }
+}
+
+#[inline]
+fn gray_update_roots_add(
+    soln1: &mut [i32],
+    soln2: &mut [i32],
+    delta_row: &[i32],
+    primes32: &[i32],
+    upd_start: usize,
+) {
+    #[cfg(all(feature = "simd", target_arch = "x86_64"))]
+    {
+        if is_x86_feature_detected!("avx2") {
+            unsafe {
+                gray_update_roots_add_avx2(soln1, soln2, delta_row, primes32, upd_start);
+            }
+            return;
+        }
+    }
+    for k in upd_start..soln1.len() {
+        let r1 = soln1[k];
+        if r1 < 0 {
+            continue;
+        }
+        let p = primes32[k];
+        let d = delta_row[k];
+        let mut nr1 = r1 + d;
+        if nr1 >= p {
+            nr1 -= p;
+        }
+        soln1[k] = nr1;
+        let mut nr2 = soln2[k] + d;
+        if nr2 >= p {
+            nr2 -= p;
+        }
+        soln2[k] = nr2;
+    }
+}
+
+#[inline]
+fn gray_update_roots_sub(
+    soln1: &mut [i32],
+    soln2: &mut [i32],
+    delta_row: &[i32],
+    primes32: &[i32],
+    upd_start: usize,
+) {
+    #[cfg(all(feature = "simd", target_arch = "x86_64"))]
+    {
+        if is_x86_feature_detected!("avx2") {
+            unsafe {
+                gray_update_roots_sub_avx2(soln1, soln2, delta_row, primes32, upd_start);
+            }
+            return;
+        }
+    }
+    for k in upd_start..soln1.len() {
+        let r1 = soln1[k];
+        if r1 < 0 {
+            continue;
+        }
+        let p = primes32[k];
+        let d = delta_row[k];
+        let mut nr1 = r1 - d;
+        if nr1 < 0 {
+            nr1 += p;
+        }
+        soln1[k] = nr1;
+        let mut nr2 = soln2[k] - d;
+        if nr2 < 0 {
+            nr2 += p;
+        }
+        soln2[k] = nr2;
+    }
+}
+
+#[cfg(all(feature = "simd", target_arch = "x86_64"))]
+#[target_feature(enable = "avx2")]
+unsafe fn sieve_p2_avx2(acc: &mut [u8], r1: usize, lp: u8) {
+    use std::arch::x86_64::*;
+    let length = acc.len();
+    let pat: u16 = if r1 == 0 { lp as u16 } else { (lp as u16) << 8 };
+    let vpat = _mm256_set1_epi16(pat as i16);
+    let mut pos = 0usize;
+    let ptr = acc.as_mut_ptr();
+    while pos + 32 <= length {
+        let v = _mm256_loadu_si256(ptr.add(pos) as *const __m256i);
+        _mm256_storeu_si256(ptr.add(pos) as *mut __m256i, _mm256_add_epi8(v, vpat));
+        pos += 32;
+    }
+    let mut tail = (pos & !1usize) + r1;
+    while tail < length {
+        acc[tail] = acc[tail].wrapping_add(lp);
+        tail += 2;
+    }
+}
+
+#[cfg(all(feature = "simd", target_arch = "x86_64"))]
+#[target_feature(enable = "avx2")]
+unsafe fn scan_threshold_avx2(acc: &[u8], thr: u8, hits: &mut Vec<usize>) {
+    use std::arch::x86_64::*;
+    let length = acc.len();
+    let ptr = acc.as_ptr();
+    let vthr = _mm256_set1_epi8(thr as i8);
+    let mut i = 0usize;
+    while i + 128 <= length {
+        let v0 = _mm256_loadu_si256(ptr.add(i) as *const __m256i);
+        let v1 = _mm256_loadu_si256(ptr.add(i + 32) as *const __m256i);
+        let v2 = _mm256_loadu_si256(ptr.add(i + 64) as *const __m256i);
+        let v3 = _mm256_loadu_si256(ptr.add(i + 96) as *const __m256i);
+        let mx = _mm256_max_epu8(_mm256_max_epu8(v0, v1), _mm256_max_epu8(v2, v3));
+        let any = _mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_max_epu8(mx, vthr), mx)) as u32;
+        if any != 0 {
+            let mut m0 = _mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_max_epu8(v0, vthr), v0)) as u32;
+            while m0 != 0 {
+                hits.push(i + m0.trailing_zeros() as usize);
+                m0 &= m0 - 1;
+            }
+            let mut m1 = _mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_max_epu8(v1, vthr), v1)) as u32;
+            while m1 != 0 {
+                hits.push(i + 32 + m1.trailing_zeros() as usize);
+                m1 &= m1 - 1;
+            }
+            let mut m2 = _mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_max_epu8(v2, vthr), v2)) as u32;
+            while m2 != 0 {
+                hits.push(i + 64 + m2.trailing_zeros() as usize);
+                m2 &= m2 - 1;
+            }
+            let mut m3 = _mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_max_epu8(v3, vthr), v3)) as u32;
+            while m3 != 0 {
+                hits.push(i + 96 + m3.trailing_zeros() as usize);
+                m3 &= m3 - 1;
+            }
+        }
+        i += 128;
+    }
+    while i + 32 <= length {
+        let v0 = _mm256_loadu_si256(ptr.add(i) as *const __m256i);
+        let mut m0 = _mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_max_epu8(v0, vthr), v0)) as u32;
+        while m0 != 0 {
+            hits.push(i + m0.trailing_zeros() as usize);
+            m0 &= m0 - 1;
+        }
+        i += 32;
+    }
+    while i < length {
+        if acc[i] >= thr {
+            hits.push(i);
+        }
+        i += 1;
+    }
+}
+
 /// Log-sieve one SIQS polynomial into a reusable uint8 buffer over [0, length).
 fn sieve_poly(
     acc: &mut [u8],
@@ -367,6 +623,9 @@ fn sieve_poly(
     acc.fill(0);
     hits.clear();
 
+    #[cfg(all(feature = "simd", target_arch = "x86_64"))]
+    let has_avx2 = is_x86_feature_detected!("avx2");
+
     for k in start_k..primes.len() {
         let r1 = soln1[k];
         if r1 < 0 {
@@ -375,6 +634,11 @@ fn sieve_poly(
         let p = primes[k] as usize;
         let lp = logs[k];
         if p == 2 {
+            #[cfg(all(feature = "simd", target_arch = "x86_64"))]
+            if has_avx2 {
+                unsafe { sieve_p2_avx2(acc, r1 as usize, lp) };
+                continue;
+            }
             let mut pos = r1 as usize;
             while pos < length {
                 acc[pos] = acc[pos].wrapping_add(lp);
@@ -382,15 +646,46 @@ fn sieve_poly(
             }
             continue;
         }
-        let mut pos = r1 as usize;
-        while pos < length {
-            acc[pos] = acc[pos].wrapping_add(lp);
-            pos += p;
+        #[cfg(feature = "simd")]
+        {
+            let p2 = p + p;
+            let p3 = p2 + p;
+            let p4 = p2 + p2;
+            let mut pos1 = r1 as usize;
+            let mut pos2 = soln2[k] as usize;
+            while pos1 + p3 < length && pos2 + p3 < length {
+                acc[pos1] = acc[pos1].wrapping_add(lp);
+                acc[pos2] = acc[pos2].wrapping_add(lp);
+                acc[pos1 + p] = acc[pos1 + p].wrapping_add(lp);
+                acc[pos2 + p] = acc[pos2 + p].wrapping_add(lp);
+                acc[pos1 + p2] = acc[pos1 + p2].wrapping_add(lp);
+                acc[pos2 + p2] = acc[pos2 + p2].wrapping_add(lp);
+                acc[pos1 + p3] = acc[pos1 + p3].wrapping_add(lp);
+                acc[pos2 + p3] = acc[pos2 + p3].wrapping_add(lp);
+                pos1 += p4;
+                pos2 += p4;
+            }
+            while pos1 < length {
+                acc[pos1] = acc[pos1].wrapping_add(lp);
+                pos1 += p;
+            }
+            while pos2 < length {
+                acc[pos2] = acc[pos2].wrapping_add(lp);
+                pos2 += p;
+            }
         }
-        let mut pos2 = soln2[k] as usize;
-        while pos2 < length {
-            acc[pos2] = acc[pos2].wrapping_add(lp);
-            pos2 += p;
+        #[cfg(not(feature = "simd"))]
+        {
+            let mut pos = r1 as usize;
+            while pos < length {
+                acc[pos] = acc[pos].wrapping_add(lp);
+                pos += p;
+            }
+            let mut pos2 = soln2[k] as usize;
+            while pos2 < length {
+                acc[pos2] = acc[pos2].wrapping_add(lp);
+                pos2 += p;
+            }
         }
     }
 
@@ -398,6 +693,11 @@ fn sieve_poly(
         hits.extend(0..length);
     } else if threshold <= 255 {
         let thr = threshold as u8;
+        #[cfg(all(feature = "simd", target_arch = "x86_64"))]
+        if has_avx2 {
+            unsafe { scan_threshold_avx2(acc, thr, hits) };
+            return;
+        }
         for (i, &v) in acc.iter().enumerate() {
             if v >= thr {
                 hits.push(i);
@@ -1031,6 +1331,104 @@ fn process_poly_hits(
     None
 }
 
+#[cfg(feature = "mt")]
+fn qsp_num_threads() -> usize {
+    if let Ok(val) = std::env::var("QSP_THREADS") {
+        if let Ok(n) = val.trim().parse::<usize>() {
+            if n >= 1 {
+                return n.min(64);
+            }
+        }
+    }
+    std::thread::available_parallelism()
+        .map(|n| n.get().min(4))
+        .unwrap_or(1)
+}
+
+#[cfg(feature = "mt")]
+struct MtCandidate {
+    lhs: BigUint,
+    full_exps: Vec<(u32, u16)>,
+    cof: u64,
+}
+
+#[cfg(feature = "mt")]
+#[allow(clippy::too_many_arguments)]
+fn merge_mt_candidates(
+    n: &BigUint,
+    primes: &[u64],
+    parity_words: usize,
+    cands: Vec<MtCandidate>,
+    hubs: &mut HashMap<u64, Relation>,
+    seen_lhs: &mut HashSet<BigUint>,
+    relations: &mut Vec<Relation>,
+    basis: &mut IncrementalBasis,
+    dependencies: &mut Vec<Vec<u64>>,
+    prof: &mut Profile,
+) -> Option<BigUint> {
+    for cand in cands {
+        let t0 = Instant::now();
+        let n_minus_lhs = n - &cand.lhs;
+        let canon = if cand.lhs <= n_minus_lhs {
+            cand.lhs.clone()
+        } else {
+            n_minus_lhs
+        };
+        if !seen_lhs.insert(canon) {
+            prof.add(Stage::Sieve, t0);
+            continue;
+        }
+        let rel = if cand.cof == 1 {
+            Relation {
+                k: cand.lhs,
+                exponents: cand.full_exps,
+                cofactor: 1,
+            }
+        } else {
+            prof.partial_relations += 1;
+            if let Some(hub) = hubs.get(&cand.cof) {
+                let combined = Relation {
+                    k: (&hub.k * &cand.lhs) % n,
+                    exponents: merge_exponents(&hub.exponents, &cand.full_exps),
+                    cofactor: cand.cof,
+                };
+                prof.combined_relations += 1;
+                combined
+            } else {
+                hubs.insert(
+                    cand.cof,
+                    Relation {
+                        k: cand.lhs,
+                        exponents: cand.full_exps,
+                        cofactor: cand.cof,
+                    },
+                );
+                prof.add(Stage::Sieve, t0);
+                continue;
+            }
+        };
+
+        let parity = parity_bits(&rel.exponents, parity_words);
+        relations.push(rel);
+        prof.relations = relations.len();
+        prof.add(Stage::Sieve, t0);
+
+        let t0 = Instant::now();
+        let dep = basis.add(parity);
+        prof.add(Stage::Gf2, t0);
+
+        if let Some(dep_vec) = dep {
+            let t0 = Instant::now();
+            let d = test_dependency(n, primes, relations, dep_vec, dependencies, prof);
+            prof.add(Stage::Extract, t0);
+            if d.is_some() {
+                return d;
+            }
+        }
+    }
+    None
+}
+
 fn attempt(n: &BigUint, bound: u64, prof: &mut Profile) -> Result<Option<BigUint>, BigUint> {
     prof.begin_attempt(bound);
     let m = sieve_half_width(n);
@@ -1137,9 +1535,12 @@ fn attempt(n: &BigUint, bound: u64, prof: &mut Profile) -> Result<Option<BigUint
     let num_b = 1usize << (s - 1);
     let num_primes = primes.len();
 
+    let primes32: Vec<i32> = primes.iter().map(|&p| p as i32).collect();
     let mut soln1 = vec![-1i32; num_primes];
     let mut soln2 = vec![-1i32; num_primes];
     let mut b_ainv = vec![vec![0i32; num_primes]; s];
+    #[cfg(feature = "mt")]
+    let nthreads = qsp_num_threads();
 
     for a_indices in ATupleIter::new(&primes, &a_target, s, lo_idx, hi_idx) {
         if candidates_sieved >= budget {
@@ -1159,6 +1560,194 @@ fn attempt(n: &BigUint, bound: u64, prof: &mut Profile) -> Result<Option<BigUint
         let two_b_list: Vec<BigInt> = b_list.iter().map(|bl| BigInt::from(bl << 1)).collect();
         prof.add(Stage::Sieve, t0);
 
+        #[cfg(feature = "mt")]
+        {
+            let rem_polys = (budget - candidates_sieved + length - 1) / length;
+            let batch_polys = num_b.min(rem_polys);
+            if nthreads > 1 && batch_polys >= 2 {
+                let ts = Instant::now();
+                let active = nthreads.min(batch_polys);
+                let base_chunk = batch_polys / active;
+                let extra = batch_polys % active;
+
+                let primes_ref = &primes;
+                let primes32_ref = &primes32;
+                let logs_ref = &logs;
+                let soln1_0 = &soln1;
+                let soln2_0 = &soln2;
+                let b_ainv_ref = &b_ainv;
+                let a_ref = &a;
+                let a_int_ref = &a_int;
+                let b0_ref = &b;
+                let two_b_ref = &two_b_list;
+                let n_int_ref = &n_int;
+                let a_idx_ref = &a_indices;
+
+                let mut chunk_results: Vec<Vec<Vec<MtCandidate>>> = std::thread::scope(|scope| {
+                    let mut handles = Vec::with_capacity(active);
+                    let mut cur = 0usize;
+                    for t in 0..active {
+                        let cnt = base_chunk + usize::from(t < extra);
+                        let start_poly = cur;
+                        let end_poly = cur + cnt;
+                        cur = end_poly;
+                        handles.push(scope.spawn(move || {
+                            let mut w_acc = vec![0u8; length];
+                            let mut w_hits: Vec<usize> = Vec::with_capacity(1024);
+                            let mut w_exp_scratch: Vec<(u32, u16)> = Vec::with_capacity(64);
+                            let mut w_soln1 = soln1_0.clone();
+                            let mut w_soln2 = soln2_0.clone();
+                            let mut w_b = b0_ref.clone();
+
+                            let g = start_poly ^ (start_poly >> 1);
+                            for l in 1..s {
+                                if ((g >> (l - 1)) & 1) != 0 {
+                                    w_b -= &two_b_ref[l];
+                                    gray_update_roots_add(
+                                        &mut w_soln1,
+                                        &mut w_soln2,
+                                        &b_ainv_ref[l],
+                                        primes32_ref,
+                                        upd_start,
+                                    );
+                                }
+                            }
+
+                            let mut out: Vec<Vec<MtCandidate>> = Vec::with_capacity(cnt);
+                            for poly_idx in start_poly..end_poly {
+                                if poly_idx > start_poly {
+                                    let nu = (poly_idx.trailing_zeros() as usize) + 1;
+                                    let delta_row = &b_ainv_ref[nu];
+                                    if ((poly_idx >> nu) & 1) == 0 {
+                                        w_b -= &two_b_ref[nu];
+                                        gray_update_roots_add(
+                                            &mut w_soln1,
+                                            &mut w_soln2,
+                                            delta_row,
+                                            primes32_ref,
+                                            upd_start,
+                                        );
+                                    } else {
+                                        w_b += &two_b_ref[nu];
+                                        gray_update_roots_sub(
+                                            &mut w_soln1,
+                                            &mut w_soln2,
+                                            delta_row,
+                                            primes32_ref,
+                                            upd_start,
+                                        );
+                                    }
+                                }
+
+                                let c = (&w_b * &w_b - n_int_ref) / a_int_ref;
+                                sieve_poly(
+                                    &mut w_acc,
+                                    &mut w_hits,
+                                    primes_ref,
+                                    logs_ref,
+                                    &w_soln1,
+                                    &w_soln2,
+                                    threshold,
+                                    start_k,
+                                );
+
+                                let fast_i128 =
+                                    a_ref.bits() <= 90 && w_b.bits() <= 105 && c.bits() <= 124;
+                                let (a_128, b_128, two_b_128, c_128) = if fast_i128 {
+                                    let a1 = a_ref.to_u128().unwrap() as i128;
+                                    let b1 = w_b.to_i128().unwrap();
+                                    let c1 = c.to_i128().unwrap();
+                                    (a1, b1, b1 << 1, c1)
+                                } else {
+                                    (0, 0, 0, 0)
+                                };
+                                let two_b_big = if fast_i128 { None } else { Some(&w_b << 1) };
+
+                                let mut poly_cands = Vec::new();
+                                for &i in &w_hits {
+                                    let x_i64 = (i as i64) - (m as i64);
+                                    let (sign_bit, cof) = if fast_i128 {
+                                        let x = x_i64 as i128;
+                                        let q_val = (a_128 * x + two_b_128) * x + c_128;
+                                        if q_val == 0 {
+                                            continue;
+                                        }
+                                        let sb = q_val < 0;
+                                        let q_abs = q_val.unsigned_abs();
+                                        match try_factor_u128(
+                                            q_abs,
+                                            primes_ref,
+                                            limit,
+                                            &mut w_exp_scratch,
+                                        ) {
+                                            Some(cv) => (sb, cv),
+                                            None => continue,
+                                        }
+                                    } else {
+                                        let x_big = BigInt::from(x_i64);
+                                        let q_val: BigInt =
+                                            (a_int_ref * &x_big + two_b_big.as_ref().unwrap())
+                                                * &x_big
+                                                + &c;
+                                        if q_val.is_zero() {
+                                            continue;
+                                        }
+                                        let sb = q_val.sign() == Sign::Minus;
+                                        let (_, q_abs) = q_val.into_parts();
+                                        match try_factor_biguint(
+                                            q_abs,
+                                            primes_ref,
+                                            limit,
+                                            &mut w_exp_scratch,
+                                        ) {
+                                            Some(cv) => (sb, cv),
+                                            None => continue,
+                                        }
+                                    };
+                                    let lhs = if fast_i128 {
+                                        i128_mod_biguint(a_128 * (x_i64 as i128) + b_128, n)
+                                    } else {
+                                        let val = a_int_ref * x_i64 + &w_b;
+                                        bigint_mod_biguint(&val, n, n_int_ref)
+                                    };
+                                    let full_exps =
+                                        build_full_exponents(sign_bit, &w_exp_scratch, a_idx_ref);
+                                    poly_cands.push(MtCandidate { lhs, full_exps, cof });
+                                }
+                                out.push(poly_cands);
+                            }
+                            out
+                        }));
+                    }
+                    handles.into_iter().map(|h| h.join().unwrap()).collect()
+                });
+
+                prof.polys += batch_polys;
+                candidates_sieved += batch_polys * length;
+                prof.add(Stage::Sieve, ts);
+
+                for chunk in chunk_results.drain(..) {
+                    for poly_cands in chunk {
+                        if let Some(d) = merge_mt_candidates(
+                            n,
+                            &primes,
+                            parity_words,
+                            poly_cands,
+                            &mut hubs,
+                            &mut seen_lhs,
+                            &mut relations,
+                            &mut basis,
+                            &mut dependencies,
+                            prof,
+                        ) {
+                            return Ok(Some(d));
+                        }
+                    }
+                }
+                continue;
+            }
+        }
+
         for poly_idx in 0..num_b {
             if candidates_sieved >= budget {
                 break;
@@ -1169,44 +1758,10 @@ fn attempt(n: &BigUint, bound: u64, prof: &mut Profile) -> Result<Option<BigUint
                 let delta_row = &b_ainv[nu];
                 if ((poly_idx >> nu) & 1) == 0 {
                     b -= &two_b_list[nu];
-                    for k in upd_start..num_primes {
-                        let r1 = soln1[k];
-                        if r1 < 0 {
-                            continue;
-                        }
-                        let p = primes[k] as i32;
-                        let d = delta_row[k];
-                        let mut nr1 = r1 + d;
-                        if nr1 >= p {
-                            nr1 -= p;
-                        }
-                        soln1[k] = nr1;
-                        let mut nr2 = soln2[k] + d;
-                        if nr2 >= p {
-                            nr2 -= p;
-                        }
-                        soln2[k] = nr2;
-                    }
+                    gray_update_roots_add(&mut soln1, &mut soln2, delta_row, &primes32, upd_start);
                 } else {
                     b += &two_b_list[nu];
-                    for k in upd_start..num_primes {
-                        let r1 = soln1[k];
-                        if r1 < 0 {
-                            continue;
-                        }
-                        let p = primes[k] as i32;
-                        let d = delta_row[k];
-                        let mut nr1 = r1 - d;
-                        if nr1 < 0 {
-                            nr1 += p;
-                        }
-                        soln1[k] = nr1;
-                        let mut nr2 = soln2[k] - d;
-                        if nr2 < 0 {
-                            nr2 += p;
-                        }
-                        soln2[k] = nr2;
-                    }
+                    gray_update_roots_sub(&mut soln1, &mut soln2, delta_row, &primes32, upd_start);
                 }
                 prof.add(Stage::Sieve, t0);
             }

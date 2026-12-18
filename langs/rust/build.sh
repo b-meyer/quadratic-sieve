@@ -52,17 +52,17 @@ build_default() {
   fi
 }
 
-# build_variant <variant-name> <cargo> <rustflags> <target-triple or ""> <version-suffix>
+# build_variant <variant-name> <cargo> <rustflags> <target-triple or ""> <version-suffix> [extra cargo args...]
 build_variant() {
-  v="$1"; cargo="$2"; flags="$3"; triple="$4"; suffix="$5"
+  v="$1"; cargo="$2"; flags="$3"; triple="$4"; suffix="$5"; shift 5
   tdir="target/variants/$v"
   if [ -n "$triple" ]; then
     CARGO_TARGET_DIR="$tdir" RUSTFLAGS="$flags" RUSTC="$(rustc_of "$cargo")" QSP_RUST_VARIANT="$suffix" \
-      "$cargo" build --release --locked --target "$triple"
+      "$cargo" build --release --locked --target "$triple" "$@"
     bin="$tdir/$triple/release/qsp-cli"
   else
     CARGO_TARGET_DIR="$tdir" RUSTFLAGS="$flags" RUSTC="$(rustc_of "$cargo")" QSP_RUST_VARIANT="$suffix" \
-      "$cargo" build --release --locked
+      "$cargo" build --release --locked "$@"
     bin="$tdir/release/qsp-cli"
   fi
   mkdir -p bin
@@ -84,6 +84,12 @@ run_variant() {
       if [ -z "$LATEST" ]; then printf '  %-18s skipped (%s not installed)\n' "rust-musl" "$RUSTUP_CARGO"; return 0; fi
       musl_installed || { printf '  %-18s skipped (%s target not installed; rustup target add %s)\n' "rust-musl" "$MUSL_TARGET" "$MUSL_TARGET"; return 0; }
       build_variant musl "$RUSTUP_CARGO" "" "$MUSL_TARGET" "musl static" ;;
+    simd)
+      if [ -z "$LATEST" ]; then printf '  %-18s skipped (%s not installed)\n' "rust-simd" "$RUSTUP_CARGO"; return 0; fi
+      build_variant simd "$RUSTUP_CARGO" "" "" "AVX2 SIMD" --features simd ;;
+    mt)
+      if [ -z "$LATEST" ]; then printf '  %-18s skipped (%s not installed)\n' "rust-mt" "$RUSTUP_CARGO"; return 0; fi
+      build_variant mt "$RUSTUP_CARGO" "" "" "MT" --features mt ;;
     *)
       if [ -n "$LATEST" ] && { [ "$v" = "$LATEST" ] || [ "$v" = "$LATEST-native" ]; }; then
         if [ "$v" = "$LATEST-native" ]; then
@@ -106,6 +112,8 @@ build_all() {
   if [ -n "$LATEST" ]; then
     run_variant "$LATEST" || failed=1
     run_variant "$LATEST-native" || failed=1
+    run_variant simd || failed=1
+    run_variant mt || failed=1
   else
     printf '  %-18s skipped (%s not installed; ./scripts/setup-runtimes.sh)\n' "rust-<latest>" "$RUSTUP_CARGO"
   fi

@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -547,36 +548,25 @@ func lpSlackUnits(bound, scale int) int {
 }
 
 func sievePoly(length int, primes, logs, soln1, soln2 []int, threshold, startK int) []int {
-	acc := make([]byte, length)
-	for k := startK; k < len(primes); k++ {
-		r1 := soln1[k]
-		if r1 < 0 {
-			continue
-		}
-		p := primes[k]
-		lp := byte(logs[k])
-		if p == 2 {
-			for pos := r1; pos < length; pos += 2 {
-				acc[pos] += lp
+	return sievePolyFast(length, primes, logs, soln1, soln2, threshold, startK)
+}
+
+func qspNumThreads() int {
+	if v := strings.TrimSpace(os.Getenv("QSP_THREADS")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 {
+			if n > 64 {
+				return 64
 			}
-			continue
-		}
-		for pos := r1; pos < length; pos += p {
-			acc[pos] += lp
-		}
-		r2 := soln2[k]
-		for pos := r2; pos < length; pos += p {
-			acc[pos] += lp
+			return n
 		}
 	}
-	var hits []int
-	tb := threshold
-	for i, v := range acc {
-		if int(v) >= tb {
-			hits = append(hits, i)
-		}
-	}
-	return hits
+	return 1
+}
+
+type mtCandidate struct {
+	lhs  *big.Int
+	exps []int
+	cof  *big.Int
 }
 
 func factorWithCofactor(q *big.Int, primes []int, primorial, limit *big.Int) ([]int, *big.Int, bool) {
@@ -856,6 +846,66 @@ func (st *attemptState) processPolyHits(a, b, c *big.Int, m int, aIndices, hits 
 	return nil
 }
 
+func (st *attemptState) mergeMtCandidates(cands []mtCandidate, hubs map[string]*relation,
+	seen map[string]bool, relations *[]*relation, bs *basis, deps *[]*big.Int) *big.Int {
+	n := st.n
+	prof := st.prof
+	for _, cand := range cands {
+		t0 := time.Now()
+		compl := new(big.Int).Sub(n, cand.lhs)
+		canon := cand.lhs
+		if cand.lhs.Cmp(compl) > 0 {
+			canon = compl
+		}
+		ckey := canon.String()
+		if seen[ckey] {
+			prof.add("sieve", t0)
+			continue
+		}
+		seen[ckey] = true
+		var rel *relation
+		exps := cand.exps
+		if cand.cof.Cmp(big1) == 0 {
+			rel = &relation{k: cand.lhs, exps: exps, cofactor: big.NewInt(1)}
+		} else {
+			prof.partials++
+			key := cand.cof.String()
+			hub, has := hubs[key]
+			if !has {
+				hubs[key] = &relation{k: cand.lhs, exps: exps, cofactor: cand.cof}
+				prof.add("sieve", t0)
+				continue
+			}
+			merged := make([]int, len(exps))
+			for j := range exps {
+				merged[j] = hub.exps[j] + exps[j]
+			}
+			kk := new(big.Int).Mul(hub.k, cand.lhs)
+			kk.Mod(kk, n)
+			rel = &relation{k: kk, exps: merged, cofactor: cand.cof}
+			exps = merged
+			prof.combined++
+		}
+		*relations = append(*relations, rel)
+		par := parity(exps)
+		prof.relations = len(*relations)
+		prof.add("sieve", t0)
+		t0 = time.Now()
+		dep := bs.add(par)
+		prof.add("gf2", t0)
+		if dep == nil {
+			continue
+		}
+		t0 = time.Now()
+		d := st.testDependency(relations, dep, deps)
+		prof.add("extract", t0)
+		if d != nil {
+			return d
+		}
+	}
+	return nil
+}
+
 func rangeInts(n int) []int {
 	out := make([]int, n)
 	for i := range out {
@@ -974,6 +1024,7 @@ func attempt(n *big.Int, bound int, prof *Profile) (*big.Int, *factorFound) {
 	numB := 1 << (s - 1)
 	np := len(primes)
 
+	nthreads := qspNumThreads()
 	var dFound *big.Int
 	iterATuples(primes, aTarget, s, loIdx, hiIdx, func(aIndices []int) bool {
 		if candidatesSieved >= budget {
@@ -982,6 +1033,175 @@ func attempt(n *big.Int, bound int, prof *Profile) (*big.Int, *factorFound) {
 		t0 = time.Now()
 		a, b, bList, soln1, soln2, bAinv := initAPolynomial(m, primes, roots, aIndices)
 		prof.add("sieve", t0)
+
+		remPolys := (budget - candidatesSieved + length - 1) / length
+		batchPolys := numB
+		if remPolys < batchPolys {
+			batchPolys = remPolys
+		}
+		if nthreads > 1 && batchPolys >= 2 {
+			t0 = time.Now()
+			active := nthreads
+			if batchPolys < active {
+				active = batchPolys
+			}
+			twoBList := make([]*big.Int, s)
+			for l := 0; l < s; l++ {
+				twoBList[l] = new(big.Int).Mul(big2, bList[l])
+			}
+			allCands := make([][]mtCandidate, batchPolys)
+			baseChunk := batchPolys / active
+			extra := batchPolys % active
+			var wg sync.WaitGroup
+			wg.Add(active)
+			for worker := 0; worker < active; worker++ {
+				w := worker
+				startPoly := w*baseChunk + min(w, extra)
+				cnt := baseChunk
+				if w < extra {
+					cnt++
+				}
+				endPoly := startPoly + cnt
+				go func() {
+					defer wg.Done()
+					wSoln1 := make([]int, np)
+					wSoln2 := make([]int, np)
+					copy(wSoln1, soln1)
+					copy(wSoln2, soln2)
+					wB := new(big.Int).Set(b)
+
+					g := startPoly ^ (startPoly >> 1)
+					for l := 1; l < s; l++ {
+						if (g>>(l-1))&1 != 0 {
+							wB.Sub(wB, twoBList[l])
+							deltaRow := bAinv[l]
+							for k := updStart; k < np; k++ {
+								r1 := wSoln1[k]
+								if r1 < 0 {
+									continue
+								}
+								p := primes[k]
+								d := deltaRow[k]
+								r1 += d
+								if r1 >= p {
+									r1 -= p
+								}
+								wSoln1[k] = r1
+								r2 := wSoln2[k] + d
+								if r2 >= p {
+									r2 -= p
+								}
+								wSoln2[k] = r2
+							}
+						}
+					}
+
+					M := big.NewInt(int64(m))
+					for polyIdx := startPoly; polyIdx < endPoly; polyIdx++ {
+						if polyIdx > startPoly {
+							low := polyIdx & -polyIdx
+							nu := 0
+							for 1<<nu != low {
+								nu++
+							}
+							nu++
+							deltaRow := bAinv[nu]
+							if (polyIdx>>nu)&1 == 0 {
+								wB = new(big.Int).Sub(wB, twoBList[nu])
+								for k := updStart; k < np; k++ {
+									r1 := wSoln1[k]
+									if r1 < 0 {
+										continue
+									}
+									p := primes[k]
+									d := deltaRow[k]
+									r1 += d
+									if r1 >= p {
+										r1 -= p
+									}
+									wSoln1[k] = r1
+									r2 := wSoln2[k] + d
+									if r2 >= p {
+										r2 -= p
+									}
+									wSoln2[k] = r2
+								}
+							} else {
+								wB = new(big.Int).Add(wB, twoBList[nu])
+								for k := updStart; k < np; k++ {
+									r1 := wSoln1[k]
+									if r1 < 0 {
+										continue
+									}
+									p := primes[k]
+									d := deltaRow[k]
+									r1 -= d
+									if r1 < 0 {
+										r1 += p
+									}
+									wSoln1[k] = r1
+									r2 := wSoln2[k] - d
+									if r2 < 0 {
+										r2 += p
+									}
+									wSoln2[k] = r2
+								}
+							}
+						}
+
+						c := new(big.Int).Mul(wB, wB)
+						c.Sub(c, n)
+						c.Div(c, a)
+						hits := sievePoly(length, primes, logs, wSoln1, wSoln2, threshold, startK)
+						twoB := new(big.Int).Mul(big2, wB)
+						var cands []mtCandidate
+						for _, idx := range hits {
+							x := new(big.Int).Sub(big.NewInt(int64(idx)), M)
+							qVal := new(big.Int).Mul(a, x)
+							qVal.Add(qVal, twoB)
+							qVal.Mul(qVal, x)
+							qVal.Add(qVal, c)
+							if qVal.Sign() == 0 {
+								continue
+							}
+							signBit := 0
+							qAbs := new(big.Int).Set(qVal)
+							if qVal.Sign() < 0 {
+								signBit = 1
+								qAbs.Neg(qVal)
+							}
+							primeExps, cof, ok := factorWithCofactor(qAbs, primes, primorial, limit)
+							if !ok {
+								continue
+							}
+							exps := make([]int, 0, len(primeExps)+1)
+							exps = append(exps, signBit)
+							exps = append(exps, primeExps...)
+							for _, aIdx := range aIndices {
+								exps[aIdx+1]++
+							}
+							lhs := new(big.Int).Mul(a, x)
+							lhs.Add(lhs, wB)
+							lhs.Mod(lhs, n)
+							cands = append(cands, mtCandidate{lhs: lhs, exps: exps, cof: cof})
+						}
+						allCands[polyIdx] = cands
+					}
+				}()
+			}
+			wg.Wait()
+			prof.polys += batchPolys
+			candidatesSieved += batchPolys * length
+			prof.add("sieve", t0)
+
+			for pIdx := 0; pIdx < batchPolys; pIdx++ {
+				if d := st.mergeMtCandidates(allCands[pIdx], hubs, seen, &relations, bs, &deps); d != nil {
+					dFound = d
+					return false
+				}
+			}
+			return true
+		}
 
 		for polyIdx := 0; polyIdx < numB; polyIdx++ {
 			if candidatesSieved >= budget {
@@ -1227,8 +1447,15 @@ var variantSuffix string
 // optional variant suffix: "go1.27.3 (pgo)".
 func versionString() string {
 	v := runtime.Version()
+	var parts []string
 	if s := strings.TrimSpace(variantSuffix); s != "" {
-		v += " (" + s + ")"
+		parts = append(parts, s)
+	}
+	if qspNumThreads() > 1 {
+		parts = append(parts, "mt")
+	}
+	if len(parts) > 0 {
+		v += " (" + strings.Join(parts, ", ") + ")"
 	}
 	return v
 }

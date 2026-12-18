@@ -17,7 +17,7 @@ OUT="${OUT:-bin/qsp-cli}"
 EXTRA_CFLAGS="${EXTRA_CFLAGS:-}"
 EXTRA_LDFLAGS="${EXTRA_LDFLAGS:-}"
 
-VARIANTS="gcc14 gcc14-native clang musl"
+VARIANTS="gcc14 gcc14-native clang musl simd mt"
 WARN="-Wall -Wextra -Werror"
 LIB_SRCS="src/bigint.c src/intmath.c src/gf2.c src/profile.c src/sieve.c src/qsp.c"
 mkdir -p bin
@@ -47,7 +47,7 @@ build_default() {
 # variant_cc <variant>: the compiler a named variant needs
 variant_cc() {
   case "$1" in
-    gcc14|gcc14-native) echo gcc ;;
+    gcc14|gcc14-native|simd|mt) echo gcc ;;
     clang) echo clang ;;
     musl) echo musl-gcc ;;
   esac
@@ -61,6 +61,8 @@ build_variant() {
     gcc14-native) compile "$cc" bin/qsp-cli-gcc14-native "-std=c17 -O3 -flto $WARN -march=native"  "-flto"         "gcc $num (-march=native)" $LIB_SRCS src/main.c ;;
     clang)        compile "$cc" bin/qsp-cli-clang        "-std=c17 -O3 -flto $WARN"                "-flto"         "clang $num" $LIB_SRCS src/main.c ;;
     musl)         compile "$cc" bin/qsp-cli-musl         "-std=c17 -O3 -flto $WARN -static"        "-flto -static" "musl-gcc $num (musl static)" $LIB_SRCS src/main.c ;;
+    simd)         compile "$cc" bin/qsp-cli-simd         "-std=c17 -O3 -flto $WARN -mavx2 -DQSP_SIMD" "-flto"      "gcc $num (AVX2 SIMD)" $LIB_SRCS src/main.c ;;
+    mt)           compile "$cc" bin/qsp-cli-mt           "-std=c17 -O3 -flto $WARN -DQSP_MT -pthread" "-flto -pthread" "gcc $num (MT)" $LIB_SRCS src/main.c ;;
   esac
   printf '  %-13s %s\n' "c-$v" "bin/qsp-cli-$v: $(./bin/qsp-cli-"$v" --version)"
 }
@@ -81,7 +83,7 @@ build_all() {
 case "${1:-build}" in
   build) build_default ;;
   all) build_all ;;
-  gcc14|gcc14-native|clang|musl) build_variant "$1" ;;
+  gcc14|gcc14-native|clang|musl|simd|mt) build_variant "$1" ;;
   test)
     CC_VER="$("$CC" --version | head -n 1)"
     mkdir -p "$(dirname "$TEST_OUT")"

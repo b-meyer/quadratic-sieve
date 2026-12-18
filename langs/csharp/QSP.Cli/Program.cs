@@ -186,7 +186,10 @@ static string VersionString()
     string tfmShort = v >= 0 ? "net" + tfm[(v + "Version=v".Length)..] : tfm;
     bool aot = !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
     string desc = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription; // ".NET 11.0.1"
-    return $"{desc}{(tfmShort.Length > 0 ? $" ({tfmShort})" : "")}{(aot ? " NativeAOT" : "")}";
+    bool simd = Environment.GetEnvironmentVariable("QSP_SIMD") is "1" or "true" or "TRUE" or "yes";
+    bool mt = int.TryParse(Environment.GetEnvironmentVariable("QSP_THREADS"), out int nt) && nt > 1;
+    string extra = (simd ? " AVX2 SIMD" : "") + (mt ? " MT" : "");
+    return $"{desc}{(tfmShort.Length > 0 ? $" ({tfmShort})" : "")}{(aot ? " NativeAOT" : "")}{extra}";
 }
 
 // Top-level statements compile into a synthesized Program class; this partial declaration names it for typeof().

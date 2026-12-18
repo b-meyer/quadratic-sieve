@@ -230,6 +230,34 @@
       ],
       "notes": "NativeAOT: QSP.Cli + QSP.Core + the .NET 11 runtime compiled ahead of time into a self-contained native executable (PublishAot, linux-x64); same sources as csharp-net11."
     },
+    "csharp-simd": {
+      "family": "csharp",
+      "label": "C# (.NET 11 SIMD)",
+      "runtime": "net11.0-simd",
+      "headline": false,
+      "cmd": [
+        "dotnet",
+        "QSP.Cli/bin/Release/net11.0/QSP.Cli.dll"
+      ],
+      "env": {
+        "QSP_SIMD": "1"
+      },
+      "notes": "Identical QSP.Core + QSP.Cli net11.0 build with QSP_SIMD=1 enabling AVX2/SSE2 Vector256/Vector128 threshold scan, Gray-code root updates, and unrolled sieve loops; 100% 7-counter Spec v3 parity."
+    },
+    "csharp-mt": {
+      "family": "csharp",
+      "label": "C# (.NET 11 MT)",
+      "runtime": "net11.0-mt",
+      "headline": false,
+      "cmd": [
+        "dotnet",
+        "QSP.Cli/bin/Release/net11.0/QSP.Cli.dll"
+      ],
+      "env": {
+        "QSP_THREADS": "4"
+      },
+      "notes": "Identical QSP.Core + QSP.Cli net11.0 build with QSP_THREADS=4 enabling parallel SIQS B-polynomial sieving + trial factoring via Parallel.For with Gray-code jump-ahead and deterministic ascending-order candidate merge."
+    },
     "rust-1.85": {
       "family": "rust",
       "label": "Rust (1.85)",
@@ -278,6 +306,31 @@
       ],
       "install": "./scripts/setup-runtimes.sh   # rustup stable + target x86_64-unknown-linux-musl"
     },
+    "rust-simd": {
+      "family": "rust",
+      "label": "Rust (1.100 SIMD)",
+      "runtime": "rustc-1.100-simd",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-simd"
+      ],
+      "notes": "rustc 1.100 with --features simd: runtime-dispatched std::arch::x86_64 AVX2 threshold scan, Gray-code root updates, and unrolled sieve loops (scalar fallback on non-AVX2); 100% 7-counter Spec v3 parity.",
+      "install": "./scripts/setup-runtimes.sh   # rustup stable in ~/.rustup + ~/.cargo"
+    },
+    "rust-mt": {
+      "family": "rust",
+      "label": "Rust (1.100 MT)",
+      "runtime": "rustc-1.100-mt",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-mt"
+      ],
+      "env": {
+        "QSP_THREADS": "4"
+      },
+      "notes": "rustc 1.100 with --features mt: lock-free parallel SIQS B-polynomial sieving + trial factoring via std::thread::scope with Gray-code jump-ahead and deterministic ascending-order candidate merge (configurable via QSP_THREADS).",
+      "install": "./scripts/setup-runtimes.sh   # rustup stable in ~/.rustup + ~/.cargo"
+    },
     "c-gcc14": {
       "family": "c",
       "label": "C (GCC 14)",
@@ -315,6 +368,29 @@
         "./bin/qsp-cli-musl"
       ],
       "install": "./scripts/setup-runtimes.sh --system   # apt: musl-tools"
+    },
+    "c-simd": {
+      "family": "c",
+      "label": "C (GCC 14 SIMD)",
+      "runtime": "gcc-14-simd",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-simd"
+      ],
+      "notes": "GCC 14 with -mavx2 -DQSP_SIMD: <immintrin.h> AVX2 (and SSE2 fallback) 128-byte block threshold scan, vectorized Gray-code root updates, and unrolled sieve loops; 100% 7-counter Spec v3 parity."
+    },
+    "c-mt": {
+      "family": "c",
+      "label": "C (GCC 14 MT)",
+      "runtime": "gcc-14-mt",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-mt"
+      ],
+      "env": {
+        "QSP_THREADS": "4"
+      },
+      "notes": "GCC 14 with -DQSP_MT -pthread: lock-free parallel SIQS B-polynomial sieving + trial factoring via pthreads with Gray-code jump-ahead and deterministic ascending-order candidate merge (configurable via QSP_THREADS)."
     },
     "go-1.22": {
       "family": "go",
@@ -383,6 +459,29 @@
       "cmd": [
         "./bin/qsp-cli-1.27-pgo"
       ]
+    },
+    "go-simd": {
+      "family": "go",
+      "label": "Go (1.27 SIMD)",
+      "runtime": "go-1.27-simd",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-simd"
+      ],
+      "notes": "Go 1.27 with -tags simd: amd64 Plan 9 AVX2 assembly (sieve_simd_amd64.s) for 128-byte block threshold scanning and p=2 vector sieving plus 4x-unrolled dual-root sieve (pure-Go fallback on non-amd64); 100% 7-counter Spec v3 parity."
+    },
+    "go-mt": {
+      "family": "go",
+      "label": "Go (1.27 MT)",
+      "runtime": "go-1.27-mt",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-1.27"
+      ],
+      "env": {
+        "QSP_THREADS": "4"
+      },
+      "notes": "Identical Go 1.27 binary with QSP_THREADS=4 enabling parallel SIQS B-polynomial sieving + trial factoring via goroutines + sync.WaitGroup with Gray-code jump-ahead and deterministic ascending-order candidate merge."
     },
     "js-node24": {
       "family": "js",

@@ -1,4 +1,7 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace QSP.Internal;
 
@@ -32,6 +35,23 @@ internal static class SieveEngine
     internal const int AMinPrime = 31;
     internal const int AIdealPrime = 2000;
     internal const int AMaxFactors = 12;
+
+    private static readonly bool UseSimd = ReadSimdEnv();
+    private static readonly int NumThreads = ReadThreadsEnv();
+
+    private static bool ReadSimdEnv()
+    {
+        string? v = Environment.GetEnvironmentVariable("QSP_SIMD");
+        return v is "1" or "true" or "TRUE" or "yes";
+    }
+
+    private static int ReadThreadsEnv()
+    {
+        string? v = Environment.GetEnvironmentVariable("QSP_THREADS");
+        if (!string.IsNullOrWhiteSpace(v) && int.TryParse(v.Trim(), out int n) && n >= 1)
+            return Math.Min(n, 64);
+        return 1;
+    }
 
     /// <summary>Spec v3 stage 1: B = max(30, ceil(BoundFactor * exp(0.5 * sqrt(ln N * ln ln N)))).</summary>
     internal static int PrimeBound(double lnN) =>
@@ -508,10 +528,180 @@ internal static class SieveEngine
         return (a, b, bList, soln1, soln2, bAinv);
     }
 
+    private static void GrayUpdateRootsAdd(int[] soln1, int[] soln2, int[] deltaRow, int[] primes, int updStart)
+    {
+        int n = primes.Length;
+        int k = updStart;
+        if (UseSimd && Avx2.IsSupported && n - k >= 8)
+        {
+            ref int r1Ref = ref MemoryMarshal.GetArrayDataReference(soln1);
+            ref int r2Ref = ref MemoryMarshal.GetArrayDataReference(soln2);
+            ref int dRef = ref MemoryMarshal.GetArrayDataReference(deltaRow);
+            ref int pRef = ref MemoryMarshal.GetArrayDataReference(primes);
+            var ones = Vector256.Create(-1);
+            for (; k + 8 <= n; k += 8)
+            {
+                nuint off = (nuint)k;
+                var r1 = Vector256.LoadUnsafe(ref r1Ref, off);
+                var r2 = Vector256.LoadUnsafe(ref r2Ref, off);
+                var d = Vector256.LoadUnsafe(ref dRef, off);
+                var pv = Vector256.LoadUnsafe(ref pRef, off);
+                var negMask = Avx2.ShiftRightArithmetic(r1, 31);
+
+                var sum1 = Avx2.Add(r1, d);
+                var ge1 = Avx2.AndNot(Avx2.CompareGreaterThan(pv, sum1), ones);
+                var nr1 = Avx2.Subtract(sum1, Avx2.And(ge1, pv));
+                nr1 = Vector256.ConditionalSelect(negMask, r1, nr1);
+                nr1.StoreUnsafe(ref r1Ref, off);
+
+                var sum2 = Avx2.Add(r2, d);
+                var ge2 = Avx2.AndNot(Avx2.CompareGreaterThan(pv, sum2), ones);
+                var nr2 = Avx2.Subtract(sum2, Avx2.And(ge2, pv));
+                nr2 = Vector256.ConditionalSelect(negMask, r2, nr2);
+                nr2.StoreUnsafe(ref r2Ref, off);
+            }
+        }
+        for (; k < n; k++)
+        {
+            int r1 = soln1[k];
+            if (r1 < 0) continue;
+            int p = primes[k];
+            int d = deltaRow[k];
+            r1 += d;
+            if (r1 >= p) r1 -= p;
+            soln1[k] = r1;
+            int r2 = soln2[k] + d;
+            if (r2 >= p) r2 -= p;
+            soln2[k] = r2;
+        }
+    }
+
+    private static void GrayUpdateRootsSub(int[] soln1, int[] soln2, int[] deltaRow, int[] primes, int updStart)
+    {
+        int n = primes.Length;
+        int k = updStart;
+        if (UseSimd && Avx2.IsSupported && n - k >= 8)
+        {
+            ref int r1Ref = ref MemoryMarshal.GetArrayDataReference(soln1);
+            ref int r2Ref = ref MemoryMarshal.GetArrayDataReference(soln2);
+            ref int dRef = ref MemoryMarshal.GetArrayDataReference(deltaRow);
+            ref int pRef = ref MemoryMarshal.GetArrayDataReference(primes);
+            for (; k + 8 <= n; k += 8)
+            {
+                nuint off = (nuint)k;
+                var r1 = Vector256.LoadUnsafe(ref r1Ref, off);
+                var r2 = Vector256.LoadUnsafe(ref r2Ref, off);
+                var d = Vector256.LoadUnsafe(ref dRef, off);
+                var pv = Vector256.LoadUnsafe(ref pRef, off);
+                var negMask = Avx2.ShiftRightArithmetic(r1, 31);
+
+                var diff1 = Avx2.Subtract(r1, d);
+                var lt1 = Avx2.ShiftRightArithmetic(diff1, 31);
+                var nr1 = Avx2.Add(diff1, Avx2.And(lt1, pv));
+                nr1 = Vector256.ConditionalSelect(negMask, r1, nr1);
+                nr1.StoreUnsafe(ref r1Ref, off);
+
+                var diff2 = Avx2.Subtract(r2, d);
+                var lt2 = Avx2.ShiftRightArithmetic(diff2, 31);
+                var nr2 = Avx2.Add(diff2, Avx2.And(lt2, pv));
+                nr2 = Vector256.ConditionalSelect(negMask, r2, nr2);
+                nr2.StoreUnsafe(ref r2Ref, off);
+            }
+        }
+        for (; k < n; k++)
+        {
+            int r1 = soln1[k];
+            if (r1 < 0) continue;
+            int p = primes[k];
+            int d = deltaRow[k];
+            r1 -= d;
+            if (r1 < 0) r1 += p;
+            soln1[k] = r1;
+            int r2 = soln2[k] - d;
+            if (r2 < 0) r2 += p;
+            soln2[k] = r2;
+        }
+    }
+
+    private static void ScanThreshold(byte[] acc, int length, int threshold, List<int> hits)
+    {
+        hits.Clear();
+        if (threshold <= 0)
+        {
+            for (int j = 0; j < length; j++) hits.Add(j);
+            return;
+        }
+        if (threshold > 255) return;
+
+        byte thr = (byte)threshold;
+        int i = 0;
+        if (UseSimd && Avx2.IsSupported)
+        {
+            ref byte accRef = ref MemoryMarshal.GetArrayDataReference(acc);
+            var vthr = Vector256.Create(thr);
+            for (; i + 128 <= length; i += 128)
+            {
+                var v0 = Vector256.LoadUnsafe(ref accRef, (nuint)i);
+                var v1 = Vector256.LoadUnsafe(ref accRef, (nuint)(i + 32));
+                var v2 = Vector256.LoadUnsafe(ref accRef, (nuint)(i + 64));
+                var v3 = Vector256.LoadUnsafe(ref accRef, (nuint)(i + 96));
+                var mx = Avx2.Max(Avx2.Max(v0, v1), Avx2.Max(v2, v3));
+                uint any = Vector256.Equals(Avx2.Max(mx, vthr), mx).ExtractMostSignificantBits();
+                if (any != 0)
+                {
+                    uint m0 = Vector256.Equals(Avx2.Max(v0, vthr), v0).ExtractMostSignificantBits();
+                    while (m0 != 0) { hits.Add(i + BitOperations.TrailingZeroCount(m0)); m0 &= m0 - 1; }
+                    uint m1 = Vector256.Equals(Avx2.Max(v1, vthr), v1).ExtractMostSignificantBits();
+                    while (m1 != 0) { hits.Add(i + 32 + BitOperations.TrailingZeroCount(m1)); m1 &= m1 - 1; }
+                    uint m2 = Vector256.Equals(Avx2.Max(v2, vthr), v2).ExtractMostSignificantBits();
+                    while (m2 != 0) { hits.Add(i + 64 + BitOperations.TrailingZeroCount(m2)); m2 &= m2 - 1; }
+                    uint m3 = Vector256.Equals(Avx2.Max(v3, vthr), v3).ExtractMostSignificantBits();
+                    while (m3 != 0) { hits.Add(i + 96 + BitOperations.TrailingZeroCount(m3)); m3 &= m3 - 1; }
+                }
+            }
+            for (; i + 32 <= length; i += 32)
+            {
+                var v0 = Vector256.LoadUnsafe(ref accRef, (nuint)i);
+                uint m0 = Vector256.Equals(Avx2.Max(v0, vthr), v0).ExtractMostSignificantBits();
+                while (m0 != 0) { hits.Add(i + BitOperations.TrailingZeroCount(m0)); m0 &= m0 - 1; }
+            }
+        }
+        else if (UseSimd && Sse2.IsSupported)
+        {
+            ref byte accRef = ref MemoryMarshal.GetArrayDataReference(acc);
+            var vthr = Vector128.Create(thr);
+            for (; i + 64 <= length; i += 64)
+            {
+                var v0 = Vector128.LoadUnsafe(ref accRef, (nuint)i);
+                var v1 = Vector128.LoadUnsafe(ref accRef, (nuint)(i + 16));
+                var v2 = Vector128.LoadUnsafe(ref accRef, (nuint)(i + 32));
+                var v3 = Vector128.LoadUnsafe(ref accRef, (nuint)(i + 48));
+                var mx = Sse2.Max(Sse2.Max(v0, v1), Sse2.Max(v2, v3));
+                uint any = Vector128.Equals(Sse2.Max(mx, vthr), mx).ExtractMostSignificantBits();
+                if (any != 0)
+                {
+                    uint m0 = Vector128.Equals(Sse2.Max(v0, vthr), v0).ExtractMostSignificantBits();
+                    while (m0 != 0) { hits.Add(i + BitOperations.TrailingZeroCount(m0)); m0 &= m0 - 1; }
+                    uint m1 = Vector128.Equals(Sse2.Max(v1, vthr), v1).ExtractMostSignificantBits();
+                    while (m1 != 0) { hits.Add(i + 16 + BitOperations.TrailingZeroCount(m1)); m1 &= m1 - 1; }
+                    uint m2 = Vector128.Equals(Sse2.Max(v2, vthr), v2).ExtractMostSignificantBits();
+                    while (m2 != 0) { hits.Add(i + 32 + BitOperations.TrailingZeroCount(m2)); m2 &= m2 - 1; }
+                    uint m3 = Vector128.Equals(Sse2.Max(v3, vthr), v3).ExtractMostSignificantBits();
+                    while (m3 != 0) { hits.Add(i + 48 + BitOperations.TrailingZeroCount(m3)); m3 &= m3 - 1; }
+                }
+            }
+        }
+        for (; i < length; i++)
+        {
+            if (acc[i] >= thr) hits.Add(i);
+        }
+    }
+
     internal static void SievePoly(byte[] acc, int length, int[] primes, byte[] logs, int[] soln1, int[] soln2, int startK = 0)
     {
         Array.Clear(acc, 0, length);
         int numPrimes = primes.Length;
+        bool simd = UseSimd;
         for (int k = startK; k < numPrimes; k++)
         {
             int r1 = soln1[k];
@@ -520,15 +710,58 @@ internal static class SieveEngine
             byte lp = logs[k];
             if (p == 2)
             {
-                for (int pos = r1; pos < length; pos += 2)
-                    acc[pos] += lp;
+                if (simd && Avx2.IsSupported)
+                {
+                    ushort pat = r1 == 0 ? lp : (ushort)(lp << 8);
+                    var vpat = Vector256.Create(pat).AsByte();
+                    ref byte accRef = ref MemoryMarshal.GetArrayDataReference(acc);
+                    int pos = 0;
+                    for (; pos + 32 <= length; pos += 32)
+                    {
+                        var v = Vector256.LoadUnsafe(ref accRef, (nuint)pos);
+                        Avx2.Add(v, vpat).StoreUnsafe(ref accRef, (nuint)pos);
+                    }
+                    for (pos = (pos & ~1) + r1; pos < length; pos += 2)
+                        acc[pos] += lp;
+                }
+                else
+                {
+                    for (int pos = r1; pos < length; pos += 2)
+                        acc[pos] += lp;
+                }
                 continue;
             }
-            for (int pos = r1; pos < length; pos += p)
-                acc[pos] += lp;
-            int r2 = soln2[k];
-            for (int pos = r2; pos < length; pos += p)
-                acc[pos] += lp;
+            if (simd)
+            {
+                int p2 = p + p;
+                int p3 = p2 + p;
+                int p4 = p2 + p2;
+                int pos1 = r1;
+                int pos2 = soln2[k];
+                while (pos1 + p3 < length && pos2 + p3 < length)
+                {
+                    acc[pos1] += lp;
+                    acc[pos2] += lp;
+                    acc[pos1 + p] += lp;
+                    acc[pos2 + p] += lp;
+                    acc[pos1 + p2] += lp;
+                    acc[pos2 + p2] += lp;
+                    acc[pos1 + p3] += lp;
+                    acc[pos2 + p3] += lp;
+                    pos1 += p4;
+                    pos2 += p4;
+                }
+                for (; pos1 < length; pos1 += p) acc[pos1] += lp;
+                for (; pos2 < length; pos2 += p) acc[pos2] += lp;
+            }
+            else
+            {
+                for (int pos = r1; pos < length; pos += p)
+                    acc[pos] += lp;
+                int r2 = soln2[k];
+                for (int pos = r2; pos < length; pos += p)
+                    acc[pos] += lp;
+            }
         }
     }
 
@@ -625,6 +858,98 @@ internal static class SieveEngine
             var (a, b, bList, soln1, soln2, bAinv) = InitAPolynomial(m, primes, roots, aIndices);
             prof.AddSieve(t0);
 
+            long remPolys = (budget - candidatesSieved + length - 1) / length;
+            int batchPolys = (int)Math.Min(numB, remPolys);
+            if (NumThreads > 1 && batchPolys >= 2)
+            {
+                t0 = StageProfile.Now();
+                int active = Math.Min(NumThreads, batchPolys);
+                var twoBList = new BigInteger[s];
+                for (int l = 0; l < s; l++) twoBList[l] = bList[l] << 1;
+
+                var allCands = new List<MtCandidate>[batchPolys];
+                int baseChunk = batchPolys / active;
+                int extra = batchPolys % active;
+                Parallel.For(0, active, new ParallelOptions { MaxDegreeOfParallelism = active }, worker =>
+                {
+                    int startPoly = worker * baseChunk + Math.Min(worker, extra);
+                    int cnt = baseChunk + (worker < extra ? 1 : 0);
+                    int endPoly = startPoly + cnt;
+
+                    var wAcc = new byte[length];
+                    var wHits = new List<int>(256);
+                    var wSoln1 = (int[])soln1.Clone();
+                    var wSoln2 = (int[])soln2.Clone();
+                    BigInteger wB = b;
+
+                    int g = startPoly ^ (startPoly >> 1);
+                    for (int l = 1; l < s; l++)
+                    {
+                        if (((g >> (l - 1)) & 1) != 0)
+                        {
+                            wB -= twoBList[l];
+                            GrayUpdateRootsAdd(wSoln1, wSoln2, bAinv[l], primes, updStart);
+                        }
+                    }
+
+                    int fbSize = primes.Length + 1;
+                    for (int polyIdx = startPoly; polyIdx < endPoly; polyIdx++)
+                    {
+                        if (polyIdx > startPoly)
+                        {
+                            int nu = BitOperations.TrailingZeroCount(polyIdx) + 1;
+                            int[] deltaRow = bAinv[nu];
+                            if (((polyIdx >> nu) & 1) == 0)
+                            {
+                                wB -= twoBList[nu];
+                                GrayUpdateRootsAdd(wSoln1, wSoln2, deltaRow, primes, updStart);
+                            }
+                            else
+                            {
+                                wB += twoBList[nu];
+                                GrayUpdateRootsSub(wSoln1, wSoln2, deltaRow, primes, updStart);
+                            }
+                        }
+
+                        BigInteger c = (wB * wB - nBig) / a;
+                        SievePoly(wAcc, length, primes, logs, wSoln1, wSoln2, startK);
+                        ScanThreshold(wAcc, length, threshold, wHits);
+
+                        var list = new List<MtCandidate>();
+                        BigInteger twoB = wB << 1;
+                        for (int hi = 0; hi < wHits.Count; hi++)
+                        {
+                            long x = wHits[hi] - m;
+                            BigInteger qVal = (a * x + twoB) * x + c;
+                            if (qVal.IsZero) continue;
+                            int signBit = qVal.Sign < 0 ? 1 : 0;
+                            BigInteger qAbs = signBit != 0 ? -qVal : qVal;
+                            if (!TryFactorPositive(qAbs, primes, lpLimit, out var primeExps, out long cof))
+                                continue;
+                            var fullExps = new int[fbSize];
+                            fullExps[0] = signBit;
+                            Array.Copy(primeExps, 0, fullExps, 1, primeExps.Length);
+                            for (int j = 0; j < aIndices.Length; j++)
+                                fullExps[aIndices[j] + 1]++;
+                            BigInteger lhs = Mod(a * x + wB, nBig);
+                            list.Add(new MtCandidate(lhs, a * qVal, fullExps, cof));
+                        }
+                        allCands[polyIdx] = list;
+                    }
+                });
+
+                prof.Polys += batchPolys;
+                candidatesSieved += (long)batchPolys * length;
+                prof.AddSieve(t0);
+
+                for (int pIdx = 0; pIdx < batchPolys; pIdx++)
+                {
+                    if (MergeMtCandidates(nBig, primes, words, allCands[pIdx], hubs, seenLhs, xs, exps, cofactors, basis, dependencies, prof, out divisor))
+                        return true;
+                }
+                continue;
+            }
+
             for (int polyIdx = 0; polyIdx < numB; polyIdx++)
             {
                 if (candidatesSieved >= budget) break;
@@ -636,36 +961,12 @@ internal static class SieveEngine
                     if (((polyIdx >> nu) & 1) == 0)
                     {
                         b -= bList[nu] << 1;
-                        for (int k = updStart; k < numPrimes; k++)
-                        {
-                            int r1 = soln1[k];
-                            if (r1 < 0) continue;
-                            int p = primes[k];
-                            int d = deltaRow[k];
-                            r1 += d;
-                            if (r1 >= p) r1 -= p;
-                            soln1[k] = r1;
-                            int r2 = soln2[k] + d;
-                            if (r2 >= p) r2 -= p;
-                            soln2[k] = r2;
-                        }
+                        GrayUpdateRootsAdd(soln1, soln2, deltaRow, primes, updStart);
                     }
                     else
                     {
                         b += bList[nu] << 1;
-                        for (int k = updStart; k < numPrimes; k++)
-                        {
-                            int r1 = soln1[k];
-                            if (r1 < 0) continue;
-                            int p = primes[k];
-                            int d = deltaRow[k];
-                            r1 -= d;
-                            if (r1 < 0) r1 += p;
-                            soln1[k] = r1;
-                            int r2 = soln2[k] - d;
-                            if (r2 < 0) r2 += p;
-                            soln2[k] = r2;
-                        }
+                        GrayUpdateRootsSub(soln1, soln2, deltaRow, primes, updStart);
                     }
                     prof.AddSieve(t0);
                 }
@@ -696,9 +997,27 @@ internal static class SieveEngine
         BigInteger twoB = b << 1;
         int fbSize = primes.Length + 1;
 
-        for (int i = 0; i < length; i++)
+        List<int>? simdHits = null;
+        if (UseSimd)
         {
-            if (acc[i] < threshold) continue;
+            simdHits = new List<int>(256);
+            long tScan = StageProfile.Now();
+            ScanThreshold(acc, length, threshold, simdHits);
+            prof.AddSieve(tScan);
+        }
+        int totalIter = simdHits is not null ? simdHits.Count : length;
+        for (int idx = 0; idx < totalIter; idx++)
+        {
+            int i;
+            if (simdHits is not null)
+            {
+                i = simdHits[idx];
+            }
+            else
+            {
+                if (acc[idx] < threshold) continue;
+                i = idx;
+            }
             long t0 = StageProfile.Now();
             long x = i - m;
             BigInteger qVal = (a * x + twoB) * x + c;
@@ -736,6 +1055,75 @@ internal static class SieveEngine
             {
                 prof.PartialRelations++;
                 var paired = PairPartial(nBig, hubs, lhs, a * qVal, fullExps, cof);
+                if (paired is null)
+                {
+                    prof.AddSieve(t0);
+                    continue;
+                }
+                xk = paired.K;
+                e = paired.Exponents;
+                relCof = paired.Cofactor;
+                prof.CombinedRelations++;
+            }
+
+            xs.Add(xk);
+            exps.Add(e);
+            cofactors.Add(relCof);
+            var parity = new ulong[words];
+            for (int k = 0; k < fbSize; k++)
+            {
+                if ((e[k] & 1) != 0)
+                    parity[k >> 6] |= 1UL << (k & 63);
+            }
+            prof.Relations = xs.Count;
+            prof.AddSieve(t0);
+
+            t0 = StageProfile.Now();
+            var dep = basis.Add(parity);
+            prof.AddGf2(t0);
+            if (dep is null) continue;
+
+            t0 = StageProfile.Now();
+            var d = TestDependency(nBig, primes, xs, exps, cofactors, dep, dependencies, prof);
+            prof.AddExtract(t0);
+            if (!d.IsZero)
+            {
+                divisor = d;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private readonly record struct MtCandidate(BigInteger Lhs, BigInteger AqVal, int[] FullExps, long Cofactor);
+
+    private static bool MergeMtCandidates(
+        BigInteger nBig, int[] primes, int words, List<MtCandidate> cands,
+        Dictionary<long, LargePrimeRelation> hubs, HashSet<BigInteger> seenLhs,
+        List<BigInteger> xs, List<int[]> exps, List<long> cofactors,
+        Gf2Basis basis, List<ulong[]> dependencies, StageProfile prof, out BigInteger divisor)
+    {
+        divisor = BigInteger.Zero;
+        int fbSize = primes.Length + 1;
+        for (int ci = 0; ci < cands.Count; ci++)
+        {
+            var cand = cands[ci];
+            long t0 = StageProfile.Now();
+            BigInteger negLhs = nBig - cand.Lhs;
+            BigInteger canon = cand.Lhs <= negLhs ? cand.Lhs : negLhs;
+            if (!seenLhs.Add(canon))
+            {
+                prof.AddSieve(t0);
+                continue;
+            }
+
+            BigInteger xk = cand.Lhs;
+            int[] e = cand.FullExps;
+            long relCof = 1;
+            if (cand.Cofactor != 1)
+            {
+                prof.PartialRelations++;
+                var paired = PairPartial(nBig, hubs, cand.Lhs, cand.AqVal, cand.FullExps, cand.Cofactor);
                 if (paired is null)
                 {
                     prof.AddSieve(t0);

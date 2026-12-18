@@ -12,6 +12,11 @@ path = "src/lib.rs"
 name = "qsp-cli"
 path = "src/main.rs"
 
+[features]
+default = []
+simd = []
+mt = []
+
 [dependencies]
 num-bigint = "0.4"
 num-integer = "0.1"

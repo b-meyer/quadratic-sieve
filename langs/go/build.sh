@@ -58,12 +58,16 @@ run_variant() {
       g="$RUNTIMES_DIR/go-$v/bin/go"
       [ -x "$g" ] || { printf '  %-18s skipped (%s not installed; ./scripts/setup-runtimes.sh)\n' "go-$v" "$g"; return 0; }
       build_variant "$v" "$g" "" "" ;;
-    1.27|1.27-pgo)
+    1.27|1.27-pgo|simd)
       g="$(go127)"
       [ -n "$g" ] || { printf '  %-18s skipped (Go 1.27 not found)\n' "go-$v"; return 0; }
       if [ "$v" = 1.27-pgo ]; then
         [ -f "$PGO_PROFILE" ] || { printf '  %-18s skipped (%s missing)\n' "go-$v" "$PGO_PROFILE"; return 0; }
         build_variant "$v" "$g" "$PGO_PROFILE" pgo
+      elif [ "$v" = simd ]; then
+        mkdir -p bin
+        "$g" build -trimpath -tags simd -ldflags="-s -w -X main.variantSuffix=avx2-simd" -o "bin/qsp-cli-simd" .
+        printf '  %-18s %s\n' "go-simd" "bin/qsp-cli-simd: $(./bin/qsp-cli-simd --version)"
       else
         build_variant "$v" "$g" "" ""
       fi ;;
@@ -73,7 +77,7 @@ run_variant() {
 
 build_all() {
   failed=0
-  for v in 1.22 1.23 1.24 1.25 1.26 1.27 1.27-pgo; do
+  for v in 1.22 1.23 1.24 1.25 1.26 1.27 1.27-pgo simd; do
     run_variant "$v" || failed=1
   done
   return $failed

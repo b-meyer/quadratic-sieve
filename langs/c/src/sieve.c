@@ -7,6 +7,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(QSP_SIMD) && (defined(__AVX2__) || defined(__SSE2__))
+#include <immintrin.h>
+#endif
+#ifdef QSP_MT
+#include <pthread.h>
+#include <unistd.h>
+#endif
+
 typedef struct {
     uint32_t idx;
     uint16_t exp;
@@ -725,6 +733,130 @@ static inline void sizevec_push(SizeVec *v, size_t x) {
     v->items[v->len++] = x;
 }
 
+static inline void gray_update_roots_add(int32_t * __restrict__ soln1,
+                                         int32_t * __restrict__ soln2,
+                                         const int32_t * __restrict__ delta_row,
+                                         const int32_t * __restrict__ primes32,
+                                         size_t upd_start, size_t nprimes) {
+    size_t k = upd_start;
+#if defined(QSP_SIMD) && defined(__AVX2__)
+    const __m256i ones = _mm256_set1_epi32(-1);
+    for (; k + 8 <= nprimes; k += 8) {
+        __m256i r1 = _mm256_loadu_si256((const __m256i *)(soln1 + k));
+        __m256i r2 = _mm256_loadu_si256((const __m256i *)(soln2 + k));
+        __m256i d = _mm256_loadu_si256((const __m256i *)(delta_row + k));
+        __m256i pv = _mm256_loadu_si256((const __m256i *)(primes32 + k));
+        __m256i neg_mask = _mm256_srai_epi32(r1, 31);
+
+        __m256i sum1 = _mm256_add_epi32(r1, d);
+        __m256i ge1 = _mm256_andnot_si256(_mm256_cmpgt_epi32(pv, sum1), ones);
+        __m256i nr1 = _mm256_sub_epi32(sum1, _mm256_and_si256(ge1, pv));
+        nr1 = _mm256_or_si256(_mm256_and_si256(neg_mask, r1), _mm256_andnot_si256(neg_mask, nr1));
+        _mm256_storeu_si256((__m256i *)(soln1 + k), nr1);
+
+        __m256i sum2 = _mm256_add_epi32(r2, d);
+        __m256i ge2 = _mm256_andnot_si256(_mm256_cmpgt_epi32(pv, sum2), ones);
+        __m256i nr2 = _mm256_sub_epi32(sum2, _mm256_and_si256(ge2, pv));
+        nr2 = _mm256_or_si256(_mm256_and_si256(neg_mask, r2), _mm256_andnot_si256(neg_mask, nr2));
+        _mm256_storeu_si256((__m256i *)(soln2 + k), nr2);
+    }
+#elif defined(QSP_SIMD) && defined(__SSE2__)
+    const __m128i ones = _mm_set1_epi32(-1);
+    for (; k + 4 <= nprimes; k += 4) {
+        __m128i r1 = _mm_loadu_si128((const __m128i *)(soln1 + k));
+        __m128i r2 = _mm_loadu_si128((const __m128i *)(soln2 + k));
+        __m128i d = _mm_loadu_si128((const __m128i *)(delta_row + k));
+        __m128i pv = _mm_loadu_si128((const __m128i *)(primes32 + k));
+        __m128i neg_mask = _mm_srai_epi32(r1, 31);
+
+        __m128i sum1 = _mm_add_epi32(r1, d);
+        __m128i ge1 = _mm_andnot_si128(_mm_cmpgt_epi32(pv, sum1), ones);
+        __m128i nr1 = _mm_sub_epi32(sum1, _mm_and_si128(ge1, pv));
+        nr1 = _mm_or_si128(_mm_and_si128(neg_mask, r1), _mm_andnot_si128(neg_mask, nr1));
+        _mm_storeu_si128((__m128i *)(soln1 + k), nr1);
+
+        __m128i sum2 = _mm_add_epi32(r2, d);
+        __m128i ge2 = _mm_andnot_si128(_mm_cmpgt_epi32(pv, sum2), ones);
+        __m128i nr2 = _mm_sub_epi32(sum2, _mm_and_si128(ge2, pv));
+        nr2 = _mm_or_si128(_mm_and_si128(neg_mask, r2), _mm_andnot_si128(neg_mask, nr2));
+        _mm_storeu_si128((__m128i *)(soln2 + k), nr2);
+    }
+#endif
+    for (; k < nprimes; k++) {
+        int32_t r1 = soln1[k];
+        if (r1 < 0) continue;
+        int32_t p = primes32[k];
+        int32_t d = delta_row[k];
+        int32_t nr1 = r1 + d;
+        if (nr1 >= p) nr1 -= p;
+        soln1[k] = nr1;
+        int32_t nr2 = soln2[k] + d;
+        if (nr2 >= p) nr2 -= p;
+        soln2[k] = nr2;
+    }
+}
+
+static inline void gray_update_roots_sub(int32_t * __restrict__ soln1,
+                                         int32_t * __restrict__ soln2,
+                                         const int32_t * __restrict__ delta_row,
+                                         const int32_t * __restrict__ primes32,
+                                         size_t upd_start, size_t nprimes) {
+    size_t k = upd_start;
+#if defined(QSP_SIMD) && defined(__AVX2__)
+    for (; k + 8 <= nprimes; k += 8) {
+        __m256i r1 = _mm256_loadu_si256((const __m256i *)(soln1 + k));
+        __m256i r2 = _mm256_loadu_si256((const __m256i *)(soln2 + k));
+        __m256i d = _mm256_loadu_si256((const __m256i *)(delta_row + k));
+        __m256i pv = _mm256_loadu_si256((const __m256i *)(primes32 + k));
+        __m256i neg_mask = _mm256_srai_epi32(r1, 31);
+
+        __m256i diff1 = _mm256_sub_epi32(r1, d);
+        __m256i lt1 = _mm256_srai_epi32(diff1, 31);
+        __m256i nr1 = _mm256_add_epi32(diff1, _mm256_and_si256(lt1, pv));
+        nr1 = _mm256_or_si256(_mm256_and_si256(neg_mask, r1), _mm256_andnot_si256(neg_mask, nr1));
+        _mm256_storeu_si256((__m256i *)(soln1 + k), nr1);
+
+        __m256i diff2 = _mm256_sub_epi32(r2, d);
+        __m256i lt2 = _mm256_srai_epi32(diff2, 31);
+        __m256i nr2 = _mm256_add_epi32(diff2, _mm256_and_si256(lt2, pv));
+        nr2 = _mm256_or_si256(_mm256_and_si256(neg_mask, r2), _mm256_andnot_si256(neg_mask, nr2));
+        _mm256_storeu_si256((__m256i *)(soln2 + k), nr2);
+    }
+#elif defined(QSP_SIMD) && defined(__SSE2__)
+    for (; k + 4 <= nprimes; k += 4) {
+        __m128i r1 = _mm_loadu_si128((const __m128i *)(soln1 + k));
+        __m128i r2 = _mm_loadu_si128((const __m128i *)(soln2 + k));
+        __m128i d = _mm_loadu_si128((const __m128i *)(delta_row + k));
+        __m128i pv = _mm_loadu_si128((const __m128i *)(primes32 + k));
+        __m128i neg_mask = _mm_srai_epi32(r1, 31);
+
+        __m128i diff1 = _mm_sub_epi32(r1, d);
+        __m128i lt1 = _mm_srai_epi32(diff1, 31);
+        __m128i nr1 = _mm_add_epi32(diff1, _mm_and_si128(lt1, pv));
+        nr1 = _mm_or_si128(_mm_and_si128(neg_mask, r1), _mm_andnot_si128(neg_mask, nr1));
+        _mm_storeu_si128((__m128i *)(soln1 + k), nr1);
+
+        __m128i diff2 = _mm_sub_epi32(r2, d);
+        __m128i lt2 = _mm_srai_epi32(diff2, 31);
+        __m128i nr2 = _mm_add_epi32(diff2, _mm_and_si128(lt2, pv));
+        nr2 = _mm_or_si128(_mm_and_si128(neg_mask, r2), _mm_andnot_si128(neg_mask, nr2));
+        _mm_storeu_si128((__m128i *)(soln2 + k), nr2);
+    }
+#endif
+    for (; k < nprimes; k++) {
+        int32_t r1 = soln1[k];
+        if (r1 < 0) continue;
+        int32_t p = primes32[k];
+        int32_t d = delta_row[k];
+        int32_t nr1 = r1 - d;
+        if (nr1 < 0) nr1 += p;
+        soln1[k] = nr1;
+        int32_t nr2 = soln2[k] - d;
+        if (nr2 < 0) nr2 += p;
+        soln2[k] = nr2;
+    }
+}
+
 static void sieve_poly(uint8_t * __restrict__ acc, size_t length, SizeVec *hits,
                        const uint64_t * __restrict__ primes, size_t nprimes,
                        const uint8_t * __restrict__ logs,
@@ -740,17 +872,56 @@ static void sieve_poly(uint8_t * __restrict__ acc, size_t length, SizeVec *hits,
         size_t p = (size_t)primes[k];
         uint8_t lp = logs[k];
         if (p == 2) {
+#if defined(QSP_SIMD) && defined(__AVX2__)
+            uint16_t pat = (r1 == 0) ? (uint16_t)lp : (uint16_t)((uint16_t)lp << 8);
+            __m256i vpat = _mm256_set1_epi16((short)pat);
+            size_t pos = 0;
+            for (; pos + 32 <= length; pos += 32) {
+                __m256i v = _mm256_loadu_si256((const __m256i *)(acc + pos));
+                _mm256_storeu_si256((__m256i *)(acc + pos), _mm256_add_epi8(v, vpat));
+            }
+            for (pos = (pos & ~(size_t)1) + (size_t)r1; pos < length; pos += 2) {
+                acc[pos] = (uint8_t)(acc[pos] + lp);
+            }
+#else
             for (size_t pos = (size_t)r1; pos < length; pos += 2) {
                 acc[pos] = (uint8_t)(acc[pos] + lp);
             }
+#endif
             continue;
         }
+#ifdef QSP_SIMD
+        size_t p2 = p + p;
+        size_t p3 = p2 + p;
+        size_t p4 = p2 + p2;
+        size_t pos1 = (size_t)r1;
+        size_t pos2 = (size_t)soln2[k];
+        while (pos1 + p3 < length && pos2 + p3 < length) {
+            acc[pos1] = (uint8_t)(acc[pos1] + lp);
+            acc[pos2] = (uint8_t)(acc[pos2] + lp);
+            acc[pos1 + p] = (uint8_t)(acc[pos1 + p] + lp);
+            acc[pos2 + p] = (uint8_t)(acc[pos2 + p] + lp);
+            acc[pos1 + p2] = (uint8_t)(acc[pos1 + p2] + lp);
+            acc[pos2 + p2] = (uint8_t)(acc[pos2 + p2] + lp);
+            acc[pos1 + p3] = (uint8_t)(acc[pos1 + p3] + lp);
+            acc[pos2 + p3] = (uint8_t)(acc[pos2 + p3] + lp);
+            pos1 += p4;
+            pos2 += p4;
+        }
+        for (; pos1 < length; pos1 += p) {
+            acc[pos1] = (uint8_t)(acc[pos1] + lp);
+        }
+        for (; pos2 < length; pos2 += p) {
+            acc[pos2] = (uint8_t)(acc[pos2] + lp);
+        }
+#else
         for (size_t pos = (size_t)r1; pos < length; pos += p) {
             acc[pos] = (uint8_t)(acc[pos] + lp);
         }
         for (size_t pos2 = (size_t)soln2[k]; pos2 < length; pos2 += p) {
             acc[pos2] = (uint8_t)(acc[pos2] + lp);
         }
+#endif
     }
 
     if (threshold <= 0) {
@@ -764,6 +935,53 @@ static void sieve_poly(uint8_t * __restrict__ acc, size_t length, SizeVec *hits,
     } else if (threshold <= 255) {
         uint8_t thr = (uint8_t)threshold;
         size_t i = 0;
+#if defined(QSP_SIMD) && defined(__AVX2__)
+        const __m256i vthr = _mm256_set1_epi8((char)thr);
+        for (; i + 128 <= length; i += 128) {
+            __m256i v0 = _mm256_loadu_si256((const __m256i *)(acc + i));
+            __m256i v1 = _mm256_loadu_si256((const __m256i *)(acc + i + 32));
+            __m256i v2 = _mm256_loadu_si256((const __m256i *)(acc + i + 64));
+            __m256i v3 = _mm256_loadu_si256((const __m256i *)(acc + i + 96));
+            __m256i mx = _mm256_max_epu8(_mm256_max_epu8(v0, v1), _mm256_max_epu8(v2, v3));
+            uint32_t any = (uint32_t)_mm256_movemask_epi8(
+                _mm256_cmpeq_epi8(_mm256_max_epu8(mx, vthr), mx));
+            if (__builtin_expect(any != 0, 0)) {
+                uint32_t m0 = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_max_epu8(v0, vthr), v0));
+                while (m0) { int b = __builtin_ctz(m0); sizevec_push(hits, i + (size_t)b); m0 &= m0 - 1; }
+                uint32_t m1 = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_max_epu8(v1, vthr), v1));
+                while (m1) { int b = __builtin_ctz(m1); sizevec_push(hits, i + 32 + (size_t)b); m1 &= m1 - 1; }
+                uint32_t m2 = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_max_epu8(v2, vthr), v2));
+                while (m2) { int b = __builtin_ctz(m2); sizevec_push(hits, i + 64 + (size_t)b); m2 &= m2 - 1; }
+                uint32_t m3 = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_max_epu8(v3, vthr), v3));
+                while (m3) { int b = __builtin_ctz(m3); sizevec_push(hits, i + 96 + (size_t)b); m3 &= m3 - 1; }
+            }
+        }
+        for (; i + 32 <= length; i += 32) {
+            __m256i v0 = _mm256_loadu_si256((const __m256i *)(acc + i));
+            uint32_t m0 = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_max_epu8(v0, vthr), v0));
+            while (m0) { int b = __builtin_ctz(m0); sizevec_push(hits, i + (size_t)b); m0 &= m0 - 1; }
+        }
+#elif defined(QSP_SIMD) && defined(__SSE2__)
+        const __m128i vthr = _mm_set1_epi8((char)thr);
+        for (; i + 64 <= length; i += 64) {
+            __m128i v0 = _mm_loadu_si128((const __m128i *)(acc + i));
+            __m128i v1 = _mm_loadu_si128((const __m128i *)(acc + i + 16));
+            __m128i v2 = _mm_loadu_si128((const __m128i *)(acc + i + 32));
+            __m128i v3 = _mm_loadu_si128((const __m128i *)(acc + i + 48));
+            __m128i mx = _mm_max_epu8(_mm_max_epu8(v0, v1), _mm_max_epu8(v2, v3));
+            uint32_t any = (uint32_t)_mm_movemask_epi8(_mm_cmpeq_epi8(_mm_max_epu8(mx, vthr), mx));
+            if (__builtin_expect(any != 0, 0)) {
+                uint32_t m0 = (uint32_t)_mm_movemask_epi8(_mm_cmpeq_epi8(_mm_max_epu8(v0, vthr), v0));
+                while (m0) { int b = __builtin_ctz(m0); sizevec_push(hits, i + (size_t)b); m0 &= m0 - 1; }
+                uint32_t m1 = (uint32_t)_mm_movemask_epi8(_mm_cmpeq_epi8(_mm_max_epu8(v1, vthr), v1));
+                while (m1) { int b = __builtin_ctz(m1); sizevec_push(hits, i + 16 + (size_t)b); m1 &= m1 - 1; }
+                uint32_t m2 = (uint32_t)_mm_movemask_epi8(_mm_cmpeq_epi8(_mm_max_epu8(v2, vthr), v2));
+                while (m2) { int b = __builtin_ctz(m2); sizevec_push(hits, i + 32 + (size_t)b); m2 &= m2 - 1; }
+                uint32_t m3 = (uint32_t)_mm_movemask_epi8(_mm_cmpeq_epi8(_mm_max_epu8(v3, vthr), v3));
+                while (m3) { int b = __builtin_ctz(m3); sizevec_push(hits, i + 48 + (size_t)b); m3 &= m3 - 1; }
+            }
+        }
+#else
         for (; i + 64 <= length; i += 64) {
             uint8_t mx = 0;
             for (size_t j = 0; j < 64; j++) {
@@ -776,6 +994,7 @@ static void sieve_poly(uint8_t * __restrict__ acc, size_t length, SizeVec *hits,
                 }
             }
         }
+#endif
         for (; i < length; i++) {
             if (acc[i] >= thr) sizevec_push(hits, i);
         }
@@ -1386,6 +1605,291 @@ static bool process_poly_hits(
     return found;
 }
 
+#ifdef QSP_MT
+static size_t qsp_num_threads(void) {
+    const char *env = getenv("QSP_THREADS");
+    if (env && *env) {
+        char *end = NULL;
+        long v = strtol(env, &end, 10);
+        if (end != env && v >= 1) return (size_t)(v > 64 ? 64 : v);
+    }
+    long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
+    if (ncpu < 1) return 1;
+    return (size_t)(ncpu > 4 ? 4 : ncpu);
+}
+
+typedef struct {
+    BigUint lhs;
+    ExpPair *full_exps;
+    size_t full_len;
+    uint64_t cof;
+} MtCandidate;
+
+typedef struct {
+    MtCandidate *items;
+    size_t len;
+    size_t cap;
+} MtCandVec;
+
+static void mtcandvec_push(MtCandVec *v, MtCandidate c) {
+    if (v->len == v->cap) {
+        size_t nc = v->cap ? v->cap * 2 : 64;
+        MtCandidate *p = (MtCandidate *)realloc(v->items, nc * sizeof(MtCandidate));
+        if (!p) abort();
+        v->items = p;
+        v->cap = nc;
+    }
+    v->items[v->len++] = c;
+}
+
+static void mtcandvec_free(MtCandVec *v) {
+    for (size_t i = 0; i < v->len; i++) {
+        bu_free(&v->items[i].lhs);
+        free(v->items[i].full_exps);
+    }
+    free(v->items);
+    v->items = NULL;
+    v->len = v->cap = 0;
+}
+
+typedef struct {
+    const BigUint *n;
+    const BigInt *n_int;
+    const BigUint *a;
+    const BigInt *a_int;
+    const BigInt *b0;
+    const BigInt *two_b_list;
+    const int32_t *soln1_0;
+    const int32_t *soln2_0;
+    int32_t *const *b_ainv;
+    const size_t *a_indices;
+    size_t s;
+    size_t m;
+    size_t length;
+    const uint64_t *primes;
+    const int32_t *primes32;
+    size_t nprimes;
+    const uint8_t *logs;
+    const DivTables *dt;
+    uint64_t limit;
+    int threshold;
+    size_t start_k;
+    size_t upd_start;
+    size_t start_poly;
+    size_t end_poly;
+    size_t polys_done;
+    MtCandVec *poly_cands; /* array of length (end_poly - start_poly) */
+} MtWorkerArgs;
+
+static void *mt_sieve_worker(void *arg) {
+    MtWorkerArgs *w = (MtWorkerArgs *)arg;
+    size_t np = w->nprimes;
+    uint8_t *acc = (uint8_t *)malloc(w->length);
+    int32_t *soln1 = (int32_t *)malloc(np * sizeof(int32_t));
+    int32_t *soln2 = (int32_t *)malloc(np * sizeof(int32_t));
+    ExpPair *exp_scratch = (ExpPair *)malloc((np + 16) * sizeof(ExpPair));
+    if (!acc || !soln1 || !soln2 || !exp_scratch) abort();
+    memcpy(soln1, w->soln1_0, np * sizeof(int32_t));
+    memcpy(soln2, w->soln2_0, np * sizeof(int32_t));
+
+    SizeVec hits = { NULL, 0, 0 };
+    BigInt b, b_sq, num_c, c, two_b_big, ax, tmp, q_big;
+    BigUint lhs, q_abs_big;
+    bi_init(&b);
+    bi_init(&b_sq);
+    bi_init(&num_c);
+    bi_init(&c);
+    bi_init(&two_b_big);
+    bi_init(&ax);
+    bi_init(&tmp);
+    bi_init(&q_big);
+    bu_init(&lhs);
+    bu_init(&q_abs_big);
+
+    bi_copy(&b, w->b0);
+    /* Gray-code jump-ahead to w->start_poly */
+    size_t g = w->start_poly ^ (w->start_poly >> 1);
+    for (size_t l = 1; l < w->s; l++) {
+        if ((g >> (l - 1)) & 1U) {
+            bi_sub(&b, &b, &w->two_b_list[l]);
+            gray_update_roots_add(soln1, soln2, w->b_ainv[l], w->primes32, w->upd_start, np);
+        }
+    }
+
+    for (size_t poly_idx = w->start_poly; poly_idx < w->end_poly; poly_idx++) {
+        if (poly_idx > w->start_poly) {
+            size_t nu = (size_t)__builtin_ctzll((uint64_t)poly_idx) + 1;
+            const int32_t *delta_row = w->b_ainv[nu];
+            if (((poly_idx >> nu) & 1U) == 0) {
+                bi_sub(&b, &b, &w->two_b_list[nu]);
+                gray_update_roots_add(soln1, soln2, delta_row, w->primes32, w->upd_start, np);
+            } else {
+                bi_add(&b, &b, &w->two_b_list[nu]);
+                gray_update_roots_sub(soln1, soln2, delta_row, w->primes32, w->upd_start, np);
+            }
+        }
+
+        bi_mul(&b_sq, &b, &b);
+        bi_sub(&num_c, &b_sq, w->n_int);
+        bi_div_exact_bu(&c, &num_c, w->a);
+
+        sieve_poly(acc, w->length, &hits, w->primes, np, w->logs, soln1, soln2, w->threshold, w->start_k);
+        w->polys_done++;
+
+        MtCandVec *out_vec = &w->poly_cands[poly_idx - w->start_poly];
+        bool fast_i128 = (bu_bitlen(w->a) <= 90 && bi_bitlen(&b) <= 105 && bi_bitlen(&c) <= 124);
+        i128 a_128 = 0, b_128 = 0, two_b_128 = 0, c_128 = 0;
+        if (fast_i128) {
+            a_128 = (i128)bu_to_u128(w->a);
+            b_128 = bi_to_i128(&b);
+            two_b_128 = b_128 << 1;
+            c_128 = bi_to_i128(&c);
+        } else {
+            bu_shl(&two_b_big.mag, &b.mag, 1);
+            two_b_big.neg = b.neg;
+        }
+
+        for (size_t hi = 0; hi < hits.len; hi++) {
+            int64_t x_i64 = (int64_t)hits.items[hi] - (int64_t)w->m;
+            bool sign_bit = false;
+            uint64_t cof = 0;
+            size_t n_exps = 0;
+
+            if (fast_i128) {
+                i128 x = (i128)x_i64;
+                i128 q_val = (a_128 * x + two_b_128) * x + c_128;
+                if (q_val == 0) continue;
+                sign_bit = (q_val < 0);
+                u128 q_abs = sign_bit ? ((u128)(-(q_val + 1)) + 1) : (u128)q_val;
+                cof = try_factor_u128(q_abs, w->primes, np, w->dt, w->limit, exp_scratch, &n_exps);
+                if (cof == 0) continue;
+                i128_mod_bu(&lhs, a_128 * x + b_128, w->n);
+            } else {
+                bi_mul_i64(&ax, w->a_int, x_i64);
+                bi_add(&tmp, &ax, &two_b_big);
+                bi_mul_i64(&q_big, &tmp, x_i64);
+                bi_add(&q_big, &q_big, &c);
+                if (bi_is_zero(&q_big)) continue;
+                sign_bit = q_big.neg;
+                bu_copy(&q_abs_big, &q_big.mag);
+                cof = try_factor_biguint(&q_abs_big, w->primes, np, w->dt, w->limit, exp_scratch, &n_exps);
+                if (cof == 0) continue;
+                bi_add(&tmp, &ax, &b);
+                bi_mod_bu(&lhs, &tmp, w->n);
+            }
+
+            MtCandidate cand;
+            bu_init(&cand.lhs);
+            bu_copy(&cand.lhs, &lhs);
+            cand.full_len = 0;
+            cand.full_exps = build_full_exponents(sign_bit, exp_scratch, n_exps, w->a_indices, w->s, &cand.full_len);
+            cand.cof = cof;
+            mtcandvec_push(out_vec, cand);
+        }
+    }
+
+    free(hits.items);
+    free(acc);
+    free(soln1);
+    free(soln2);
+    free(exp_scratch);
+    bi_free(&b);
+    bi_free(&b_sq);
+    bi_free(&num_c);
+    bi_free(&c);
+    bi_free(&two_b_big);
+    bi_free(&ax);
+    bi_free(&tmp);
+    bi_free(&q_big);
+    bu_free(&lhs);
+    bu_free(&q_abs_big);
+    return NULL;
+}
+
+static bool merge_mt_candidates(
+    const BigUint *n,
+    const uint64_t *primes,
+    size_t nprimes,
+    size_t parity_words,
+    MtCandVec *cands,
+    HubTable *hubs,
+    BuSet *seen_lhs,
+    RelVec *relations,
+    IncrementalBasis *basis,
+    DepVec *dependencies,
+    Profile *prof,
+    BigUint *d_out
+) {
+    BigUint n_minus_lhs;
+    bu_init(&n_minus_lhs);
+    bool found = false;
+    for (size_t ci = 0; ci < cands->len; ci++) {
+        MtCandidate *cand = &cands->items[ci];
+        uint64_t t0 = now_ns();
+        bu_sub(&n_minus_lhs, n, &cand->lhs);
+        const BigUint *canon = (bu_cmp(&cand->lhs, &n_minus_lhs) <= 0) ? &cand->lhs : &n_minus_lhs;
+        if (!buset_insert(seen_lhs, canon)) {
+            profile_add(prof, STAGE_SIEVE, t0);
+            continue;
+        }
+        /* Transfer ownership of full_exps to Relation */
+        ExpPair *full_exps = cand->full_exps;
+        size_t full_len = cand->full_len;
+        cand->full_exps = NULL;
+        cand->full_len = 0;
+
+        Relation rel;
+        bu_init(&rel.k);
+        if (cand->cof == 1) {
+            bu_copy(&rel.k, &cand->lhs);
+            rel.exps = full_exps;
+            rel.nexps = full_len;
+            rel.cofactor = 1;
+        } else {
+            prof->partial_relations++;
+            const Relation *hub = hub_get(hubs, cand->cof);
+            if (hub != NULL) {
+                bu_mod_mul(&rel.k, &hub->k, &cand->lhs, n);
+                rel.exps = merge_exponents(hub->exps, hub->nexps, full_exps, full_len, &rel.nexps);
+                rel.cofactor = cand->cof;
+                free(full_exps);
+                prof->combined_relations++;
+            } else {
+                bu_copy(&rel.k, &cand->lhs);
+                rel.exps = full_exps;
+                rel.nexps = full_len;
+                rel.cofactor = cand->cof;
+                hub_insert(hubs, cand->cof, rel);
+                profile_add(prof, STAGE_SIEVE, t0);
+                continue;
+            }
+        }
+
+        uint64_t *parity = parity_bits(rel.exps, rel.nexps, parity_words);
+        relvec_push(relations, rel);
+        prof->relations = relations->len;
+        profile_add(prof, STAGE_SIEVE, t0);
+
+        uint64_t t_gf2 = now_ns();
+        BitVec dep;
+        bool has_dep = gf2_add(basis, parity, &dep);
+        profile_add(prof, STAGE_GF2, t_gf2);
+
+        if (has_dep) {
+            uint64_t t_ex = now_ns();
+            bool ok = test_dependency(n, primes, nprimes, relations, dep, dependencies, prof, d_out);
+            profile_add(prof, STAGE_EXTRACT, t_ex);
+            if (ok) {
+                found = true;
+                break;
+            }
+        }
+    }
+    bu_free(&n_minus_lhs);
+    return found;
+}
+#endif /* QSP_MT */
+
 /* Returns: 1 = divisor found in d_out, 0 = none found (retry with 2*B). */
 static int attempt(const BigUint *n, uint64_t bound, Profile *prof, BigUint *d_out) {
     profile_begin_attempt(prof, bound);
@@ -1533,8 +2037,10 @@ static int attempt(const BigUint *n, uint64_t bound, Profile *prof, BigUint *d_o
 
         int32_t *soln1 = (int32_t *)malloc(nprimes * sizeof(int32_t));
         int32_t *soln2 = (int32_t *)malloc(nprimes * sizeof(int32_t));
+        int32_t *primes32 = (int32_t *)malloc(nprimes * sizeof(int32_t));
         int32_t **b_ainv = (int32_t **)malloc(s * sizeof(int32_t *));
-        if (!soln1 || !soln2 || !b_ainv) abort();
+        if (!soln1 || !soln2 || !primes32 || !b_ainv) abort();
+        for (size_t k = 0; k < nprimes; k++) primes32[k] = (int32_t)primes[k];
         for (size_t l = 0; l < s; l++) {
             b_ainv[l] = (int32_t *)calloc(nprimes, sizeof(int32_t));
             if (!b_ainv[l]) abort();
@@ -1559,6 +2065,9 @@ static int attempt(const BigUint *n, uint64_t bound, Profile *prof, BigUint *d_o
         ATupleIter aiter;
         aiter_init(&aiter, primes, &a_target, s, lo_idx, hi_idx);
         size_t a_indices[A_MAX_FACTORS];
+#ifdef QSP_MT
+        size_t nthreads = qsp_num_threads();
+#endif
 
         while (candidates_sieved < budget && aiter_next(&aiter, a_indices)) {
             uint64_t ti = now_ns();
@@ -1571,6 +2080,82 @@ static int attempt(const BigUint *n, uint64_t bound, Profile *prof, BigUint *d_o
             }
             profile_add(prof, STAGE_SIEVE, ti);
 
+#ifdef QSP_MT
+            size_t rem_polys = (budget - candidates_sieved + length - 1) / length;
+            size_t batch_polys = num_b < rem_polys ? num_b : rem_polys;
+            if (nthreads > 1 && batch_polys >= 2) {
+                uint64_t ts = now_ns();
+                size_t active = nthreads < batch_polys ? nthreads : batch_polys;
+                MtCandVec *all_cands = (MtCandVec *)calloc(batch_polys, sizeof(MtCandVec));
+                MtWorkerArgs *wargs = (MtWorkerArgs *)calloc(active, sizeof(MtWorkerArgs));
+                pthread_t *tids = (pthread_t *)malloc(active * sizeof(pthread_t));
+                if (!all_cands || !wargs || !tids) abort();
+
+                size_t base_chunk = batch_polys / active;
+                size_t extra = batch_polys % active;
+                size_t cur = 0;
+                for (size_t t = 0; t < active; t++) {
+                    size_t cnt = base_chunk + (t < extra ? 1 : 0);
+                    wargs[t].n = n;
+                    wargs[t].n_int = &n_int;
+                    wargs[t].a = &a;
+                    wargs[t].a_int = &a_int;
+                    wargs[t].b0 = &b;
+                    wargs[t].two_b_list = two_b_list;
+                    wargs[t].soln1_0 = soln1;
+                    wargs[t].soln2_0 = soln2;
+                    wargs[t].b_ainv = b_ainv;
+                    wargs[t].a_indices = a_indices;
+                    wargs[t].s = s;
+                    wargs[t].m = m;
+                    wargs[t].length = length;
+                    wargs[t].primes = primes;
+                    wargs[t].primes32 = primes32;
+                    wargs[t].nprimes = nprimes;
+                    wargs[t].logs = logs;
+                    wargs[t].dt = &dt;
+                    wargs[t].limit = limit;
+                    wargs[t].threshold = threshold;
+                    wargs[t].start_k = start_k;
+                    wargs[t].upd_start = upd_start;
+                    wargs[t].start_poly = cur;
+                    wargs[t].end_poly = cur + cnt;
+                    wargs[t].polys_done = 0;
+                    wargs[t].poly_cands = &all_cands[cur];
+                    cur += cnt;
+                }
+                for (size_t t = 1; t < active; t++) {
+                    if (pthread_create(&tids[t], NULL, mt_sieve_worker, &wargs[t]) != 0) abort();
+                }
+                mt_sieve_worker(&wargs[0]);
+                for (size_t t = 1; t < active; t++) {
+                    pthread_join(tids[t], NULL);
+                }
+                for (size_t t = 0; t < active; t++) {
+                    prof->polys += wargs[t].polys_done;
+                    candidates_sieved += wargs[t].polys_done * length;
+                }
+                profile_add(prof, STAGE_SIEVE, ts);
+
+                for (size_t p_i = 0; p_i < batch_polys; p_i++) {
+                    if (merge_mt_candidates(n, primes, nprimes, parity_words, &all_cands[p_i],
+                                            &hubs, &seen_lhs, &relations, &basis, &dependencies,
+                                            prof, d_out)) {
+                        result = 1;
+                        break;
+                    }
+                }
+                for (size_t p_i = 0; p_i < batch_polys; p_i++) {
+                    mtcandvec_free(&all_cands[p_i]);
+                }
+                free(all_cands);
+                free(wargs);
+                free(tids);
+                if (result) break;
+                continue;
+            }
+#endif
+
             for (size_t poly_idx = 0; poly_idx < num_b; poly_idx++) {
                 if (candidates_sieved >= budget) break;
                 if (poly_idx > 0) {
@@ -1579,32 +2164,10 @@ static int attempt(const BigUint *n, uint64_t bound, Profile *prof, BigUint *d_o
                     const int32_t *delta_row = b_ainv[nu];
                     if (((poly_idx >> nu) & 1U) == 0) {
                         bi_sub(&b, &b, &two_b_list[nu]);
-                        for (size_t k = upd_start; k < nprimes; k++) {
-                            int32_t r1 = soln1[k];
-                            if (r1 < 0) continue;
-                            int32_t p = (int32_t)primes[k];
-                            int32_t d = delta_row[k];
-                            int32_t nr1 = r1 + d;
-                            if (nr1 >= p) nr1 -= p;
-                            soln1[k] = nr1;
-                            int32_t nr2 = soln2[k] + d;
-                            if (nr2 >= p) nr2 -= p;
-                            soln2[k] = nr2;
-                        }
+                        gray_update_roots_add(soln1, soln2, delta_row, primes32, upd_start, nprimes);
                     } else {
                         bi_add(&b, &b, &two_b_list[nu]);
-                        for (size_t k = upd_start; k < nprimes; k++) {
-                            int32_t r1 = soln1[k];
-                            if (r1 < 0) continue;
-                            int32_t p = (int32_t)primes[k];
-                            int32_t d = delta_row[k];
-                            int32_t nr1 = r1 - d;
-                            if (nr1 < 0) nr1 += p;
-                            soln1[k] = nr1;
-                            int32_t nr2 = soln2[k] - d;
-                            if (nr2 < 0) nr2 += p;
-                            soln2[k] = nr2;
-                        }
+                        gray_update_roots_sub(soln1, soln2, delta_row, primes32, upd_start, nprimes);
                     }
                     profile_add(prof, STAGE_SIEVE, tu);
                 }
@@ -1637,6 +2200,7 @@ static int attempt(const BigUint *n, uint64_t bound, Profile *prof, BigUint *d_o
             free(b_ainv[l]);
         }
         free(b_ainv);
+        free(primes32);
         free(soln1);
         free(soln2);
         bu_free(&a);
