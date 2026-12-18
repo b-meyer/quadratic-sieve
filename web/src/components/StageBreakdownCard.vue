@@ -84,6 +84,21 @@ function tip(r: Row): string {
 function segTip(r: Row, s: Row["stages"][number]): string {
   return langLabel(r.lang) + " · " + STAGE_LABELS[s.stage] + ": " + fmtAuto(s.ms) + " = " + s.pct.toFixed(1) + "% of " + fmtAuto(r.total);
 }
+// Full-width Timings tab: fewer rows get taller bars and more breathing room (1 row ~ 56px bars), easing down to
+// compact 22px bars at 11+ rows, so 1-4 runtime views don't look thin.
+const rowScale = computed(() => {
+  const n = Math.max(1, rows.value.length);
+  const t = Math.min(1, Math.max(0, (n - 1) / 10));
+  const ease = t * t * (3 - 2 * t);
+  const h = 56 - ease * 34;
+  return {
+    "--st-bar-h": h.toFixed(1) + "px",
+    "--st-gap": (18 - ease * 9).toFixed(1) + "px",
+    "--st-font": (14.5 - ease * 2).toFixed(1) + "px",
+    "--st-in-font": (12.5 - ease * 2).toFixed(1) + "px",
+  };
+});
+
 const sliceText = computed(() => (slice.value === "all" ? "summed over every solved vector" : "summed over the " + slice.value + "-digit vectors"));
 </script>
 
@@ -100,7 +115,7 @@ const sliceText = computed(() => (slice.value === "all" ? "summed over every sol
       </div>
     </div>
 
-    <div v-if="rows.length" class="st-rows">
+    <div v-if="rows.length" class="st-rows" :style="rowScale">
       <div v-for="r in rows" :key="r.lang" class="st-row" :title="tip(r)">
         <div class="st-name">
           <span class="dot" :style="{ background: colors[r.lang] }"></span>
@@ -131,15 +146,15 @@ const sliceText = computed(() => (slice.value === "all" ? "summed over every sol
 
 <style scoped>
 .st-head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
-.st-rows { display: flex; flex-direction: column; gap: 10px; }
+.st-rows { display: flex; flex-direction: column; gap: var(--st-gap, 10px); }
 .st-row { display: grid; grid-template-columns: minmax(110px, 170px) 1fr minmax(84px, auto); gap: 10px; align-items: center; }
-.st-name { display: flex; align-items: center; gap: 8px; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.st-bar { display: flex; height: 24px; border-radius: 6px; overflow: hidden; background: var(--bg-elev-2); }
+.st-name { display: flex; align-items: center; gap: 8px; font-size: var(--st-font, 12.5px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-bar { display: flex; height: var(--st-bar-h, 24px); transition: height .2s ease; border-radius: 6px; overflow: hidden; background: var(--bg-elev-2); }
 .st-seg { display: flex; align-items: center; justify-content: center; min-width: 0; transition: width .25s ease; }
 .st-seg + .st-seg { box-shadow: inset 1px 0 0 var(--panel); }
-.st-in { font-size: 10.5px; font-weight: 700; color: #fff; font-family: var(--font-mono); text-shadow: 0 1px 2px rgba(0,0,0,.35); white-space: nowrap; }
+.st-in { font-size: var(--st-in-font, 10.5px); font-weight: 700; color: #fff; font-family: var(--font-mono); text-shadow: 0 1px 2px rgba(0,0,0,.35); white-space: nowrap; }
 .st-total { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.st-total b { font-size: 12.5px; }
+.st-total b { font-size: var(--st-font, 12.5px); }
 .st-bn { font-size: 10.5px; color: var(--text-faint); white-space: nowrap; }
 @media (max-width: 560px) {
   .st-row { grid-template-columns: 1fr auto; }

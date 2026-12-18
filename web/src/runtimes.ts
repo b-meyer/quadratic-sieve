@@ -82,6 +82,12 @@ function withoutSuperseded(names: string[]): string[] {
 }
 
 export function langMeta(name: string): LangMeta {
+  if (isAvgKey(name)) {
+    const family = avgFamily(name);
+    const members = familyMembers(Object.keys(registry.value), family);
+    if (members.length <= 1) return { family, label: members.length ? langLabel(members[0]) : familyLabel(family), runtime: null, headline: false };
+    return { family, label: familyLabel(family) + " (avg)", runtime: null, headline: false };
+  }
   return registry.value[name] ?? inferMeta(name);
 }
 
@@ -112,23 +118,46 @@ const FIXED: Record<string, string> = {
 const PALETTE = ["--c1", "--c2", "--c5", "--c4", "--c7", "--c8", "--c6", "--c3"];
 
 export function colorFor(names: string[], name: string): string {
+  if (isAvgKey(name)) {
+    const family = avgFamily(name);
+    const known = [...new Set([...Object.keys(registry.value), ...names.filter((n) => !isAvgKey(n))])];
+    const rep = familyRepresentative(known, family);
+    if (rep) return colorFor(known, rep);
+  }
   if (FIXED[name]) return `var(${FIXED[name]})`;
   const others = names.filter((n) => !FIXED[n]);
   const i = Math.max(0, others.indexOf(name));
   return `var(${PALETTE[i % PALETTE.length]})`;
 }
 
+// --- synthetic family-average series (Avg view) ------------------------------------------------
+/** Avg view series key for a family: "avg:python". Never a recorded target; data layers aggregate the family's runtimes. */
+export const AVG_PREFIX = "avg:";
+export function avgKey(family: string): string {
+  return AVG_PREFIX + family;
+}
+export function isAvgKey(name: string): boolean {
+  return name.startsWith(AVG_PREFIX);
+}
+export function avgFamily(name: string): string {
+  return name.slice(AVG_PREFIX.length);
+}
+
 // --- runtime view switch ----------------------------------------------------------------------
-/** "latest" = one headline target per family, "all" = every target, "family:<f>" = one family's runtimes. */
-export type RuntimeView = "latest" | "all" | `family:${string}`;
+/**
+ * "best" = the fastest runtime of each family, "avg" = one averaged series per family,
+ * "all" = every target, "family:<f>" = one family's runtimes.
+ */
+export type RuntimeView = "best" | "avg" | "all" | `family:${string}`;
 
 const VIEW_KEY = "qsp.runtimeView";
 function initialView(): RuntimeView {
   try {
     const v = localStorage.getItem(VIEW_KEY);
-    if (v === "latest" || v === "all" || v?.startsWith("family:")) return v as RuntimeView;
+    if (v === "latest") return "best"; // migrated from the former "Latest per language" view
+    if (v === "best" || v === "avg" || v === "all" || v?.startsWith("family:")) return v as RuntimeView;
   } catch { /* no storage */ }
-  return "latest";
+  return "best";
 }
 export const runtimeView = ref<RuntimeView>(initialView());
 export function setRuntimeView(v: RuntimeView): void {
@@ -136,31 +165,51 @@ export function setRuntimeView(v: RuntimeView): void {
   try { localStorage.setItem(VIEW_KEY, v); } catch { /* no storage */ }
 }
 
-/** Families (in first-seen order) with more than one target among `names`. */
-export function multiRuntimeFamilies(all: string[]): string[] {
-  const names = withoutSuperseded(all);
-  const count = new Map<string, number>();
-  for (const n of names) { const f = langMeta(n).family; count.set(f, (count.get(f) ?? 0) + 1); }
-  return [...count].filter(([, c]) => c > 1).map(([f]) => f);
+/** Every language family present among `names`, in first-seen order (single-runtime families included). */
+export function allFamilies(all: string[]): string[] {
+  const out: string[] = [];
+  for (const n of withoutSuperseded(all)) { const f = langMeta(n).family; if (!out.includes(f)) out.push(f); }
+  return out;
 }
 
-/** Targets shown for a view, in registration order. */
-export function visibleLangs(all: string[], view: RuntimeView): string[] {
+/** Registered targets of one family, in registration order. */
+export function familyMembers(all: string[], family: string): string[] {
+  return withoutSuperseded(all).filter((n) => langMeta(n).family === family);
+}
+
+/** The family's representative target for colour / fallback: its headline target, else its last registered one. */
+export function familyRepresentative(all: string[], family: string): string | null {
+  const m = familyMembers(all, family);
+  const heads = m.filter((n) => langMeta(n).headline);
+  return heads.length ? heads[heads.length - 1] : m[m.length - 1] ?? null;
+}
+
+/**
+ * Series shown for a view, in registration order. "best" needs `bestOf` (family -> fastest target for the active
+ * source); without it, or for a family it cannot score, the family's headline target is used.
+ * "avg" returns one synthetic avg:<family> key per family.
+ */
+export function visibleLangs(all: string[], view: RuntimeView, bestOf?: (family: string) => string | null): string[] {
   const names = withoutSuperseded(all);
   if (view === "all") return names;
+  if (view === "avg") return allFamilies(all).map(avgKey);
   if (view.startsWith("family:")) {
     const f = view.slice(7);
     const sel = names.filter((n) => langMeta(n).family === f);
-    return sel.length ? sel : visibleLangs(all, "latest");
+    return sel.length ? sel : visibleLangs(all, "best");
   }
-  const byFamily = new Map<string, string[]>();
-  for (const n of names) { const f = langMeta(n).family; (byFamily.get(f) ?? byFamily.set(f, []).get(f)!).push(n); }
   const out: string[] = [];
-  for (const group of byFamily.values()) {
-    const heads = group.filter((n) => langMeta(n).headline);
-    out.push(heads.length ? heads[heads.length - 1] : group[group.length - 1]);
+  for (const f of allFamilies(all)) {
+    const pick = bestOf?.(f) ?? familyRepresentative(all, f);
+    if (pick) out.push(pick);
   }
   return names.filter((n) => out.includes(n));
+}
+
+/** Real targets behind a view (Avg -> every target), for tables / matrices / parity that look rows up by target key. */
+export function underlyingLangs(all: string[], view: RuntimeView, bestOf?: (family: string) => string | null): string[] {
+  if (view === "avg") return withoutSuperseded(all);
+  return visibleLangs(all, view, bestOf);
 }
 
 /** Preferred speed-up baseline for a view: the oldest mainline runtime in a single-family drill-down (.NET 8, CPython 3.12). */

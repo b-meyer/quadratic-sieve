@@ -3,6 +3,7 @@
 // metrics/sweep.json (warm, one batch process per language); nothing is synthesised.
 import type { Counters, LangSummary, Run, Stage, StageMs, Status, SweepDoc, SweepLang, Tier, VectorResult } from "./metrics";
 import { COUNTER_KEYS, STAGES } from "./metrics";
+import { avgFamily, familyMembers, isAvgKey } from "./runtimes";
 
 export type Source = "warm" | "cold";
 export type Metric = "inner" | "wall";
@@ -87,11 +88,51 @@ function coldSamples(l: LangSummary | undefined): Sample[] {
     .map((v) => ({ id: v.id, digits: v.digits!, n: v.n, inner: v.inner_ms!, wall: v.wall_ms!, stage: v.stage_ms ?? null, counters: v.counters ?? null }));
 }
 
-/** Timed semiprime samples per language: warm = sweep ladder, cold = conformance run (fresh process per vector). */
+/**
+ * Family-average samples for an Avg-view key ("avg:<family>"): per vector id, the arithmetic mean of inner time, wall
+ * time and each stage over the family's runtimes that solved that vector. Counters are kept only when every
+ * contributing runtime recorded identical counters.
+ */
+function averageSamples(members: Sample[][]): Sample[] {
+  const byId = new Map<string, Sample[]>();
+  for (const list of members) for (const s of list) (byId.get(s.id) ?? byId.set(s.id, []).get(s.id)!).push(s);
+  const out: Sample[] = [];
+  for (const group of byId.values()) {
+    const mean = (f: (s: Sample) => number) => group.reduce((a, s) => a + f(s), 0) / group.length;
+    const staged = group.filter((s) => s.stage);
+    const stage = staged.length === group.length
+      ? (Object.fromEntries(STAGES.map((st) => [st, staged.reduce((a, s) => a + (s.stage![st] ?? 0), 0) / staged.length])) as StageMs)
+      : null;
+    const c0 = group[0].counters;
+    const counters = c0 && group.every((s) => s.counters && COUNTER_KEYS.every((k) => s.counters![k] === c0[k])) ? c0 : null;
+    out.push({ id: group[0].id, digits: group[0].digits, n: group[0].n, inner: mean((s) => s.inner), wall: mean((s) => s.wall), stage, counters });
+  }
+  return out.sort((a, b) => a.digits - b.digits);
+}
+
+/** Timed semiprime samples per language: warm = sweep ladder, cold = conformance run (fresh process per vector).
+ *  Avg-view keys ("avg:<family>") aggregate every registered runtime of that family. */
 export function samplesFor(source: Source, langs: string[], run: Run | null, sweep: SweepDoc | null): Record<string, Sample[]> {
+  const raw = (name: string) => (source === "warm" ? warmSamples(sweep?.languages[name]) : coldSamples(run?.languages[name]));
   const out: Record<string, Sample[]> = {};
-  for (const name of langs) out[name] = source === "warm" ? warmSamples(sweep?.languages[name]) : coldSamples(run?.languages[name]);
+  let universe: string[] | null = null;
+  for (const name of langs) {
+    if (isAvgKey(name)) {
+      universe ??= [...new Set([...Object.keys(run?.languages ?? {}), ...Object.keys(sweep?.languages ?? {})])];
+      out[name] = averageSamples(familyMembers(universe, avgFamily(name)).map(raw));
+    } else out[name] = raw(name);
+  }
   return out;
+}
+
+/** Number of vectors attempted (not skipped) for a target, or for every member of an Avg-view family key (max over members). */
+export function attemptedFor(source: Source, name: string, run: Run | null, sweep: SweepDoc | null): number {
+  const one = (n: string) => source === "warm"
+    ? (sweep?.languages[n]?.vectors ?? []).filter((v) => v.status !== "skipped").length
+    : (run?.languages[n]?.vectors.filter((v) => v.kind === "semiprime").length ?? 0);
+  if (!isAvgKey(name)) return one(name);
+  const universe = [...new Set([...Object.keys(run?.languages ?? {}), ...Object.keys(sweep?.languages ?? {})])];
+  return Math.max(0, ...familyMembers(universe, avgFamily(name)).map(one));
 }
 
 /** Per-digit statistics (median, mean, min, max); trimming tiers drop the fastest and slowest vector first. */
