@@ -31,7 +31,7 @@
   --c5: #b57bff; --c6: #4ecde6; --c7: #f08fd0; --c8: #9ad55a;
   /* runtime targets: Python warm ramp amber -> orange -> coral -> rose (3.12 -> 3.13 -> 3.14 -> PyPy 3);
      C# .NET 8 -> 11 cool teal -> blue -> indigo -> violet ramp */
-  --rt-py312: #f5c542; --rt-py313: #fb923c; --rt-py313t: #fdba74; --rt-py314: #f8655f; --rt-py314t: #fb7185; --rt-py315: #dc2626; --rt-pypy: #f0468c; --rt-pynumpy: #e879f9;
+  --rt-py312: #f5c542; --rt-py313: #fb923c; --rt-py314: #f8655f; --rt-py315: #dc2626; --rt-pypy: #f0468c; --rt-pynumpy: #e879f9;
   --rt-python: var(--rt-py313); --rt-net8: #2dd4bf; --rt-net9: #3aa8f5; --rt-net10: #7182ff; --rt-net11: #b47dff; --rt-rust: #34d399; --rt-c: #38bdf8; --rt-go: #22d3ee; --rt-js: #a3e635;
   --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.28);
 }
@@ -61,7 +61,7 @@
 
   --c1: #3366ff; --c2: #1a9e78; --c3: #c98415; --c4: #d83a52;
   --c5: #8a4bd6; --c6: #1296b0; --c7: #cf4aa6; --c8: #5f9e2a;
-  --rt-py312: #b7860b; --rt-py313: #d9620b; --rt-py313t: #ea8a3c; --rt-py314: #d63a35; --rt-py314t: #e0567a; --rt-py315: #991b1b; --rt-pypy: #c01f63; --rt-pynumpy: #a21caf;
+  --rt-py312: #b7860b; --rt-py313: #d9620b; --rt-py314: #d63a35; --rt-py315: #991b1b; --rt-pypy: #c01f63; --rt-pynumpy: #a21caf;
   --rt-python: var(--rt-py313); --rt-net8: #0d9488; --rt-net9: #1e7fd0; --rt-net10: #4452e0; --rt-net11: #8b45dd; --rt-rust: #059669; --rt-c: #0284c7; --rt-go: #0e7490; --rt-js: #4d7c0f;
   --shadow: 0 1px 2px rgba(20,30,50,.06), 0 8px 24px rgba(20,30,50,.08);
 }

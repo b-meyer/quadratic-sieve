@@ -10,7 +10,7 @@ fn main() {
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|| "rustc (unknown)".to_string());
     // "rustc 1.85.1 (hash date) ..." -> "rustc 1.85.1"; build.sh adds an optional variant suffix
-    // (QSP_RUST_VARIANT, e.g. "target-cpu=native" / "musl static") so --version names the build.
+    // (QSP_RUST_VARIANT, e.g. "target-cpu=native") so --version names the build.
     let mut parts = ver.split_whitespace();
     let mut short = match (parts.next(), parts.next()) {
         (Some(a), Some(b)) => format!("{} {}", a, b),

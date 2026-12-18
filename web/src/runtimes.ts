@@ -100,14 +100,12 @@ export function langLabel(name: string): string {
 
 // --- colours: a fixed hue per target so a language keeps its colour in every view ------------
 // Python runtimes: one warm ramp amber -> orange -> coral -> rose (CPython 3.12 -> 3.13 -> 3.14 -> PyPy 3);
-// free-threaded 3.13t / 3.14t are lighter tints of their GIL sibling, 3.15 a deep red.
+// 3.15 is a deep red.
 // C# runtimes: one cool ramp teal -> blue -> indigo -> violet (.NET 8 -> 11). Siblings read as one family.
 const FIXED: Record<string, string> = {
   "python-3.12": "--rt-py312",
   "python-3.13": "--rt-py313",
-  "python-3.13t": "--rt-py313t",
   "python-3.14": "--rt-py314",
-  "python-3.14t": "--rt-py314t",
   "python-3.15": "--rt-py315",
   "python-pypy3": "--rt-pypy",
   "python-numpy": "--rt-pynumpy",
