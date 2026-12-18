@@ -192,7 +192,7 @@ class SweepCli(unittest.TestCase):
 
     def test_exclusive_flags_and_record(self):
         self.assertEqual(self.run_cli("--all", "--headline", "--select").returncode, 2)
-        self.assertEqual(self.run_cli("--all", "--lang", "c", "--select").returncode, 2)
+        self.assertEqual(self.run_cli("--all", "--lang", "c-gcc14", "--select").returncode, 2)
         p = self.run_cli("--headline", "--record", "--select")
         self.assertEqual(p.returncode, 2)
         self.assertIn("--merge", p.stderr)

@@ -48,7 +48,7 @@ class FamilyDefaults(unittest.TestCase):
     def test_checked_in_registry_is_complete(self):
         langs = registry.load_languages(discover=False)
         for name in ("python-3.12", "python-3.13", "python-3.14", "python-pypy3", "python-numpy", "csharp-net8",
-                     "csharp-net9", "csharp-net10", "csharp-net11", "rust", "c", "go", "js-node24"):
+                     "csharp-net9", "csharp-net10", "csharp-net11", "rust", "c-gcc14", "c-gcc14-native", "c-clang", "c-musl", "go", "js-node24"):
             self.assertIn(name, langs)
             for key in ("family", "label", "runtime", "headline", "cwd", "cmd"):
                 self.assertIn(key, langs[name], f"{name} missing {key}")
