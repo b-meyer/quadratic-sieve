@@ -38,15 +38,25 @@ insert those entries in `languages` (core/langs.json order) and write the file b
 apples without re-running the other runtimes. --merge always reuses the recorded timeout (e.g. 10 s in a file recorded
 before the 6 s quick default), so a merged entry never mixes cutoffs.
 
---headline: shortcut for the targets flagged "headline": true in core/langs.json (one per language family),
-a subset of the all-runtime time. Cannot be combined with --lang. With --record it needs --merge (a headline-only run
-must not replace the all-runtime file).
+Target selection:
+  Full sweep (default mode) runs ONE target per language family: the fastest on the recorded Quick bench
+  (metrics/sweep-quick.json), scored exactly like the dashboard's "Best" view - the geometric mean inner time per vector
+  over the >= 12-digit vectors every member of the family solved. A family without Quick bench data falls back to its
+  "headline": true target (or its first target). --all runs every registered target instead.
+  Quick bench (--quick) and conformance (core/verify.py) run every registered target (all variants).
+  --headline: shortcut for the targets flagged "headline": true in core/langs.json (one per language family).
+  --headline and --all cannot be combined with each other or with --lang. With --record, --headline needs --merge (a
+  headline-only run must not replace the recorded file). The Full sweep default (best per family) is the intended
+  content of metrics/sweep.json, so --record without --merge is allowed there; it replaces the file with the selected
+  best-per-family entries (entries of other variants are dropped - use --merge --lang NAME to refresh single entries).
 
 Warm-up (discarded, deterministic): 2 vectors at each of 6..18d (warms the UInt64 path) plus 1 each at 24d and 28d so the
 BigInteger / big-int sieve loops compile and tier up (JIT runtimes: PyPy, .NET, later JVM / V8) before timing starts.
 
 Examples:
-  python3 core/sweep.py                         # 5 fresh rotated seeds, print a summary
+  python3 core/sweep.py                         # Full sweep: best target per language family, print a summary
+  python3 core/sweep.py --all                   # Full sweep: every registered target (all variants)
+  python3 core/sweep.py --select                # show which targets Full / Quick would run, and why, then exit
   python3 core/sweep.py --quick --record --note "..."   # Quick bench -> metrics/sweep-quick.json
   python3 core/sweep.py --quick --headline              # 3 latest runtimes only, nothing written (add --merge --record to refresh them in the file)
   python3 core/sweep.py --quick --merge --lang csharp-net11 --record   # refresh one target on the recorded quick vectors
@@ -113,6 +123,48 @@ FULL_TIMEOUT = 40.0
 # --headline: every target flagged "headline": true in core/langs.json (the dashboard's "Latest per language" set:
 # one target per family), derived at start-up so adding a family or moving the flag never drifts from a hardcoded list.
 HEADLINE_LANGS = tuple(registry.headline_targets(registry.load_languages(discover=False)))
+
+
+def select_targets(langs: dict, mode: str, *, lang: list[str] | None = None, headline: bool = False, all_: bool = False,
+                   merge: bool = False, existing: dict | None = None, skip_missing: bool = False,
+                   quick_path=registry.QUICK_SWEEP_PATH) -> tuple[list[str], str | None]:
+    """Targets a sweep run selects, and a one-line summary of the Full sweep default (None otherwise).
+
+    --lang: exactly those. --headline: headline targets. --all: every registered target with a CLI.
+    --merge without any of those: registered targets missing from the existing file (unchanged behaviour).
+    Quick default: every registered target with a CLI. Full default: the best target per language family
+    (registry.best_per_family, from metrics/sweep-quick.json, headline fallback). With skip_missing, only targets
+    installed on this machine compete for "best"."""
+    every = [n for n, s_ in langs.items() if s_.get("cmd")]
+    if lang:
+        return list(lang), None
+    if headline:
+        return list(HEADLINE_LANGS), None
+    if all_:
+        return every, None
+    if merge:
+        have = (existing or {}).get("languages", {})
+        return [n for n in every if n not in have], None
+    if mode == "quick":
+        return every, None
+    available = None
+    if skip_missing:
+        available = {n for n in every if registry.is_target_available(langs[n], ROOT)[0]}
+    picks = registry.best_per_family(langs, quick_path, available)
+    names = [p["target"] for p in picks if p["target"]]
+    parts = []
+    for p in picks:
+        if p["target"] is None:
+            parts.append(f"{p['family']}: skipped (no installed target)")
+            continue
+        why = p["reason"]
+        if p["score_ms"] is not None:
+            why += f", >=12d geomean {p['score_ms']:.3f} ms"
+        if p["skipped"]:
+            why += f"; not installed: {', '.join(p['skipped'])}"
+        parts.append(f"{p['family']}: {p['target']} ({why})")
+    src = Path(quick_path).name if quick_path else "quick sweep"
+    return names, f"[full] best target per language family (from {src}): " + "; ".join(parts)
 
 
 # --- vector generation ---------------------------------------------------------------------------
@@ -476,8 +528,10 @@ def main() -> int:
     ap.add_argument("--seed", default="rotate", help="'rotate' (default: --seed-count fresh rotated seeds), 'random' (--seed-count random seeds) or one integer (single fixed seed)")
     ap.add_argument("--seeds", metavar="A,B,C", help="explicit comma-separated seeds (exact replay of a recorded run); overrides --seed")
     ap.add_argument("--seed-count", type=int, default=None, help=f"seeds per run for rotate / random (default {DEFAULT_SEED_COUNT}; {QUICK_SEED_COUNT} in quick mode)")
-    ap.add_argument("--lang", action="append", help="language to sweep (repeatable; default: all with a CLI)")
-    ap.add_argument("--headline", action="store_true", help="sweep only the latest runtime per implementation: " + ", ".join(HEADLINE_LANGS) + " (exclusive with --lang; with --record requires --merge)")
+    ap.add_argument("--lang", action="append", help="language to sweep (repeatable; default: best target per language family for Full, all with a CLI for --quick)")
+    ap.add_argument("--all", action="store_true", help="sweep every registered target (all variants); the Full sweep default is the best target per language family (exclusive with --lang / --headline)")
+    ap.add_argument("--headline", action="store_true", help="sweep only the headline runtime per language family: " + ", ".join(HEADLINE_LANGS) + " (exclusive with --lang / --all; with --record requires --merge)")
+    ap.add_argument("--select", action="store_true", help="print the targets this invocation would run (and why, for the Full sweep default) and exit without running anything")
     ap.add_argument("--min-digits", type=int, default=3)
     ap.add_argument("--max-digits", type=int, default=48)
     ap.add_argument("--low-until", type=int, default=20, help="last digit of the trimmed low tier (default 20)")
@@ -496,15 +550,20 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.list:
-        return list_targets(load_languages())
+        rc = list_targets(load_languages())
+        names, summary = select_targets(load_languages(), "full", skip_missing=args.skip_missing)
+        print("full sweep default: " + ", ".join(names))
+        print("quick sweep default: " + ", ".join(n for n, s_ in load_languages().items() if s_.get("cmd")))
+        return rc
 
     mode = "quick" if args.quick else args.mode
+    if args.all and (args.lang or args.headline):
+        ap.error("--all is mutually exclusive with --lang and --headline")
     if args.headline:
         if args.lang:
             ap.error("--headline and --lang are mutually exclusive (--headline = " + ", ".join(HEADLINE_LANGS) + ")")
         if args.record and not args.merge:
-            ap.error("--headline --record would replace the all-runtime file with 3 targets; add --merge to refresh just those entries in place")
-        args.lang = list(HEADLINE_LANGS)
+            ap.error("--headline --record would replace the recorded sweep file with only the headline targets; add --merge to refresh just those entries in place")
     out_path = QUICK_OUT if mode == "quick" else SWEEP_OUT
     vectors_out = QUICK_VECTORS_OUT if mode == "quick" else VECTORS_OUT
     langs = load_languages()
@@ -528,7 +587,8 @@ def main() -> int:
         args.timeout = float(existing["timeout_s"])
         args.min_digits, args.max_digits = existing.get("min_digits", 3), existing.get("max_digits", 48)
         warmup = warmup_vectors(seeds[0], {int(v["n"]) for v in vectors})
-        names = args.lang or [n for n, s_ in langs.items() if s_.get("cmd") and n not in existing["languages"]]
+        names, _summary = select_targets(langs, mode, lang=args.lang, headline=args.headline, all_=args.all,
+                                         merge=True, existing=existing)
         if not names:
             print(f"nothing to merge: every registered language is already in {out_path.relative_to(ROOT)} (pass --lang NAME to refresh one)")
             return 0
@@ -554,13 +614,21 @@ def main() -> int:
         else:
             tiers = make_tiers(args.min_digits, args.max_digits, args.low_until, args.low_per_bucket, args.mid_until, args.mid_per_bucket, args.per_bucket, args.trim)
         vectors, warmup = generate(seeds, tiers)
-        names = args.lang or [n for n, s_ in langs.items() if s_.get("cmd")]
+        names, summary = select_targets(langs, mode, lang=args.lang, headline=args.headline, all_=args.all,
+                                        skip_missing=args.skip_missing)
+
+    if args.select:
+        if not args.merge and summary:
+            print(summary)
+        kind = ("merge" if args.merge else ("quick" if mode == "quick" else "full")) + (" --all" if args.all else "") + (" --headline" if args.headline else "")
+        print(f"{kind} selection ({len(names)}): " + ", ".join(names))
+        return 0
 
     unknown = [n for n in names if n not in langs or not langs[n].get("cmd")]
     if unknown:
         print(f"unknown or CLI-less language(s): {', '.join(unknown)}", file=sys.stderr)
         return 2
-    rc = check_available(names, langs, explicit=bool(args.lang) and not args.headline, skip_missing=args.skip_missing)
+    rc = check_available(names, langs, explicit=bool(args.lang), skip_missing=args.skip_missing)
     if isinstance(rc, int):
         return rc
     names = rc
@@ -570,6 +638,8 @@ def main() -> int:
 
     anchors = sorted({t["from"] for t in tiers}) if mode == "quick" else None
     ladder = f"anchors {', '.join(map(str, anchors))}d x{tiers[0]['per_digit']}" if anchors else ", ".join(f"{t['from']}-{t['to']}d x{t['per_digit']}" + (f" (trim {t['trim']}+{t['trim']})" if t["trim"] else "") for t in tiers)
+    if not args.merge and summary:
+        print(summary, flush=True)
     print(f"[{mode}{' merge' if args.merge else ''}] seeds {seeds} ({seed_mode}): {len(vectors)} vectors, {ladder}, cutoff {args.timeout:g}s, warm-up {len(warmup)} vectors", flush=True)
 
     default_ladder = mode == "quick" or (args.min_digits, args.max_digits, tiers) == (3, 48, DEFAULT_TIERS)

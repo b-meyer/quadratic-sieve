@@ -14,7 +14,7 @@ fully resolved targets:
   * fallbacks        - optional "cmd_fallback": [[...], ...] lists tried in order when cmd[0] is missing
                        (python-numpy: reimage-proof venv first, then the system interpreter).
 
-Helpers: load_registry(), load_languages(), headline_targets(), is_target_available().
+Helpers: load_registry(), load_languages(), headline_targets(), is_target_available(), families(), best_per_family().
 Zero dependencies (Python 3.8+).
 """
 
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import glob
 import json
+import math
 import os
 import re
 import shutil
@@ -258,6 +259,108 @@ def persistence(path: str | None) -> str:
             return "persistent"
     home = os.path.realpath(os.path.expanduser("~"))
     return "ephemeral"
+
+
+# --- best target per language family (Full sweep default) ------------------------------------------
+QUICK_SWEEP_PATH = ROOT / "metrics" / "sweep-quick.json"
+BEST_MIN_DIGITS = 12
+
+
+def _langs_of(registry) -> dict:
+    return registry.get("languages", registry) if isinstance(registry, dict) else {}
+
+
+def family_of(name: str, spec: dict) -> str:
+    """Language family of a target: its "family", else the key prefix before the first '-'."""
+    return spec.get("family") or name.split("-", 1)[0]
+
+
+def families(registry) -> dict[str, list[str]]:
+    """{family: [targets with a CLI]} in registry order (families ordered by first appearance)."""
+    out: dict[str, list[str]] = {}
+    for name, spec in _langs_of(registry).items():
+        if isinstance(spec, dict) and spec.get("cmd"):
+            out.setdefault(family_of(name, spec), []).append(name)
+    return out
+
+
+def _geomean(values: list) -> float:
+    vals = [v for v in values if v is not None and v > 0 and math.isfinite(v)]
+    return math.exp(sum(math.log(v) for v in vals) / len(vals)) if vals else math.nan
+
+
+def quick_scores(quick_doc: dict | None, members_by_family: dict[str, list[str]], metric: str = "inner") -> dict[str, float]:
+    """Score every target that has Quick bench timings, exactly like the dashboard's Best view (web/src/App.vue
+    bestByFamily): per family, the geometric mean time per vector over the >= BEST_MIN_DIGITS vectors that every
+    scored member of the family solved (if no vector was solved by all of them, each member's own >= 12d vectors).
+    metric: "inner" (elapsed_ms, the dashboard default) or "wall" (wall_ms)."""
+    key = "wall_ms" if metric == "wall" else "elapsed_ms"
+    langs = (quick_doc or {}).get("languages") or {}
+    samples: dict[str, list[tuple[str, float]]] = {}
+    for members in members_by_family.values():
+        for n in members:
+            vs = (langs.get(n) or {}).get("vectors") or []
+            got = [(str(v.get("id")), v.get(key)) for v in vs
+                   if v.get("status") == "ok" and v.get(key) is not None and (v.get("digits") or 0) >= BEST_MIN_DIGITS]
+            if got:
+                samples[n] = got
+    scores: dict[str, float] = {}
+    for members in members_by_family.values():
+        scored = [n for n in members if n in samples]
+        if not scored:
+            continue
+        common = set.intersection(*({i for i, _ in samples[n]} for n in scored))
+        for n in scored:
+            own = samples[n]
+            used = [t for i, t in own if i in common] if common else own
+            g = _geomean(used)
+            if math.isfinite(g):
+                scores[n] = g
+    return scores
+
+
+def best_per_family(registry, quick_sweep_path=QUICK_SWEEP_PATH, available=None) -> list[dict]:
+    """One target per language family, in family (registry) order: the fastest on the recorded Quick bench.
+
+    Returns [{"family", "target", "reason", "score_ms", "skipped": [names]}]:
+      * target  - the family's member with the lowest Quick bench score (see quick_scores); on a tie the earlier
+                  registered target wins.
+      * reason  - "sweep-quick.json" when picked by score; "headline fallback" when the family has no qualifying
+                  Quick bench data (file missing / unreadable / family absent) and its "headline": true target is
+                  used; "first target fallback" when it has no headline target either.
+      * available - optional set of targets installed on this machine (pass it with --skip-missing): only those
+                  compete, so an uninstalled winner is replaced by the fastest installed member (or the headline /
+                  first installed member); target is None when no member of the family is installed.
+      * skipped - members left out because they are not in 'available'.
+    """
+    langs = _langs_of(registry)
+    fams = families(langs)
+    doc = None
+    if quick_sweep_path:
+        try:
+            doc = json.loads(Path(quick_sweep_path).read_text())
+        except (OSError, ValueError):
+            doc = None
+    avail = None if available is None else set(available)
+    pool = {f: [n for n in ms if avail is None or n in avail] for f, ms in fams.items()}
+    scores = quick_scores(doc, pool)
+    out = []
+    for f, members in fams.items():
+        cand = pool[f]
+        skipped = [n for n in members if n not in cand]
+        pick: dict = {"family": f, "target": None, "reason": "no installed target", "score_ms": None, "skipped": skipped}
+        if cand:
+            scored = sorted((n for n in cand if n in scores), key=lambda n: scores[n])  # stable: ties keep registry order
+            if scored:
+                pick.update(target=scored[0], reason="sweep-quick.json", score_ms=scores[scored[0]])
+            else:
+                heads = [n for n in cand if langs[n].get("headline") is True]
+                pick.update(target=heads[0] if heads else cand[0],
+                            reason="headline fallback" if heads else "first target fallback")
+            if skipped and pick["reason"] == "sweep-quick.json":
+                pick["reason"] += ", installed only"
+        out.append(pick)
+    return out
 
 
 if __name__ == "__main__":  # python3 core/registry.py [--json] : availability table
