@@ -150,16 +150,16 @@ function tip(r: Row): string {
 </script>
 
 <template>
-  <div class="card leaderboard">
-    <div class="lb-head">
+  <div class="card rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10">
+    <div class="lb-head -mx-5 -mt-5 mb-5 flex flex-wrap items-start gap-3 border-b border-line px-5 py-4 sm:-mx-6 sm:-mt-6 sm:px-6">
       <div>
-        <div class="card-title">Leaderboard · fastest → slowest</div>
-        <div class="card-sub" style="margin: 0">
+        <div class="card-title text-base font-semibold text-fg">Leaderboard · fastest → slowest</div>
+        <div class="card-sub mt-1 text-sm text-dim">
           {{ slice === "geo" ? "Geometric mean " + metric + " time per vector" : "Median " + metric + " time" }} · {{ sourceLabel }} · multiplier vs the fastest visible runtime<template v-if="ranked.length > 1"> · slowest is {{ fmtRatio(spread) }} the fastest</template>
         </div>
       </div>
-      <div class="spacer"></div>
-      <div class="controls">
+      <div class="flex-1"></div>
+      <div class="flex flex-wrap items-center gap-2">
         <div class="control-group" title="Which slice of the active data to rank by">
           <button v-for="s in slices" :key="String(s.id)" :class="{ active: slice === s.id }" :title="s.title" @click="picked = s.id">{{ s.label }}</button>
         </div>
@@ -190,7 +190,7 @@ function tip(r: Row): string {
       </div>
     </div>
     <div v-else class="empty">No timings recorded for this source.</div>
-    <div class="lb-foot mono">{{ scale === "log" ? "Log-scaled bars" : "Linear bars" }} · hover a row for Σ wall time and solved counts</div>
+    <div class="lb-foot mono mt-3 text-[11px] text-faint">{{ scale === "log" ? "Log-scaled bars" : "Linear bars" }} · hover a row for Σ wall time and solved counts</div>
   </div>
 </template>
 

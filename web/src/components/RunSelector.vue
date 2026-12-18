@@ -19,13 +19,13 @@ function label(r: Run): string {
 </script>
 
 <template>
-  <div class="card">
-    <div class="row">
+  <div class="card rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10">
+    <div class="row flex flex-wrap items-center gap-3">
       <div>
         <div class="label">Run</div>
         <h1 style="font-size: 20px; margin-top: 2px">QSP Metrics Dashboard</h1>
       </div>
-      <div class="spacer"></div>
+      <div class="flex-1"></div>
       <div v-if="runs.length" class="controls">
         <span class="label" style="align-self: center">Snapshot</span>
         <select
@@ -38,7 +38,7 @@ function label(r: Run): string {
       </div>
     </div>
 
-    <div v-if="current" class="row" style="margin-top: 16px; gap: 20px">
+    <div v-if="current" class="row flex flex-wrap items-center gap-3" style="margin-top: 16px; gap: 20px">
       <div>
         <div class="label">Commit</div>
         <div class="mono">{{ shortCommit(current.git_commit) }}</div>

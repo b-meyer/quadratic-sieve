@@ -66,7 +66,7 @@ const parityInfo = computed(() => {
 
 <template>
   <div class="kpi-grid">
-    <div class="card kpi">
+    <div class="card kpi rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10">
       <div class="label">Conformance · spec v{{ run.spec_version ?? "?" }}</div>
       <div class="kpi-lines">
         <div v-for="c in conformance" :key="c.name" class="kpi-line">
@@ -79,7 +79,7 @@ const parityInfo = computed(() => {
       <div class="kpi-sub mono">{{ allPass ? "all vectors real PASS · 0 xfail · 0 timeout" : "see Conformance below" }}</div>
     </div>
 
-    <div class="card kpi">
+    <div class="card kpi rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10">
       <div class="label">{{ sweep?.mode === "quick" ? "Quick bench" : "Warm sweep" }} · geometric mean, ≥ 12 d</div>
       <template v-if="speed">
         <div class="kpi-big" :style="{ color: colors[speed.lead] }">{{ fmtRatio(speed.others[0].ratio) }}</div>
@@ -102,7 +102,7 @@ const parityInfo = computed(() => {
       </div>
     </div>
 
-    <div class="card kpi">
+    <div class="card kpi rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10">
       <div class="label">Algorithmic parity · B, |FB|, M, deps</div>
       <div v-if="parityInfo.compared" class="kpi-big" :style="{ color: parityInfo.diffs.length ? 'var(--xfail)' : 'var(--pass)' }">
         {{ parityInfo.diffs.length ? parityInfo.diffs.length + (parityInfo.diffs.length === 1 ? " diff" : " diffs") : "Exact match" }}

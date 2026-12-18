@@ -1,4 +1,5 @@
 import vue from "@vitejs/plugin-vue";
+import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { existsSync, readFileSync } from "node:fs";
 import { defineConfig, lazyPlugins } from "vite-plus";
@@ -78,5 +79,5 @@ export default defineConfig({
     rules: { "vite-plus/prefer-vite-plus-imports": "error" },
     options: { typeAware: true, typeCheck: true },
   },
-  plugins: lazyPlugins(() => [vue(), qspMetrics()]),
+  plugins: lazyPlugins(() => [vue(), tailwindcss(), qspMetrics()]),
 });

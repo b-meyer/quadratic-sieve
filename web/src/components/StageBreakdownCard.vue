@@ -103,13 +103,13 @@ const sliceText = computed(() => (slice.value === "all" ? "summed over every sol
 </script>
 
 <template>
-  <div class="card stages">
-    <div class="st-head">
+  <div class="card rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10">
+    <div class="st-head flex flex-wrap items-start gap-3">
       <div>
-        <div class="card-title">Where time goes</div>
-        <div class="card-sub" style="margin: 0">Share of stage time per runtime, fastest → slowest · {{ sliceText }}<template v-if="source === 'warm' && sweep?.tiers?.some((t) => t.trim)"> · trimmed tiers drop fastest + slowest</template></div>
+        <div class="card-title text-base font-semibold text-fg">Where time goes</div>
+        <div class="card-sub mt-1 text-sm text-dim">Share of stage time per runtime, fastest → slowest · {{ sliceText }}<template v-if="source === 'warm' && sweep?.tiers?.some((t) => t.trim)"> · trimmed tiers drop fastest + slowest</template></div>
       </div>
-      <div class="spacer"></div>
+      <div class="flex-1"></div>
       <div class="control-group">
         <button v-for="s in slices" :key="String(s.id)" :class="{ active: slice === s.id }" @click="picked = s.id">{{ s.label }}</button>
       </div>

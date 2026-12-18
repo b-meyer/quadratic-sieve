@@ -25,9 +25,9 @@ function cellTitle(name: string, r: MergedRow): string {
 </script>
 
 <template>
-  <div class="card">
-    <div class="card-title">Conformance matrix</div>
-    <div class="card-sub">Every vector × language. Scales to N languages; hover a cell for detail.</div>
+  <div class="card rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10">
+    <div class="card-title text-base font-semibold text-fg">Conformance matrix</div>
+    <div class="card-sub text-sm text-dim">Every vector × language. Scales to N languages; hover a cell for detail.</div>
 
     <div class="scroll-x">
       <div class="matrix" :style="{ gridTemplateColumns: `140px repeat(${rows.length}, 1fr)` }">

@@ -188,7 +188,7 @@ const nBeats: Beat[] = [
   <div class="algo wide" :style="{ '--bar-h': barH + 'px' }">
     <div class="topbar" ref="barEl">
       <div class="bar-row">
-        <span class="brand">Quadratic Sieve <span class="brand-sub">· assembly line</span></span>
+        <span class="brand text-sm font-semibold tracking-tight text-fg">Quadratic Sieve <span class="brand-sub font-medium text-faint">· assembly line</span></span>
         <div class="pills" v-if="traces.length">
           <button v-for="t in traces" :key="t.id" :class="{ active: !symbolic && t.id === selected?.id }" @click="pickExact(t.id)">{{ fmtInt(t.n) }}</button>
           <span class="divider"></span>
@@ -203,9 +203,9 @@ const nBeats: Beat[] = [
       </div>
     </div>
 
-    <div v-if="loading && !doc" class="card empty">Loading traces…</div>
-    <div v-else-if="error || (!selected && !symbolic)" class="card err">
-      <div class="card-title">Could not load metrics/traces.json</div>
+    <div v-if="loading && !doc" class="card empty rounded-lg bg-panel shadow-card ring-1 ring-line dark:ring-white/10">Loading traces…</div>
+    <div v-else-if="error || (!selected && !symbolic)" class="card err rounded-lg bg-panel shadow-card ring-1 ring-fail/50">
+      <div class="card-title text-base font-semibold">Could not load metrics/traces.json</div>
       <div class="mono">{{ error ?? "no traces" }} — generate with <code>python3 core/trace.py</code></div>
     </div>
 
@@ -238,7 +238,7 @@ const nBeats: Beat[] = [
 <style scoped>
 .algo { display: flex; flex-direction: column; }
 :global(body.algo-numbered .foot) { display: none; }
-.algo.wide { margin-inline: calc(50% - min(900px, 50vw - 28px)); margin-bottom: -72px; } /* cancel the shell's bottom padding: the page ends exactly when the stage finishes */
+.algo.wide { margin-inline: calc(50% - min(900px, 50vw - 28px)); margin-bottom: -64px; } /* cancel the shell's bottom padding: the page ends exactly when the stage finishes */
 .topbar { position: sticky; top: var(--nav-h); z-index: 30; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border-soft); padding: 8px 2px 6px; display: flex; flex-direction: column; gap: 7px; }
 .bar-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .brand { font-weight: 750; font-size: 14px; letter-spacing: -.01em; } .brand-sub { color: var(--text-faint); font-weight: 500; }

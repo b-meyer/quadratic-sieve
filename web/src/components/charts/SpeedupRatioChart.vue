@@ -162,15 +162,15 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
 </script>
 
 <template>
-  <div class="card">
-    <div class="row" style="margin-bottom: 10px">
+  <div class="card rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10">
+    <div class="row flex flex-wrap items-center gap-3" style="margin-bottom: 10px">
       <div>
-        <div class="card-title">Relative speed: time(language) ÷ time({{ baseline ? langLabel(baseline) : "baseline" }})</div>
-        <div class="card-sub" style="margin: 0">Paired per vector, median per digit count<template v-if="showBand">, shaded min–max</template> · + % is faster and − % is slower than the baseline (0%) · crossovers show where a language overtakes</div>
-        <div v-if="source === 'warm' && sweep?.tiers" class="card-sub" style="margin: 2px 0 0">{{ sweep.anchor_digits?.length ? "Quick bench anchors" : "Tiers" }}: {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)"> Trimmed buckets drop the fastest and slowest paired ratio.</template></div>
+        <div class="card-title text-base font-semibold text-fg">Relative speed: time(language) ÷ time({{ baseline ? langLabel(baseline) : "baseline" }})</div>
+        <div class="card-sub text-sm text-dim" style="margin: 0">Paired per vector, median per digit count<template v-if="showBand">, shaded min–max</template> · + % is faster and − % is slower than the baseline (0%) · crossovers show where a language overtakes</div>
+        <div v-if="source === 'warm' && sweep?.tiers" class="card-sub text-sm text-dim" style="margin: 2px 0 0">{{ sweep.anchor_digits?.length ? "Quick bench anchors" : "Tiers" }}: {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)"> Trimmed buckets drop the fastest and slowest paired ratio.</template></div>
       </div>
-      <div class="spacer"></div>
-      <div class="controls">
+      <div class="flex-1"></div>
+      <div class="controls flex flex-wrap items-center gap-2">
         <button :class="{ active: showBand }" @click="showBand = !showBand">Min–max band</button>
         <span class="label">Baseline</span>
         <select v-model="baseline"><option v-for="l in shown" :key="l" :value="l">{{ langLabel(l) }}</option></select>

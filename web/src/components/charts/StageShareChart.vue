@@ -75,9 +75,9 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
 </script>
 
 <template>
-  <div class="card">
-    <div class="card-title">Stage share by digit count</div>
-    <div class="card-sub" style="margin-bottom: 10px">
+  <div class="card rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10">
+    <div class="card-title text-base font-semibold text-fg">Stage share by digit count</div>
+    <div class="card-sub text-sm text-dim" style="margin-bottom: 10px">
       Each bar = 100 % of that digit count's runtime, split over the five Spec v2 stages · one panel per language · {{ source === "warm" ? "warm sweep" : "cold conformance run" }}
       <template v-if="source === 'warm' && sweep?.tiers"><br />{{ sweep.anchor_digits?.length ? "Anchors" : "Tiers" }}: {{ describeTiers(sweep.tiers) }}<template v-if="sweep.tiers.some((t) => t.trim)">; trimmed buckets sum the middle vectors only</template>.</template>
     </div>

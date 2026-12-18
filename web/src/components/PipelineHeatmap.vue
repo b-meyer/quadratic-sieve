@@ -96,13 +96,13 @@ function legendPos(p: number): string {
 </script>
 
 <template>
-  <div class="card">
-    <div class="row" style="align-items: flex-start">
+  <div class="card rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10">
+    <div class="row flex flex-wrap items-center gap-3" style="align-items: flex-start">
       <div>
-        <div class="card-title">Pipeline bottlenecks, per language</div>
-        <div class="card-sub" style="margin: 0 0 4px">Share of runtime in each Spec v2 stage — one row per language on one shared heat scale.</div>
+        <div class="card-title text-base font-semibold text-fg">Pipeline bottlenecks, per language</div>
+        <div class="card-sub text-sm text-dim" style="margin: 0 0 4px">Share of runtime in each Spec v2 stage — one row per language on one shared heat scale.</div>
       </div>
-      <div class="spacer"></div>
+      <div class="flex-1"></div>
       <div class="controls scope">
         <span class="label">Scope</span>
         <div class="control-group">

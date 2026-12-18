@@ -82,63 +82,63 @@ function openMetrics() {
 </script>
 
 <template>
-  <div class="stack">
-    <section class="card">
-      <div class="row">
+  <div class="stack flex flex-col gap-5">
+    <section class="card rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10">
+      <div class="row flex flex-wrap items-center gap-3">
         <div>
-          <div class="eyebrow">Project log</div>
-          <h1 style="font-size: 20px; margin: 2px 0 4px">Algorithm &amp; language changelog</h1>
+          <div class="eyebrow text-[11px] font-semibold uppercase tracking-wider text-faint">Project log</div>
+          <h1 class="mt-1 mb-1 text-2xl font-semibold tracking-tight text-fg sm:text-3xl">Algorithm &amp; language changelog</h1>
         </div>
-        <div class="spacer"></div>
+        <div class="flex-1"></div>
         <span class="chip">source: <code>metrics/changelog.json</code></span>
         <span class="chip mono">append with core/log_entry.py</span>
       </div>
-      <p class="card-sub" style="max-width: 820px; margin-top: 6px">
+      <p class="card-sub mt-1.5 max-w-[820px] text-sm text-dim">
         Every spec/math change to the algorithm (B, M, sieve, GF(2)) and every language added or updated under <code>langs/</code>, newest first. Seeded from git history.
       </p>
 
-      <div v-if="doc" class="kpi-grid">
-        <div class="kbox"><div class="label">Entries</div><div class="kbig">{{ kpis.total }}</div></div>
-        <div class="kbox"><div class="label">Spec version</div><div class="kbig">v{{ kpis.spec }}</div></div>
-        <div class="kbox">
+      <div v-if="doc" class="kpi-grid mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-line ring-1 ring-line sm:grid-cols-3 lg:grid-cols-6 dark:bg-white/10 dark:ring-white/10">
+        <div class="kbox bg-panel px-4 py-4"><div class="label">Entries</div><div class="kbig mt-1 text-3xl font-semibold tracking-tight tabular-nums text-fg">{{ kpis.total }}</div></div>
+        <div class="kbox bg-panel px-4 py-4"><div class="label">Spec version</div><div class="kbig mt-1 text-3xl font-semibold tracking-tight tabular-nums text-fg">v{{ kpis.spec }}</div></div>
+        <div class="kbox bg-panel px-4 py-4">
           <div class="label">Languages tracked</div>
-          <div class="kbig">{{ kpis.langs.length }}</div>
-          <div class="kpi-sub"><span v-for="l in kpis.langs" :key="l" class="chip">{{ langLabel(l) }}</span></div>
+          <div class="kbig mt-1 text-3xl font-semibold tracking-tight tabular-nums text-fg">{{ kpis.langs.length }}</div>
+          <div class="kpi-sub mt-1 flex flex-wrap gap-1"><span v-for="l in kpis.langs" :key="l" class="chip">{{ langLabel(l) }}</span></div>
         </div>
-        <div class="kbox"><div class="label">Algorithm updates</div><div class="kbig" style="color: var(--accent)">{{ kpis.algorithm }}</div></div>
-        <div class="kbox"><div class="label">Language updates</div><div class="kbig" style="color: var(--pass)">{{ kpis.language }}</div></div>
-        <div v-if="kpis.tooling" class="kbox"><div class="label">Tooling</div><div class="kbig" style="color: var(--text-dim)">{{ kpis.tooling }}</div></div>
+        <div class="kbox bg-panel px-4 py-4"><div class="label">Algorithm updates</div><div class="kbig mt-1 text-3xl font-semibold tracking-tight tabular-nums text-accent">{{ kpis.algorithm }}</div></div>
+        <div class="kbox bg-panel px-4 py-4"><div class="label">Language updates</div><div class="kbig mt-1 text-3xl font-semibold tracking-tight tabular-nums text-pass">{{ kpis.language }}</div></div>
+        <div v-if="kpis.tooling" class="kbox"><div class="label">Tooling</div><div class="kbig mt-1 text-3xl font-semibold tracking-tight tabular-nums text-dim">{{ kpis.tooling }}</div></div>
       </div>
     </section>
 
-    <div v-if="loading && !doc" class="card empty">Loading changelog…</div>
-    <div v-else-if="error || !doc" class="card" style="border-color: var(--fail)">
-      <div class="card-title" style="color: var(--fail)">Could not load metrics/changelog.json</div>
-      <div class="card-sub mono" style="margin: 6px 0 0">{{ error ?? "no changelog" }}</div>
+    <div v-if="loading && !doc" class="card rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10 empty">Loading changelog…</div>
+    <div v-else-if="error || !doc" class="rounded-lg bg-panel p-5 shadow-card ring-1 ring-fail/50 sm:p-6">
+      <div class="card-title text-base font-semibold text-fail">Could not load metrics/changelog.json</div>
+      <div class="card-sub mono mt-1.5 text-sm text-dim">{{ error ?? "no changelog" }}</div>
     </div>
 
     <template v-else>
-      <section class="card filters">
-        <div class="fgroup">
+      <section class="card rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10 filters flex flex-wrap items-end gap-5">
+        <div class="fgroup flex flex-col gap-1.5">
           <span class="label">Category</span>
-          <div class="pills">
+          <div class="pills flex flex-wrap gap-1.5">
             <button v-for="c in catPills" :key="c.id" :class="{ active: cat === c.id }" @click="cat = c.id">{{ c.label }}</button>
           </div>
         </div>
-        <div class="fgroup" v-if="langPills.length > 1">
+        <div class="fgroup flex flex-col gap-1.5" v-if="langPills.length > 1">
           <span class="label">Language</span>
-          <div class="pills">
+          <div class="pills flex flex-wrap gap-1.5">
             <button v-for="l in langPills" :key="l" :class="{ active: lang === l }" @click="lang = l">{{ l === "all" ? "All languages" : langLabel(l) }}</button>
           </div>
         </div>
-        <div class="fgroup grow">
+        <div class="fgroup min-w-[220px] flex-1 flex flex-col gap-1.5">
           <span class="label">Search</span>
           <input type="search" v-model="query" placeholder="title, summary, commit…" style="width: 100%; max-width: 320px" />
         </div>
       </section>
 
-      <section class="card">
-        <div class="row" style="margin-bottom: 4px">
+      <section class="card rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10">
+        <div class="row mb-1 flex flex-wrap items-center gap-3">
           <div class="label">{{ filtered.length }} of {{ entries.length }} entries</div>
         </div>
         <div v-if="!filtered.length" class="empty">No entries match the current filter.</div>
@@ -151,8 +151,8 @@ function openMetrics() {
                 <span class="chip" :class="kindClass(e.kind)">{{ e.kind }}</span>
                 <span v-if="e.language" class="chip">{{ langLabel(e.language) }}</span>
                 <span v-if="e.spec_version" class="chip accent">spec v{{ e.spec_version }}</span>
-                <h3 class="title">{{ e.title }}</h3>
-                <div class="spacer"></div>
+                <h3 class="title text-[15px] font-semibold text-fg">{{ e.title }}</h3>
+                <div class="flex-1"></div>
                 <time class="when">{{ fmtDate(e.timestamp) }}</time>
                 <code class="sha mono">{{ e.commit }}</code>
               </div>
@@ -160,7 +160,7 @@ function openMetrics() {
               <ul v-if="e.highlights.length" class="hl">
                 <li v-for="(h, i) in e.highlights" :key="i">{{ h }}</li>
               </ul>
-              <button v-if="e.metrics_commit" class="link" @click="openMetrics" :title="'Recorded run at ' + e.metrics_commit">→ view in Metrics ({{ e.metrics_commit }})</button>
+              <button v-if="e.metrics_commit" class="link mt-2.5 px-2.5 py-1 text-xs" @click="openMetrics" :title="'Recorded run at ' + e.metrics_commit">→ view in Metrics ({{ e.metrics_commit }})</button>
             </div>
           </li>
         </ol>

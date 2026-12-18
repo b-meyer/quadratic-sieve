@@ -108,14 +108,14 @@ function arrow(k: SortKey) {
 </script>
 
 <template>
-  <div class="card">
-    <div class="row" style="margin-bottom: 14px">
+  <div class="card rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10">
+    <div class="row flex flex-wrap items-center gap-3" style="margin-bottom: 14px">
       <div>
-        <div class="card-title">Vector comparison</div>
-        <div class="card-sub" style="margin: 0">{{ sorted.length }} of {{ rows.length }} vectors · {{ langs.length }} language(s)</div>
+        <div class="card-title text-base font-semibold text-fg">Vector comparison</div>
+        <div class="card-sub text-sm text-dim" style="margin: 0">{{ sorted.length }} of {{ rows.length }} vectors · {{ langs.length }} language(s)</div>
       </div>
-      <div class="spacer"></div>
-      <div class="controls">
+      <div class="flex-1"></div>
+      <div class="controls flex flex-wrap items-center gap-2">
         <div class="control-group">
           <button :class="{ active: source === 'conf' }" @click="source = 'conf'">Conformance</button>
           <button :class="{ active: source === 'sweep' }" :disabled="!sweep" @click="source = 'sweep'">{{ sweep?.mode === "quick" ? "Quick bench" : "Full sweep" }}</button>

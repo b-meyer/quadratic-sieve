@@ -209,17 +209,17 @@ const ylabel = computed(() => (props.metric === "inner" ? `inner ${timeUnit.valu
 </script>
 
 <template>
-  <div class="card">
-    <div class="row" style="margin-bottom: 10px">
+  <div class="card rounded-lg bg-panel p-5 shadow-card ring-1 ring-line sm:p-6 dark:ring-white/10">
+    <div class="row flex flex-wrap items-center gap-3" style="margin-bottom: 10px">
       <div>
-        <div class="card-title">Scaling: time vs digits of N</div>
-        <div class="card-sub" style="margin: 0">
+        <div class="card-title text-base font-semibold text-fg">Scaling: time vs digits of N</div>
+        <div class="card-sub text-sm text-dim" style="margin: 0">
           Median per digit count, shaded min–max · {{ source === "warm" ? "warm batch sweep" : "cold conformance run (fresh process per vector)" }} · {{ metric }} time
         </div>
-        <div v-if="source === 'warm' && sweep?.tiers" class="card-sub" style="margin: 2px 0 0">{{ sweep.anchor_digits?.length ? "Quick bench anchors" : "Tiers" }}: {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)"> Trimmed buckets drop the single fastest and slowest vector (ranked by inner time) so smoothness outliers don't distort the curve.</template></div>
+        <div v-if="source === 'warm' && sweep?.tiers" class="card-sub text-sm text-dim" style="margin: 2px 0 0">{{ sweep.anchor_digits?.length ? "Quick bench anchors" : "Tiers" }}: {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)"> Trimmed buckets drop the single fastest and slowest vector (ranked by inner time) so smoothness outliers don't distort the curve.</template></div>
       </div>
-      <div class="spacer"></div>
-      <div class="controls">
+      <div class="flex-1"></div>
+      <div class="controls flex flex-wrap items-center gap-2">
         <div class="control-group">
           <button :class="{ active: yMode === 'log' }" @click="yMode = 'log'">Log</button>
           <button :class="{ active: yMode === 'linear' }" @click="yMode = 'linear'">Linear</button>
