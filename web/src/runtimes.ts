@@ -25,12 +25,13 @@ const recorded = shallowRef<Set<string>>(new Set());
 export function inferMeta(name: string): LangMeta {
   const [family, rest] = name.split(/-(.*)/s);
   const net = rest?.match(/^net(\d+)/);
-  const cpy = family === "python" ? rest?.match(/^(\d+\.\d+)$/) : null;
+  const cpy = family === "python" ? rest?.match(/^(\d+\.\d+)(t?)$/) : null;
   const pypy = family === "python" && !!rest?.startsWith("pypy");
   const mode = net && rest?.endsWith("-aot") ? " NativeAOT" : "";
   const label = net ? `${familyLabel(family)} (.NET ${net[1]}${mode})` : pypy ? `${familyLabel(family)} (PyPy ${rest!.slice(4) || "3"})`
+    : cpy ? `${familyLabel(family)} (${cpy[1]}${cpy[2]}${cpy[2] ? " free-threaded" : ""})`
     : rest ? `${familyLabel(family)} (${rest})` : familyLabel(family);
-  const runtime = net ? `net${net[1]}.0` : cpy ? `cpython-${cpy[1]}` : pypy ? rest! : null;
+  const runtime = net ? `net${net[1]}.0` : cpy ? `cpython-${cpy[1]}${cpy[2]}` : pypy ? rest! : null;
   return { family, label, runtime, headline: true };
 }
 
@@ -38,15 +39,16 @@ export function inferMeta(name: string): LangMeta {
 export const LEGACY_KEYS: Record<string, string> = { python: "python-3.13", csharp: "csharp-net10" };
 
 /** Sort key within a family: CPython / .NET by version (3.12 < 3.13, net8 < net11), alternative runtimes (PyPy) after. */
-export function runtimeOrder(name: string): [number, number, number] {
+/** [alternative runtime?, major, minor, free-threaded?] so e.g. CPython 3.13 < 3.13t < 3.14 < 3.14t < 3.15. */
+export function runtimeOrder(name: string): [number, number, number, number] {
   const rt = langMeta(name).runtime ?? "";
   const alt = /pypy|numpy|graal/i.test(rt) ? 1 : 0;
-  const m = rt.match(/(\d+)(?:\.(\d+))?/);
-  return [alt, m ? Number(m[1]) : Infinity, m?.[2] != null ? Number(m[2]) : 0];
+  const m = rt.match(/(\d+)(?:\.(\d+))?(t\b)?/);
+  return [alt, m ? Number(m[1]) : Infinity, m?.[2] != null ? Number(m[2]) : 0, m?.[3] ? 1 : 0];
 }
 export function compareRuntimes(a: string, b: string): number {
   const p = runtimeOrder(a), q = runtimeOrder(b);
-  return p[0] - q[0] || p[1] - q[1] || p[2] - q[2];
+  return p[0] - q[0] || p[1] - q[1] || p[2] - q[2] || p[3] - q[3];
 }
 
 type Partialish = { family?: string; label?: string; runtime?: string | null; headline?: boolean };
@@ -97,12 +99,16 @@ export function langLabel(name: string): string {
 }
 
 // --- colours: a fixed hue per target so a language keeps its colour in every view ------------
-// Python runtimes: one warm ramp amber -> orange -> coral -> rose (CPython 3.12 -> 3.13 -> 3.14 -> PyPy 3).
+// Python runtimes: one warm ramp amber -> orange -> coral -> rose (CPython 3.12 -> 3.13 -> 3.14 -> PyPy 3);
+// free-threaded 3.13t / 3.14t are lighter tints of their GIL sibling, 3.15 a deep red.
 // C# runtimes: one cool ramp teal -> blue -> indigo -> violet (.NET 8 -> 11). Siblings read as one family.
 const FIXED: Record<string, string> = {
   "python-3.12": "--rt-py312",
   "python-3.13": "--rt-py313",
+  "python-3.13t": "--rt-py313t",
   "python-3.14": "--rt-py314",
+  "python-3.14t": "--rt-py314t",
+  "python-3.15": "--rt-py315",
   "python-pypy3": "--rt-pypy",
   "python-numpy": "--rt-pynumpy",
   python: "--rt-py313", // legacy key: those runs used system CPython 3.13

@@ -12,7 +12,8 @@
 #   ./scripts/setup-runtimes.sh --system  # also install apt-only compilers (clang, musl-tools, zlib1g-dev) via sudo apt-get
 #
 # Persistent user-space locations used here:
-#   ~/.local/share/uv/python/          CPython 3.12 / 3.14, PyPy 3.11 (uv python install)
+#   ~/.local/share/uv/python/          CPython 3.12 / 3.13 / 3.14 / 3.15, free-threaded 3.13t / 3.14t, PyPy 3.11
+#                                      (uv python install)
 #   ~/.local/share/qsp-venvs/numpy     python-numpy venv (uv venv + numpy), shared by every worktree
 #   ~/.dotnet                          .NET SDK + runtimes 8..11
 #   ~/.local/share/qsp-runtimes/node-20  Node.js 20 LTS (nodejs.org linux tarball, SHA-256 verified)
@@ -41,7 +42,7 @@ esac
 
 NUMPY_VENV="${QSP_NUMPY_VENV:-$HOME/.local/share/qsp-venvs/numpy}"
 NUMPY_PYTHON="${QSP_NUMPY_PYTHON:-cpython-3.13}"
-UV_PYTHONS="cpython-3.12 cpython-3.13 cpython-3.14 pypy-3.11"   # cpython-3.13 backs the python-numpy venv
+UV_PYTHONS="cpython-3.12 cpython-3.13 cpython-3.13t cpython-3.14 cpython-3.14t cpython-3.15 pypy-3.11"   # cpython-3.13 backs the python-numpy venv; *t = free-threaded
 APT_COMPILERS="clang musl-tools zlib1g-dev"
 
 tool_label() {

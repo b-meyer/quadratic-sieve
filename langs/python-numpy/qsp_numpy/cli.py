@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import platform
 import re
 import sys
+import sysconfig
 import time
 
 from .errors import FactorizationFailedError, InvalidInputError
@@ -22,13 +24,27 @@ def parse_n(text: str) -> int:
     return int(text)
 
 
+def version_string() -> str:
+    """Runtime running this CLI, e.g. "CPython 3.14.10", "CPython 3.14.10 (free-threaded)", "PyPy 3.11.17 (PyPy 7.3.x)"."""
+    impl = sys.implementation
+    text = f"{platform.python_implementation()} {'.'.join(map(str, sys.version_info[:3]))}"
+    if impl.name == "pypy":
+        text += f" (PyPy {impl.version.major}.{impl.version.minor}.{impl.version.micro})"
+    if sysconfig.get_config_var("Py_GIL_DISABLED"):
+        text += " (free-threaded)"
+    return text
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     sys.set_int_max_str_digits(0)
+    if args in (["--version"], ["-V"]):
+        print(version_string())
+        return EXIT_OK
     if args == ["--batch"]:
         return run_batch(sys.stdin, sys.stdout)
     if len(args) > 1:
-        print("usage: python3 -m qsp_numpy [N | --batch]   (reads N from stdin when omitted)", file=sys.stderr)
+        print("usage: python3 -m qsp_numpy [N | --batch | --version]   (reads N from stdin when omitted)", file=sys.stderr)
         return EXIT_INVALID
     raw = args[0] if args else sys.stdin.read()
     payload, code = solve(raw)
