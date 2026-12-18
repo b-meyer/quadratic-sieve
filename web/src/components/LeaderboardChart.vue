@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import type { Run, SweepDoc } from "../metrics";
 import { fmtRatio, langColors } from "../metrics";
 import type { Metric, Sample, Source } from "../sweepData";
-import { geomean, median, samplesFor, trimSamples } from "../sweepData";
+import { attemptedFor, geomean, median, samplesFor, trimSamples } from "../sweepData";
 import { langLabel } from "../runtimes";
 import { fmtAuto } from "../units";
 
@@ -97,9 +97,7 @@ const rows = computed<Row[]>(() => {
   const out = props.langs.map((l) => {
     const all = data.value[l] ?? [];
     const p = per[l];
-    const attempted = props.source === "warm"
-      ? (props.sweep?.languages[l]?.vectors ?? []).filter((v) => v.status !== "skipped").length
-      : (props.run?.languages[l]?.vectors.filter((v) => v.kind === "semiprime").length ?? all.length);
+    const attempted = attemptedFor(props.source, l, props.run, props.sweep) || all.length;
     return {
       lang: l,
       value: p.value,
