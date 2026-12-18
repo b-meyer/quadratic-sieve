@@ -15,7 +15,8 @@
         "DOTNET_NOLOGO": "1",
         "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
       },
-      "build": "./build.sh"
+      "build": "./build.sh all",
+      "notes": "Reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer; unit suite is 'dotnet test'. The identical QSP.Cli/Program.cs + src/QSP.Core sources are compiled for every C# variant: framework-dependent net8.0 .. net11.0 (JIT), ReadyToRun images (netN-r2r, framework-dependent linux-x64 publish) and NativeAOT (netN-aot, self-contained native linux-x64 publish). './build.sh all' builds each variant whose SDK / prerequisites are installed, building QSP.Cli.csproj per target framework (a solution build could drop QSP.Core from QSP.Cli.deps.json)."
     },
     "js": {
       "cwd": "langs/js",
@@ -116,7 +117,7 @@
         "dotnet",
         "QSP.Cli/bin/Release/net8.0/QSP.Cli.dll"
       ],
-      "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'. Same QSP.Core build multi-targeted to net8.0 (QSP.Cli TargetFrameworks net8.0;net9.0;net10.0;net11.0)."
+      "notes": "framework-dependent net8.0 build (CoreCLR JIT, tiered compilation + dynamic PGO) of QSP.Cli; built by './langs/csharp/build.sh' (QSP.Cli.csproj per target framework)."
     },
     "csharp-net9": {
       "family": "csharp",
@@ -127,7 +128,7 @@
         "dotnet",
         "QSP.Cli/bin/Release/net9.0/QSP.Cli.dll"
       ],
-      "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'. Same QSP.Core build multi-targeted to net9.0 (QSP.Cli TargetFrameworks net8.0;net9.0;net10.0;net11.0)."
+      "notes": "framework-dependent net9.0 build (CoreCLR JIT, tiered compilation + dynamic PGO) of QSP.Cli; built by './langs/csharp/build.sh' (QSP.Cli.csproj per target framework)."
     },
     "csharp-net10": {
       "family": "csharp",
@@ -138,7 +139,7 @@
         "dotnet",
         "QSP.Cli/bin/Release/net10.0/QSP.Cli.dll"
       ],
-      "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'. Same QSP.Core build multi-targeted to net10.0 (QSP.Cli TargetFrameworks net8.0;net9.0;net10.0;net11.0)."
+      "notes": "framework-dependent net10.0 build (CoreCLR JIT, tiered compilation + dynamic PGO) of QSP.Cli; built by './langs/csharp/build.sh' (QSP.Cli.csproj per target framework)."
     },
     "csharp-net11": {
       "family": "csharp",
@@ -149,7 +150,88 @@
         "dotnet",
         "QSP.Cli/bin/Release/net11.0/QSP.Cli.dll"
       ],
-      "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'. Same QSP.Core build multi-targeted to net11.0 (QSP.Cli TargetFrameworks net8.0;net9.0;net10.0;net11.0)."
+      "notes": "framework-dependent net11.0 build (CoreCLR JIT, tiered compilation + dynamic PGO) of QSP.Cli; built by './langs/csharp/build.sh' (QSP.Cli.csproj per target framework)."
+    },
+    "csharp-net8-r2r": {
+      "family": "csharp",
+      "label": "C# (.NET 8 R2R)",
+      "runtime": "net8.0-r2r",
+      "headline": false,
+      "cmd": [
+        "./bin/variants/net8-r2r/QSP.Cli"
+      ],
+      "notes": "ReadyToRun: QSP.Cli + QSP.Core precompiled to native code for linux-x64 (PublishReadyToRun, framework-dependent, runs on the .NET 8 runtime); same sources as csharp-net8."
+    },
+    "csharp-net9-r2r": {
+      "family": "csharp",
+      "label": "C# (.NET 9 R2R)",
+      "runtime": "net9.0-r2r",
+      "headline": false,
+      "cmd": [
+        "./bin/variants/net9-r2r/QSP.Cli"
+      ],
+      "notes": "ReadyToRun: QSP.Cli + QSP.Core precompiled to native code for linux-x64 (PublishReadyToRun, framework-dependent, runs on the .NET 9 runtime); same sources as csharp-net9."
+    },
+    "csharp-net10-r2r": {
+      "family": "csharp",
+      "label": "C# (.NET 10 R2R)",
+      "runtime": "net10.0-r2r",
+      "headline": false,
+      "cmd": [
+        "./bin/variants/net10-r2r/QSP.Cli"
+      ],
+      "notes": "ReadyToRun: QSP.Cli + QSP.Core precompiled to native code for linux-x64 (PublishReadyToRun, framework-dependent, runs on the .NET 10 runtime); same sources as csharp-net10."
+    },
+    "csharp-net11-r2r": {
+      "family": "csharp",
+      "label": "C# (.NET 11 R2R)",
+      "runtime": "net11.0-r2r",
+      "headline": false,
+      "cmd": [
+        "./bin/variants/net11-r2r/QSP.Cli"
+      ],
+      "notes": "ReadyToRun: QSP.Cli + QSP.Core precompiled to native code for linux-x64 (PublishReadyToRun, framework-dependent, runs on the .NET 11 runtime); same sources as csharp-net11."
+    },
+    "csharp-net8-aot": {
+      "family": "csharp",
+      "label": "C# (.NET 8 NativeAOT)",
+      "runtime": "net8.0-nativeaot",
+      "headline": false,
+      "cmd": [
+        "./bin/variants/net8-aot/QSP.Cli"
+      ],
+      "notes": "NativeAOT: QSP.Cli + QSP.Core + the .NET 8 runtime compiled ahead of time into a self-contained native executable (PublishAot, linux-x64); same sources as csharp-net8.",
+      "install": "./scripts/setup-runtimes.sh   # NativeAOT linker needs clang + zlib link libs; stores zlib1g-dev under ~/.local/share/qsp-runtimes/nativeaot-libs when not installed system-wide"
+    },
+    "csharp-net9-aot": {
+      "family": "csharp",
+      "label": "C# (.NET 9 NativeAOT)",
+      "runtime": "net9.0-nativeaot",
+      "headline": false,
+      "cmd": [
+        "./bin/variants/net9-aot/QSP.Cli"
+      ],
+      "notes": "NativeAOT: QSP.Cli + QSP.Core + the .NET 9 runtime compiled ahead of time into a self-contained native executable (PublishAot, linux-x64); same sources as csharp-net9."
+    },
+    "csharp-net10-aot": {
+      "family": "csharp",
+      "label": "C# (.NET 10 NativeAOT)",
+      "runtime": "net10.0-nativeaot",
+      "headline": false,
+      "cmd": [
+        "./bin/variants/net10-aot/QSP.Cli"
+      ],
+      "notes": "NativeAOT: QSP.Cli + QSP.Core + the .NET 10 runtime compiled ahead of time into a self-contained native executable (PublishAot, linux-x64); same sources as csharp-net10."
+    },
+    "csharp-net11-aot": {
+      "family": "csharp",
+      "label": "C# (.NET 11 NativeAOT)",
+      "runtime": "net11.0-nativeaot",
+      "headline": false,
+      "cmd": [
+        "./bin/variants/net11-aot/QSP.Cli"
+      ],
+      "notes": "NativeAOT: QSP.Cli + QSP.Core + the .NET 11 runtime compiled ahead of time into a self-contained native executable (PublishAot, linux-x64); same sources as csharp-net11."
     },
     "rust-1.85": {
       "family": "rust",

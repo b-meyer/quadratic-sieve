@@ -27,10 +27,24 @@ winget install Microsoft.DotNet.Runtime.9
 ## Build
 
 ```
-dotnet build QSP.sln -c Release
+./build.sh          # framework-dependent net8.0 .. net11.0 -> QSP.Cli/bin/Release/<tfm>/
+./build.sh all      # + ReadyToRun (netN-r2r) and NativeAOT (netN-aot) variants -> bin/variants/<variant>/
 ```
 
-Expected output: `Build succeeded. 0 Warning(s). 0 Error(s).`
+`build.sh` builds `QSP.Cli/QSP.Cli.csproj` once per target framework (`-f netN.0`) instead of `dotnet build QSP.sln -c Release`,
+because a solution build could leave `QSP.Cli.deps.json` without its `QSP.Core` entry (the CLI then fails at startup with
+`FileNotFoundException: Could not load file or assembly 'QSP.Core'`). Each output is checked for `QSP.Core` in its deps file.
+`dotnet build QSP.sln -c Release` still builds the whole solution (tests, benchmarks, samples).
+
+| Variant | Output | Mode |
+|---|---|---|
+| `net8` .. `net11` (`csharp-netN`) | `QSP.Cli/bin/Release/netN.0/QSP.Cli.dll` | framework-dependent, CoreCLR JIT (tiered compilation + dynamic PGO) |
+| `net8-r2r` .. `net11-r2r` (`csharp-netN-r2r`) | `bin/variants/netN-r2r/QSP.Cli` | ReadyToRun: precompiled native code, framework-dependent, linux-x64 |
+| `net8-aot` .. `net11-aot` (`csharp-netN-aot`) | `bin/variants/netN-aot/QSP.Cli` | NativeAOT: self-contained native executable, linux-x64 |
+
+All variants compile the same `QSP.Cli/Program.cs` and `src/QSP.Core` sources. Variants whose SDK, runtime or NativeAOT
+prerequisites (clang/gcc + the zlib link library) are missing are skipped with exit code 0.
+`QSP.Cli --version` prints the runtime version, the target framework, and `NativeAOT` for AOT builds.
 
 ---
 

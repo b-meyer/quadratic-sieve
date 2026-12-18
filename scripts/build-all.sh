@@ -10,7 +10,7 @@ cd "$ROOT"
 FAMILIES="c|gcc|./build.sh all
 rust|cargo|./build.sh all
 go|go|./build.sh all
-csharp|dotnet|./build.sh"
+csharp|dotnet|./build.sh all"
 
 TABLE="$(mktemp "${TMPDIR:-/workspace/Temp}/qsp-build-all.XXXXXX" 2>/dev/null || echo "$ROOT/.build-all-rows")"
 trap 'rm -f "$TABLE"' EXIT

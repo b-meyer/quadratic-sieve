@@ -3,6 +3,7 @@
 //   QSP.Cli <N>        // N as a decimal string argument
 //   echo <N> | QSP.Cli // or on stdin when no argument is given
 //   QSP.Cli --batch    // warm batch mode: one N per stdin line, one JSON line per N, one process
+//   QSP.Cli --version  // runtime version, target framework, and NativeAOT marker
 //
 // Writes exactly one JSON line per N to stdout; diagnostics go to stderr.
 // Exit codes (single-N mode): 0 factored/prime, 1 failed, 2 invalid. Batch mode exits 0.
@@ -13,6 +14,14 @@ using System.Text.Json;
 using QSP;
 
 const int ExitOk = 0, ExitFailed = 1, ExitInvalid = 2;
+
+// --version: the runtime actually executing this build (e.g. ".NET 11.0.1"), the TFM it was built for,
+// and, for NativeAOT builds, "NativeAOT". Works on every variant (framework-dependent, ReadyToRun, NativeAOT).
+if (args.Length == 1 && (args[0] == "--version" || args[0] == "-V"))
+{
+    Console.Out.WriteLine(VersionString());
+    return ExitOk;
+}
 
 if (args.Length == 1 && args[0] == "--batch")
 {
@@ -28,7 +37,7 @@ if (args.Length == 1 && args[0] == "--batch")
 
 if (args.Length > 1)
 {
-    Console.Error.WriteLine("usage: QSP.Cli [N | --batch]   (reads N from stdin when omitted)");
+    Console.Error.WriteLine("usage: QSP.Cli [N | --batch | --version]   (reads N from stdin when omitted)");
     Emit(new Dictionary<string, object?> { ["n"] = string.Join(" ", args), ["status"] = "invalid", ["error"] = "expected a single argument" });
     return ExitInvalid;
 }
@@ -131,8 +140,54 @@ static bool TryParseN(string text, out BigInteger value)
     return BigInteger.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
 }
 
+// Written with Utf8JsonWriter instead of the reflection-based JsonSerializer.Serialize so the same source also
+// runs under NativeAOT (where reflection-based JSON is disabled). Output is byte-identical to
+// JsonSerializer.Serialize(Dictionary<string, object?>): same key order, default JavaScriptEncoder escaping,
+// and the same number formatting.
 static void Emit(Dictionary<string, object?> payload)
 {
-    Console.Out.WriteLine(JsonSerializer.Serialize(payload));
+    var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+    using (var writer = new Utf8JsonWriter(buffer))
+        WriteValue(writer, payload);
+    Console.Out.WriteLine(System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan));
     Console.Out.Flush();
 }
+
+static void WriteValue(Utf8JsonWriter writer, object? value)
+{
+    switch (value)
+    {
+        case null: writer.WriteNullValue(); break;
+        case string s: writer.WriteStringValue(s); break;
+        case double d: writer.WriteNumberValue(d); break;
+        case int i: writer.WriteNumberValue(i); break;
+        case long l: writer.WriteNumberValue(l); break;
+        case bool b: writer.WriteBooleanValue(b); break;
+        case Dictionary<string, object?> dict:
+            writer.WriteStartObject();
+            foreach (var (key, v) in dict)
+            {
+                writer.WritePropertyName(key);
+                WriteValue(writer, v);
+            }
+            writer.WriteEndObject();
+            break;
+        default: throw new InvalidOperationException($"unsupported JSON value type {value.GetType()}");
+    }
+}
+
+static string VersionString()
+{
+    string tfm = System.Reflection.CustomAttributeExtensions
+        .GetCustomAttribute<System.Runtime.Versioning.TargetFrameworkAttribute>(typeof(Program).Assembly)?
+        .FrameworkName ?? "";
+    // ".NETCoreApp,Version=v11.0" -> "net11.0"
+    int v = tfm.IndexOf("Version=v", StringComparison.Ordinal);
+    string tfmShort = v >= 0 ? "net" + tfm[(v + "Version=v".Length)..] : tfm;
+    bool aot = !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
+    string desc = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription; // ".NET 11.0.1"
+    return $"{desc}{(tfmShort.Length > 0 ? $" ({tfmShort})" : "")}{(aot ? " NativeAOT" : "")}";
+}
+
+// Top-level statements compile into a synthesized Program class; this partial declaration names it for typeof().
+partial class Program;
