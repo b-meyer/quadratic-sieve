@@ -11,7 +11,7 @@ export interface LangMeta {
   headline: boolean;
 }
 
-const FAMILY_LABELS: Record<string, string> = { python: "Python", csharp: "C#", cpp: "C++", rust: "Rust", go: "Go", java: "Java", js: "JavaScript", ts: "TypeScript" };
+const FAMILY_LABELS: Record<string, string> = { python: "Python", csharp: "C#", c: "C", cpp: "C++", rust: "Rust", go: "Go", java: "Java", js: "JavaScript", ts: "TypeScript" };
 
 export function familyLabel(family: string): string {
   return FAMILY_LABELS[family] ?? family;
@@ -104,6 +104,7 @@ const FIXED: Record<string, string> = {
   "csharp-net11": "--rt-net11",
   csharp: "--rt-net10", // legacy key: those runs used .NET 10
   rust: "--rt-rust",
+  c: "--rt-c",
 };
 const PALETTE = ["--c1", "--c2", "--c5", "--c4", "--c7", "--c8", "--c6", "--c3"];
 
