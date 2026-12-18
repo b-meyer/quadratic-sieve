@@ -98,51 +98,96 @@ export function langLabel(name: string): string {
   return langMeta(name).label;
 }
 
-// --- colours: a fixed hue per target so a language keeps its colour in every view ------------
-// Python runtimes: one warm ramp amber -> orange -> coral -> rose (CPython 3.12 -> 3.13 -> 3.14 -> PyPy 3);
-// 3.15 is a deep red.
-// C# runtimes: one cool ramp teal -> blue -> indigo -> violet (.NET 8 -> 11). Siblings read as one family.
-const FIXED: Record<string, string> = {
-  "python-3.12": "--rt-py312",
-  "python-3.13": "--rt-py313",
-  "python-3.14": "--rt-py314",
-  "python-3.15": "--rt-py315",
-  "python-pypy3": "--rt-pypy",
-  "python-numpy": "--rt-pynumpy",
-  python: "--rt-py313", // legacy key: those runs used system CPython 3.13
-  "csharp-net8": "--rt-net8",
-  "csharp-net9": "--rt-net9",
-  "csharp-net10": "--rt-net10",
-  "csharp-net11": "--rt-net11",
-  csharp: "--rt-net10", // legacy key: those runs used .NET 10
-  rust: "--rt-rust", // recorded runs before the rust -> rust-1.100 rename
-  "rust-1.100": "--rt-rust",
-  c: "--rt-c", // recorded runs before the c -> c-gcc14 rename
-  "c-gcc14": "--rt-c",
-  go: "--rt-go", // recorded runs before the go -> go-1.27 rename
-  "go-1.27": "--rt-go",
-  js: "--rt-js", // recorded runs before the js -> js-node24 rename
-  "js-node24": "--rt-js",
+// --- colours: one hue family per language, one shade per variant ------------------------------
+// Each language family owns a hue (FAMILY_HUES below); style.css holds the theme-specific lightness /
+// chroma endpoints of each family's ramp (--fam-<family>-l-lo/-hi, --fam-<family>-c-lo/-hi). A family's headline target gets the
+// family's signature shade (mid lightness, base hue); its other variants are spread over the
+// family's lightness ramp, alternating lighter / darker with a small analogous hue micro-shift, so
+// neighbours in registration order stay distinct. Shades are derived from the registered members of
+// the family, so added variants (c-simd, go-mt, ...) or removed ones (c-musl, ...) are re-spaced
+// automatically instead of falling back to a shared or gray colour. Colours are CSS expressions, so
+// they follow the light / dark theme without redraw logic.
+interface FamilyHue { key: string; hue: number }
+/** Hue families: C blue ~255, Rust orange ~38, C# violet ~300, Go teal ~192, JavaScript gold ~80, Python green ~145. */
+const FAMILY_HUES: Record<string, FamilyHue> = {
+  c: { key: "c", hue: 255 },
+  rust: { key: "rust", hue: 38 },
+  csharp: { key: "csharp", hue: 300 },
+  go: { key: "go", hue: 192 },
+  js: { key: "js", hue: 80 },
+  python: { key: "python", hue: 145 },
 };
-/** Families drawn in one fixed colour; extra runtimes of these families inherit it (see colorFor). */
-const FAMILY_FIXED: Record<string, string> = { js: "--rt-js", go: "--rt-go", rust: "--rt-rust", c: "--rt-c" };
+/** Spare hues for language families not listed above (e.g. C++, Java), picked by a stable hash of the family name. */
+const SPARE_HUES = [340, 120, 10, 225, 70, 165];
 
-const PALETTE = ["--c1", "--c2", "--c5", "--c4", "--c7", "--c8", "--c6", "--c3"];
+function familyHue(family: string): FamilyHue {
+  const known = FAMILY_HUES[family];
+  if (known) return known;
+  let h = 0;
+  for (const ch of family) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return { key: "x", hue: SPARE_HUES[h % SPARE_HUES.length] };
+}
+
+/** Pre-rename keys share the colour of the target they were renamed to. */
+const COLOR_ALIASES: Record<string, string> = {
+  ...LEGACY_KEYS, // "python" -> python-3.13, "csharp" -> csharp-net10
+  rust: "rust-1.100",
+  c: "c-gcc14",
+  go: "go-1.27",
+  js: "js-node24",
+};
+
+const fmt = (x: number, d = 3) => Number(x.toFixed(d)).toString();
+
+/** Max analogous hue micro-shift (degrees) at the ends of a family's ramp. */
+const HUE_MICRO_SHIFT = 18;
+
+/** CSS colour for ramp position t in [0, 1] (0 = dark end, 1 = light end) of a family; null t = signature shade. */
+function shadeCss(fam: FamilyHue, t: number | null): string {
+  const k = fam.key;
+  if (t == null) return "oklch(var(--fam-l-mid) var(--fam-c-mid) " + fam.hue + ")";
+  const L = "calc(var(--fam-" + k + "-l-lo) + (var(--fam-" + k + "-l-hi) - var(--fam-" + k + "-l-lo)) * " + fmt(t) + ")";
+  const C = "calc(var(--fam-" + k + "-c-lo) + (var(--fam-" + k + "-c-hi) - var(--fam-" + k + "-c-lo)) * " + fmt(t) + ")";
+  const hueShift = (t - 0.5) * 2 * HUE_MICRO_SHIFT;
+  return "oklch(" + L + " " + C + " " + fmt(fam.hue + hueShift, 1) + ")";
+}
+
+/**
+ * Ramp positions for the m non-headline variants: alternate the light side and the dark side of the
+ * signature shade, stepping outward, so consecutive variants differ strongly in lightness.
+ */
+function variantSlots(m: number): number[] {
+  const light = Math.ceil(m / 2), dark = Math.floor(m / 2);
+  const side = (count: number, near: number, far: number) =>
+    Array.from({ length: count }, (_, j) => (count === 1 ? (near + far) / 2 : near + ((far - near) * j) / (count - 1)));
+  const L = side(light, 0.72, 1), D = side(dark, 0.28, 0);
+  return Array.from({ length: m }, (_, i) => (i % 2 === 0 ? L[i >> 1] : D[i >> 1]));
+}
+
+function shadeFor(known: string[], name: string): string {
+  const target = COLOR_ALIASES[name] ?? name;
+  const family = langMeta(target).family;
+  const members = familyMembers(known, family).map((n) => COLOR_ALIASES[n] ?? n);
+  const uniq = [...new Set(members)];
+  if (!uniq.includes(target)) uniq.push(target);
+  const rep = familyRepresentative(known, family);
+  const headline = rep ? COLOR_ALIASES[rep] ?? rep : uniq[uniq.length - 1];
+  const fam = familyHue(family);
+  if (target === headline || uniq.length <= 1) return shadeCss(fam, null);
+  const others = uniq.filter((n) => n !== headline);
+  const slots = variantSlots(others.length);
+  return shadeCss(fam, slots[Math.max(0, others.indexOf(target))]);
+}
 
 export function colorFor(names: string[], name: string): string {
+  const known = [...new Set([...Object.keys(registry.value), ...names.filter((n) => !isAvgKey(n))])];
   if (isAvgKey(name)) {
     const family = avgFamily(name);
-    const known = [...new Set([...Object.keys(registry.value), ...names.filter((n) => !isAvgKey(n))])];
     const rep = familyRepresentative(known, family);
-    if (rep) return colorFor(known, rep);
+    if (rep) return shadeFor(known, rep);
+    return shadeCss(familyHue(family), null);
   }
-  if (FIXED[name]) return `var(${FIXED[name]})`;
-  // Additional runtimes of a single-colour family (js-bun, js-deno, ...) share the family's fixed hue.
-  const fam = FAMILY_FIXED[langMeta(name).family];
-  if (fam) return `var(${fam})`;
-  const others = names.filter((n) => !FIXED[n]);
-  const i = Math.max(0, others.indexOf(name));
-  return `var(${PALETTE[i % PALETTE.length]})`;
+  return shadeFor(known, name);
 }
 
 // --- synthetic family-average series (Avg view) ------------------------------------------------
