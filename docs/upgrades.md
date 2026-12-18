@@ -71,6 +71,7 @@ Keep only **Python + C#** in lockstep while the algorithm jumps from single-poly
 - **Native compiled baseline:** Add **Rust** (or **C/C++** / **Zig**) under `langs/` to establish a true native ceiling alongside `.NET` and `PyPy`, using the exact same `core/spec/algorithm.md`, `core/verify.py`, and `core/sweep.py --quick --merge` pipeline.
 - **Library-accelerated variants:** Add a **NumPy / vectorized Python** variant (separate target from stdlib `langs/python`) to measure how far vectorized Python closes the gap to `PyPy` and `.NET`.
 - **Full sweep refresh:** Re-run the 5-seed `Full sweep` after major spec milestones so the dashboard's headline ceilings and parity cards stay current.
+- **Planned language targets (not built yet):** Add **Go** (`langs/go`) and **JavaScript** (`langs/js`, Node.js / V8) under `langs/` as further Spec v3 targets in the N-language matrix, alongside the built families **C**, **Rust**, **C#**, and **Python** (stdlib, NumPy, `PyPy`). Same `core/spec/algorithm.md`, `core/verify.py`, and `core/sweep.py --quick --merge` pipeline.
 
 ### Phase 5 — 60+ Digit Scaling (Defer Until Needed)
 **Priority:** Low (only worthwhile past ~60–65 digits) · **Disruption:** High
@@ -89,4 +90,5 @@ Keep only **Python + C#** in lockstep while the algorithm jumps from single-poly
 | **SIQS** | ~55–65d+ | High | Medium (needs deterministic `A`/`B` spec) | **After 1LP (Spec v3b)** |
 | **Small prime powers & `byte[]` sieve** | Same (faster) | Low | Low | During or right after SIQS |
 | **New languages (Rust, NumPy Python, …)** | Native ceiling | Medium | Low (uses v3 spec) | After SIQS settles |
+| **Planned languages (Go, JavaScript)** | N-language matrix | Medium | Low (uses v3 spec) | Planned |
 | **2LP + ECM + Block Lanczos** | 65–80d+ | Very High | High | Defer until >60d |
