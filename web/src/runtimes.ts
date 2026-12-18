@@ -27,7 +27,8 @@ export function inferMeta(name: string): LangMeta {
   const net = rest?.match(/^net(\d+)/);
   const cpy = family === "python" ? rest?.match(/^(\d+\.\d+)$/) : null;
   const pypy = family === "python" && !!rest?.startsWith("pypy");
-  const label = net ? `${familyLabel(family)} (.NET ${net[1]})` : pypy ? `${familyLabel(family)} (PyPy ${rest!.slice(4) || "3"})`
+  const mode = net && rest?.endsWith("-aot") ? " NativeAOT" : "";
+  const label = net ? `${familyLabel(family)} (.NET ${net[1]}${mode})` : pypy ? `${familyLabel(family)} (PyPy ${rest!.slice(4) || "3"})`
     : rest ? `${familyLabel(family)} (${rest})` : familyLabel(family);
   const runtime = net ? `net${net[1]}.0` : cpy ? `cpython-${cpy[1]}` : pypy ? rest! : null;
   return { family, label, runtime, headline: true };

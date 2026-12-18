@@ -7,7 +7,9 @@
 #                                         # + JavaScript runtimes (Node.js 20 / 22 LTS, Bun, Deno)
 #                                         # + rustup stable toolchain + x86_64-unknown-linux-musl target
 #                                         # + Go toolchains 1.22 .. 1.26 (go-1.27 is the base-image Go)
-#   ./scripts/setup-runtimes.sh --system  # also install apt-only compilers (clang, musl-tools) via sudo apt-get
+#                                         # + NativeAOT link libraries for the C# variants (zlib1g-dev, extracted
+#                                         #   without sudo into ~/.local/share/qsp-runtimes/nativeaot-libs when missing)
+#   ./scripts/setup-runtimes.sh --system  # also install apt-only compilers (clang, musl-tools, zlib1g-dev) via sudo apt-get
 #
 # Persistent user-space locations used here:
 #   ~/.local/share/uv/python/          CPython 3.12 / 3.14, PyPy 3.11 (uv python install)
@@ -22,6 +24,9 @@
 #   ~/.local/share/qsp-runtimes/go-1.22 .. go-1.26
 #                                      Go 1.22.12 / 1.23.12 / 1.24.13 / 1.25.14 / 1.26.12 (go.dev linux tarball,
 #                                      SHA-256 verified); go-1.27 uses the base-image /usr/local/go (Go 1.27.x)
+#   ~/.local/share/qsp-runtimes/nativeaot-libs
+#                                      zlib1g-dev (libz.so / libz.a + headers) extracted with 'apt-get download' + 'dpkg -x',
+#                                      used by langs/csharp/build.sh for NativeAOT when the system linker cannot find -lz
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -37,7 +42,7 @@ esac
 NUMPY_VENV="${QSP_NUMPY_VENV:-$HOME/.local/share/qsp-venvs/numpy}"
 NUMPY_PYTHON="${QSP_NUMPY_PYTHON:-cpython-3.13}"
 UV_PYTHONS="cpython-3.12 cpython-3.13 cpython-3.14 pypy-3.11"   # cpython-3.13 backs the python-numpy venv
-APT_COMPILERS="clang musl-tools"
+APT_COMPILERS="clang musl-tools zlib1g-dev"
 
 tool_label() {
   case "$1" in
@@ -48,6 +53,7 @@ tool_label() {
     */.cargo/bin/rustup) echo rustup ;;
     */.cargo/bin/rustc) echo rustc-rustup ;;
     */qsp-runtimes/go-1.*/*) basename "$(dirname "$(dirname "$1")")" ;;
+    */.dotnet/dotnet) echo dotnet-home ;;
     *) echo "$1" ;;
   esac
 }
@@ -59,7 +65,7 @@ from pathlib import Path
 sys.path.insert(0, "core")
 import registry
 langs = registry.load_languages()
-print(f"{'target':14} {'avail':5} {'storage':10} {'runtime location / reason'}")
+print(f"{'target':18} {'avail':5} {'storage':10} {'runtime location / reason'}")
 counts = {"persistent": 0, "ephemeral": 0, "missing": 0}
 for name, spec in langs.items():
     ok, why = registry.is_target_available(spec, registry.ROOT)
@@ -73,7 +79,7 @@ for name, spec in langs.items():
     built = ""
     if ok and spec.get("build"):
         built = "  [built artifact: " + registry.persistence(loc) + "]"
-    print(f"{name:14} {'yes' if ok else 'no':5} {store:10} {loc if ok else why}{built}")
+    print(f"{name:18} {'yes' if ok else 'no':5} {store:10} {loc if ok else why}{built}")
 print(f"summary: {counts['persistent']} persistent (/home/box or /workspace), {counts['ephemeral']} ephemeral (root fs, restored by the base image or a rebuild), {counts['missing']} missing")
 PY
   echo
@@ -83,7 +89,8 @@ PY
            "$HOME/.bun/bin/bun" "$HOME/.deno/bin/deno" "$HOME/.cargo/bin/rustup" "$HOME/.cargo/bin/rustc" \
            "$HOME/.local/share/qsp-runtimes/go-1.22/bin/go" "$HOME/.local/share/qsp-runtimes/go-1.23/bin/go" \
            "$HOME/.local/share/qsp-runtimes/go-1.24/bin/go" "$HOME/.local/share/qsp-runtimes/go-1.25/bin/go" \
-           "$HOME/.local/share/qsp-runtimes/go-1.26/bin/go"; do
+           "$HOME/.local/share/qsp-runtimes/go-1.26/bin/go" \
+           "$HOME/.dotnet/dotnet"; do
     p="$(command -v "$t" 2>/dev/null || true)"
     if [ -n "$p" ]; then
       case "$(readlink -f "$p")" in "$HOME"/*) s=persistent ;; *) s=ephemeral ;; esac
@@ -278,13 +285,66 @@ else
 fi
 if [ -x /usr/local/go/bin/go ]; then echo "  go-1.27: $(/usr/local/go/bin/go version | awk '{print $3}') at /usr/local/go/bin/go (base image)"; fi
 
+# --- .NET / NativeAOT link libraries (persistent, user-space; no sudo) --------------------------------
+# NativeAOT (langs/csharp csharp-netN-aot) links with clang/gcc and needs the zlib link library (-lz), which on
+# Debian/Ubuntu ships in zlib1g-dev (the runtime package only has libz.so.1). .NET 8's NativeAOT linker passes
+# -lz explicitly; without libz.so / libz.a the link fails with "cannot find -lz".
+AOT_LIBS="${QSP_NATIVEAOT_LIBS:-$NODE_RUNTIMES_DIR/nativeaot-libs}"
+case "$(uname -m)" in
+  x86_64|amd64) AOT_LIBDIR=x86_64-linux-gnu ;;
+  aarch64|arm64) AOT_LIBDIR=aarch64-linux-gnu ;;
+  *) AOT_LIBDIR=lib ;;
+esac
+
+lz_links() {  # lz_links [libdir]: can the C compiler link -lz (optionally with libdir on LIBRARY_PATH)?
+  cc=gcc; command -v clang >/dev/null 2>&1 && cc=clang
+  command -v "$cc" >/dev/null 2>&1 || return 1
+  probe="$(mktemp -d "${TMPDIR:-/workspace/Temp}/qsp-lz.XXXXXX")"
+  printf 'int main(void){return 0;}\n' > "$probe/p.c"
+  if [ -n "${1:-}" ]; then
+    LIBRARY_PATH="$1" "$cc" "$probe/p.c" -lz -o "$probe/p" >/dev/null 2>&1; rc=$?
+  else
+    "$cc" "$probe/p.c" -lz -o "$probe/p" >/dev/null 2>&1; rc=$?
+  fi
+  rm -rf "$probe"
+  return $rc
+}
+
+echo "== .NET SDKs / NativeAOT prerequisites =="
+if command -v dotnet >/dev/null 2>&1 || [ -x "$HOME/.dotnet/dotnet" ]; then
+  DN="$(command -v dotnet 2>/dev/null || echo "$HOME/.dotnet/dotnet")"
+  echo "  dotnet: $DN (SDKs: $("$DN" --list-sdks 2>/dev/null | awk '{print $1}' | tr '\n' ' '))"
+else
+  echo "  dotnet: missing (install the .NET SDK 8..11 into ~/.dotnet)"
+fi
+for t in clang gcc; do command -v "$t" >/dev/null 2>&1 && echo "  $t: present" || echo "  $t: missing"; done
+if lz_links; then
+  echo "  zlib link library: present (system)"
+elif lz_links "$AOT_LIBS/usr/lib/$AOT_LIBDIR"; then
+  echo "  zlib link library: present ($AOT_LIBS/usr/lib/$AOT_LIBDIR)"
+elif command -v apt-get >/dev/null 2>&1 && command -v dpkg >/dev/null 2>&1; then
+  echo "  zlib link library: missing; extracting zlib1g-dev into $AOT_LIBS (apt-get download, no sudo)"
+  mkdir -p "$DL_DIR" "$AOT_LIBS"
+  if ( cd "$DL_DIR" && apt-get download zlib1g-dev >/dev/null 2>&1 ); then
+    for deb in "$DL_DIR"/zlib1g-dev_*.deb; do [ -f "$deb" ] && dpkg -x "$deb" "$AOT_LIBS" && rm -f "$deb"; done
+  fi
+  if lz_links "$AOT_LIBS/usr/lib/$AOT_LIBDIR"; then
+    echo "  zlib link library: installed ($AOT_LIBS/usr/lib/$AOT_LIBDIR)"
+  else
+    echo "  zlib link library: could not install; run: sudo apt-get install zlib1g-dev (NativeAOT variants are skipped until then)" >&2
+  fi
+else
+  echo "  zlib link library: missing; install zlib1g-dev (NativeAOT variants are skipped until then)" >&2
+fi
+
 if [ "$MODE" = system ]; then
   echo "== apt compilers ($APT_COMPILERS) =="
   missing=""
   command -v clang >/dev/null 2>&1 || missing="$missing clang"
   command -v musl-gcc >/dev/null 2>&1 || missing="$missing musl-tools"
+  lz_links || missing="$missing zlib1g-dev"
   if [ -z "$missing" ]; then
-    echo "  clang and musl-gcc present"
+    echo "  clang, musl-gcc and the zlib link library present"
   elif command -v apt-get >/dev/null 2>&1; then
     SUDO=""; [ "$(id -u)" -eq 0 ] || SUDO="sudo"
     $SUDO apt-get update && $SUDO apt-get install -y $missing
@@ -296,6 +356,10 @@ else
   for t in clang musl-gcc; do
     command -v "$t" >/dev/null 2>&1 && echo "  $t: present" || echo "  $t: missing (./scripts/setup-runtimes.sh --system or: sudo apt-get install clang musl-tools)"
   done
+  if lz_links; then echo "  zlib link library: present"
+  elif lz_links "$AOT_LIBS/usr/lib/$AOT_LIBDIR"; then echo "  zlib link library: present ($AOT_LIBS, user-space)"
+  else echo "  zlib link library: missing (./scripts/setup-runtimes.sh or --system: sudo apt-get install zlib1g-dev)"
+  fi
 fi
 
 echo
