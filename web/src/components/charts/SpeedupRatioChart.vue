@@ -18,6 +18,8 @@ const colors = computed(() => langColors(props.langs));
 const data = computed(() => samplesFor(props.source, props.langs, props.run, props.sweep));
 const shown = computed(() => activeLangs(props.langs, data.value));
 
+// Shaded per-bucket min-max band of paired ratios, toggled like the Scaling chart; off by default.
+const showBand = ref(false);
 const baseline = ref<string>("");
 // Single-language drill-down (e.g. "C# only") starts on the oldest runtime (.NET 8) so the chart reads as the
 // .NET 8 -> 9 -> 10 -> 11 speed-up curve; otherwise keep the user's pick while it is still shown.
@@ -42,7 +44,8 @@ const digitsDomain = computed(() => {
 const dataExtent = computed(() => {
   let lo = Infinity, hi = 0;
   for (const l of others.value) for (const p of series.value[l]) {
-    for (const v of [p.min, p.med, p.max]) if (v > 0 && Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    // Bands only widen the axis while they are shown, so hidden bands never bloat the range.
+    for (const v of showBand.value ? [p.min, p.med, p.max] : [p.med]) if (v > 0 && Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
   }
   return Number.isFinite(lo) && hi > 0 ? ([lo, hi] as const) : ([0.5, 2] as const);
 });
@@ -163,11 +166,12 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
     <div class="row" style="margin-bottom: 10px">
       <div>
         <div class="card-title">Relative speed: time(language) ÷ time({{ baseline ? langLabel(baseline) : "baseline" }})</div>
-        <div class="card-sub" style="margin: 0">Paired per vector, median per digit count, shaded min–max · + % is faster and − % is slower than the baseline (0%) · crossovers show where a language overtakes</div>
+        <div class="card-sub" style="margin: 0">Paired per vector, median per digit count<template v-if="showBand">, shaded min–max</template> · + % is faster and − % is slower than the baseline (0%) · crossovers show where a language overtakes</div>
         <div v-if="source === 'warm' && sweep?.tiers" class="card-sub" style="margin: 2px 0 0">{{ sweep.anchor_digits?.length ? "Quick bench anchors" : "Tiers" }}: {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)"> Trimmed buckets drop the fastest and slowest paired ratio.</template></div>
       </div>
       <div class="spacer"></div>
       <div class="controls">
+        <button :class="{ active: showBand }" @click="showBand = !showBand">Min–max band</button>
         <span class="label">Baseline</span>
         <select v-model="baseline"><option v-for="l in shown" :key="l" :value="l">{{ langLabel(l) }}</option></select>
       </div>
@@ -191,7 +195,7 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
       </template>
 
       <template v-for="l in others" :key="l">
-        <polygon :points="band(l)" :fill="colors[l]" opacity="0.16" />
+        <polygon v-if="showBand" :points="band(l)" :fill="colors[l]" opacity="0.16" />
         <polyline :points="line(l)" fill="none" :stroke="colors[l]" stroke-width="2.2" stroke-linejoin="round" />
         <circle v-for="p in series[l]" :key="l + p.digits" :cx="x(p.digits)" :cy="y(p.med)" r="3.2" :fill="colors[l]" stroke="var(--panel)" stroke-width="1.2" @mouseenter="onEnter($event, l, p)" />
       </template>
