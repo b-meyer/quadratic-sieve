@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qsp-numpy"
+version = "0.1.0"
+description = "Vectorized NumPy Quadratic Sieve factorization (Spec v3 SIQS + 1LP)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy>=2.0"]
+
+[project.scripts]
+qsp-numpy = "qsp_numpy.cli:main"
+
+[tool.setuptools]
+packages = ["qsp_numpy"]
