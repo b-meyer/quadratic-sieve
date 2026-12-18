@@ -38,8 +38,8 @@ insert those entries in `languages` (core/langs.json order) and write the file b
 apples without re-running the other runtimes. --merge always reuses the recorded timeout (e.g. 10 s in a file recorded
 before the 6 s quick default), so a merged entry never mixes cutoffs.
 
---headline: shortcut for --lang python-3.14 --lang python-pypy3 --lang csharp-net11 (CPython 3.14, PyPy 3.11, .NET 11),
-about a third of the all-runtime time. Cannot be combined with --lang. With --record it needs --merge (a 3-target run
+--headline: shortcut for the targets flagged "headline": true in core/langs.json (one per language family),
+a subset of the all-runtime time. Cannot be combined with --lang. With --record it needs --merge (a headline-only run
 must not replace the all-runtime file).
 
 Warm-up (discarded, deterministic): 2 vectors at each of 6..18d (warms the UInt64 path) plus 1 each at 24d and 28d so the
@@ -76,6 +76,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verify import _cpu_model, _git, _machine_info, _runtime_version, _spec_version, lang_meta, load_languages  # noqa: E402
+import registry  # noqa: E402
+from verify import check_available, list_targets  # noqa: E402
 
 CORE = Path(__file__).resolve().parent
 ROOT = CORE.parent
@@ -108,9 +110,9 @@ QUICK_SEED_COUNT = 3
 QUICK_PER_DIGIT = 3
 QUICK_TIMEOUT = 6.0
 FULL_TIMEOUT = 40.0
-# --headline: the latest / distinct runtime per implementation (CPython 3.14, PyPy 3.11, .NET 11). Not the same set as
-# the dashboard's langs.json 'headline' flag (one target per family: python-3.14 + csharp-net11 only), so it is listed here.
-HEADLINE_LANGS = ("python-3.14", "python-pypy3", "python-numpy", "csharp-net11", "rust", "c")
+# --headline: every target flagged "headline": true in core/langs.json (the dashboard's "Latest per language" set:
+# one target per family), derived at start-up so adding a family or moving the flag never drifts from a hardcoded list.
+HEADLINE_LANGS = tuple(registry.headline_targets(registry.load_languages(discover=False)))
 
 
 # --- vector generation ---------------------------------------------------------------------------
@@ -488,7 +490,13 @@ def main() -> int:
     ap.add_argument("--warmup-passes", type=int, default=2)
     ap.add_argument("--record", action="store_true", help="write metrics/sweep.json (metrics/sweep-quick.json in quick mode)")
     ap.add_argument("--note", metavar="TEXT")
+    ap.add_argument("--list", action="store_true", help="list registered targets with availability (and why not) and exit")
+    ap.add_argument("--skip-missing", action="store_true",
+                    help="when targets are not named with --lang, skip unavailable targets with a one-line reason instead of failing")
     args = ap.parse_args()
+
+    if args.list:
+        return list_targets(load_languages())
 
     mode = "quick" if args.quick else args.mode
     if args.headline:
@@ -551,6 +559,13 @@ def main() -> int:
     unknown = [n for n in names if n not in langs or not langs[n].get("cmd")]
     if unknown:
         print(f"unknown or CLI-less language(s): {', '.join(unknown)}", file=sys.stderr)
+        return 2
+    rc = check_available(names, langs, explicit=bool(args.lang) and not args.headline, skip_missing=args.skip_missing)
+    if isinstance(rc, int):
+        return rc
+    names = rc
+    if not names:
+        print("no languages to sweep", file=sys.stderr)
         return 2
 
     anchors = sorted({t["from"] for t in tiers}) if mode == "quick" else None
