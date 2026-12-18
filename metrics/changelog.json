@@ -4,6 +4,25 @@
   "generated_from": "git log",
   "entries": [
     {
+      "id": "lang-rust-spec-v3",
+      "timestamp": "2026-12-17T18:49:21-06:00",
+      "category": "language",
+      "kind": "added",
+      "title": "Native Rust Spec v3 target (langs/rust)",
+      "summary": "Added a native compiled Rust implementation (rustc 1.85, release LTO) of Spec v3 (SIQS + 1LP + Phase 3 uint8 byte sieve and small-prime skipping) under langs/rust, wired into core/langs.json, core/sweep.py (--headline), and the web dashboard. Uses i128 polynomial evaluation and u64/u128 trial-division fast paths with num-bigint arbitrary-precision fallback and sparse exponent vectors while maintaining 100% bit-exact 7-counter parity with Python and C# up through 60-digit semiprimes.",
+      "commit": null,
+      "spec_version": 3,
+      "language": "rust",
+      "highlights": [
+        "Quick headline wall time (21 vectors): Rust 0.3s vs .NET 11 0.7s, PyPy 3.11 1.7s, CPython 3.14 5.9s",
+        "39d median: Rust 29.3 ms vs .NET 11 66.1 ms (2.26x), PyPy 3.11 191.1 ms (6.53x), CPython 3.14 959.2 ms (32.8x)",
+        "Ceiling spot-checks (Rust vs .NET 11, exact 7-counter parity): 45d 161.7 vs 399.6 ms (2.47x), 50d 609.6 vs 1470.2 ms (2.41x), 55d 1277.6 vs 3272.1 ms (2.56x), 60d 5007.5 vs 12070.8 ms (2.41x)",
+        "44/44 conformance PASS on all 9 targets; 21/21 quick + 37/37 valid verify exact parity across all 7 counters",
+        "17/17 Rust unit tests PASS (release), 0 compiler warnings; web dashboard updated with --rt-rust color and verified with vue-tsc + vp build"
+      ],
+      "metrics_commit": null
+    },
+    {
       "id": "spec-v3-phase3-byte-sieve",
       "timestamp": "2026-12-17T17:27:07-06:00",
       "category": "algorithm",

@@ -103,6 +103,7 @@ const FIXED: Record<string, string> = {
   "csharp-net10": "--rt-net10",
   "csharp-net11": "--rt-net11",
   csharp: "--rt-net10", // legacy key: those runs used .NET 10
+  rust: "--rt-rust",
 };
 const PALETTE = ["--c1", "--c2", "--c5", "--c4", "--c7", "--c8", "--c6", "--c3"];
 
