@@ -4,6 +4,24 @@
   "generated_from": "git log",
   "entries": [
     {
+      "id": "python-numpy-target",
+      "timestamp": "2026-12-17T19:19:49-06:00",
+      "category": "language",
+      "kind": "added",
+      "title": "Vectorized NumPy Python Spec v3 target (langs/python-numpy)",
+      "summary": "Added a standalone vectorized NumPy (2.5.5 on CPython 3.13) Spec v3 SIQS + 1LP target alongside stdlib langs/python, using a hybrid strided/bincount uint8 sieve, vectorized Contini Gray-code root updates, and SIMD hit scanning.",
+      "commit": null,
+      "spec_version": 3,
+      "language": "python-numpy",
+      "highlights": [
+        "Quick headline (21/21 solved, 0 parity diffs): Python (NumPy) 1.8 s wall (39d median 242.6 ms) vs CPython 3.14 6.1 s (1,004.1 ms, 4.14x faster) and PyPy 3.11 1.8 s (212.1 ms)",
+        "Ceiling spot-checks vs CPython 3.14 / PyPy 3.11 (exact 7-counter parity): 45d 828.0 ms vs 5,413.7 ms (6.54x) / 1,066.3 ms (1.29x faster than PyPy); 50d 2,599.1 ms vs 12,599.0 ms (4.85x) / 2,413.6 ms",
+        "Hybrid vectorized uint8 sieve: strided C slices for small primes, batched np.bincount for large primes, and SIMD np.flatnonzero threshold scan; in-place vectorized Gray-code root updates",
+        "44/44 conformance PASS across all 11 targets; 9/9 NumPy unit tests + 85/85 stdlib Python unit tests; stdlib langs/python stays 100% pure stdlib"
+      ],
+      "metrics_commit": null
+    },
+    {
       "id": "lang-c-spec-v3",
       "timestamp": "2026-12-17T19:09:56-06:00",
       "category": "language",

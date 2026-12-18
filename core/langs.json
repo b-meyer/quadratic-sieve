@@ -69,6 +69,22 @@
       "install": "uv python install pypy-3.11",
       "notes": "stdlib only; arbitrary precision. Identical langs/python source on every Python runtime (no NumPy / library variants); unit suite: python -m unittest discover -s tests (68 tests)."
     },
+    "python-numpy": {
+      "family": "python",
+      "label": "Python (NumPy)",
+      "runtime": "numpy-3.13",
+      "headline": false,
+      "cwd": "langs/python-numpy",
+      "cmd": [
+        "/usr/bin/python3.13",
+        "-m",
+        "qsp_numpy"
+      ],
+      "env": {
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "notes": "Vectorized NumPy (2.5.5) on CPython 3.13; Spec v3 SIQS + 1LP with hybrid strided/bincount uint8 sieve and vectorized Gray-code root updates. Separate target from stdlib langs/python; 100% 7-counter parity."
+    },
     "csharp-net8": {
       "family": "csharp",
       "label": "C# (.NET 8)",

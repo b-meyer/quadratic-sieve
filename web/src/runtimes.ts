@@ -39,7 +39,7 @@ export const LEGACY_KEYS: Record<string, string> = { python: "python-3.13", csha
 /** Sort key within a family: CPython / .NET by version (3.12 < 3.13, net8 < net11), alternative runtimes (PyPy) after. */
 export function runtimeOrder(name: string): [number, number, number] {
   const rt = langMeta(name).runtime ?? "";
-  const alt = /pypy|graal/i.test(rt) ? 1 : 0;
+  const alt = /pypy|numpy|graal/i.test(rt) ? 1 : 0;
   const m = rt.match(/(\d+)(?:\.(\d+))?/);
   return [alt, m ? Number(m[1]) : Infinity, m?.[2] != null ? Number(m[2]) : 0];
 }
@@ -97,6 +97,7 @@ const FIXED: Record<string, string> = {
   "python-3.13": "--rt-py313",
   "python-3.14": "--rt-py314",
   "python-pypy3": "--rt-pypy",
+  "python-numpy": "--rt-pynumpy",
   python: "--rt-py313", // legacy key: those runs used system CPython 3.13
   "csharp-net8": "--rt-net8",
   "csharp-net9": "--rt-net9",
