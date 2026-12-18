@@ -64,12 +64,25 @@ const representative = computed<RefPoint[]>(() => {
 });
 const repLabel = computed(() => (shown.value.length === 1 ? langLabel(shown.value[0]) : "geomean of " + shown.value.length + " shown series"));
 
-/** Low-N overhead floor: geomean of representative buckets <= 18d, or of the lowest 2 buckets when all are above 18d. */
-const floorMs = computed(() => {
+/**
+ * Regime 1, guard floor (d <= 4): geomean of the representative buckets at <= 4 digits, or NaN when none exist.
+ */
+const guardFloorMs = computed(() => {
+  const g = representative.value.filter((p) => p.digits <= 4);
+  return g.length ? geomean(g.map((p) => p.med)) : NaN;
+});
+
+/**
+ * Regime 2, SIQS setup floor (5 <= d <= 18): excludes the tiny guard buckets so they don't drag the plateau down.
+ * Falls back to the lowest 2 buckets above 4d, then the lowest 2 buckets overall.
+ */
+const setupFloorMs = computed(() => {
   const pts = representative.value;
   if (!pts.length) return NaN;
-  const low = pts.filter((p) => p.digits <= 18);
-  return geomean((low.length ? low : pts.slice(0, 2)).map((p) => p.med));
+  const mid = pts.filter((p) => p.digits >= 5 && p.digits <= 18);
+  if (mid.length) return geomean(mid.map((p) => p.med));
+  const above = pts.filter((p) => p.digits > 4);
+  return geomean((above.length ? above : pts).slice(0, 2).map((p) => p.med));
 });
 
 function halfSteps(lo: number, hi: number): number[] {
@@ -78,10 +91,14 @@ function halfSteps(lo: number, hi: number): number[] {
   return out;
 }
 
-// Curve 1: piecewise theory = max(overhead floor, c * L_N[1/2, 1]), c anchored on the sieve-dominated tail.
+// Curve 1: piecewise theory.
+//  - with guard buckets (d <= 4): flat guard floor -> step up at 5d -> max(setup floor, c * L_N[1/2, 1]);
+//  - otherwise: max(setup floor, c * L_N[1/2, 1]).
+// c is anchored on the sieve-dominated tail.
 const theory = computed(() => {
   const pts = representative.value;
-  if (pts.length < 2 || !(floorMs.value > 0)) return null;
+  const floor = setupFloorMs.value;
+  if (pts.length < 2 || !(floor > 0)) return null;
   const maxD = pts[pts.length - 1].digits;
   let tail = pts.filter((p) => p.digits >= 28);
   let tailLabel = "tail ≥28d";
@@ -89,15 +106,26 @@ const theory = computed(() => {
   const c = geomean(tail.map((p) => p.med / lnShape(p.digits)));
   if (!(c > 0)) return null;
   const [lo, hi] = digitsDomain.value;
-  const curve = halfSteps(lo, hi).map((d) => ({ digits: d, ms: Math.max(floorMs.value, c * lnShape(d)) }));
-  // Knee: where c * L_N crosses the floor (bisection), only meaningful inside the plotted domain.
+  const guard = guardFloorMs.value;
+  const hasGuard = guard > 0 && lo <= 4 && hi >= 5;
+  const upper = (d: number) => Math.max(floor, c * lnShape(d));
+  let curve: { digits: number; ms: number }[];
+  if (hasGuard) {
+    curve = [{ digits: lo, ms: guard }];
+    if (lo < 4) curve.push({ digits: 4, ms: guard });
+    curve.push({ digits: 5, ms: upper(5) }, ...halfSteps(5.5, hi).map((d) => ({ digits: d, ms: upper(d) })));
+  } else {
+    curve = halfSteps(lo, hi).map((d) => ({ digits: d, ms: upper(d) }));
+  }
+  // Knee: where c * L_N crosses the setup floor (bisection), searched from 5d when guard buckets exist.
   let knee: number | null = null;
-  if (c * lnShape(lo) < floorMs.value && c * lnShape(hi) > floorMs.value) {
-    let a = lo, b = hi;
-    for (let i = 0; i < 60; i++) { const m = (a + b) / 2; if (c * lnShape(m) < floorMs.value) a = m; else b = m; }
+  const klo = hasGuard ? Math.max(lo, 5) : lo;
+  if (klo < hi && c * lnShape(klo) < floor && c * lnShape(hi) > floor) {
+    let a = klo, b = hi;
+    for (let i = 0; i < 60; i++) { const m = (a + b) / 2; if (c * lnShape(m) < floor) a = m; else b = m; }
     knee = (a + b) / 2;
   }
-  return { c, tailLabel, knee, curve };
+  return { c, tailLabel, knee, curve, hasGuard, guard, floor };
 });
 
 /** x(d) = sqrt(ln N * ln ln N) for N = 10^d, the exponent of L_N[1/2, alpha]. */
@@ -241,7 +269,7 @@ const ylabel = computed(() => (props.metric === "inner" ? `inner ${timeUnit.valu
     <div class="legend">
       <span v-for="l in shown" :key="l" class="legend-item"><span class="dot" :style="{ background: colors[l] }"></span> {{ langLabel(l) }}</span>
       <span v-for="c in cutoffs" :key="'lg' + c.lang" class="legend-item" style="cursor: default"><b :style="{ color: colors[c.lang] }">✕</b> {{ langLabel(c.lang) }} ceiling: {{ sweep?.languages[c.lang]?.max_digits_solved ?? "?" }}d, timed out at {{ c.digits }}d</span>
-      <span v-if="showTheory && theory" class="legend-item" style="cursor: default" :title="'Representative series: ' + repLabel + ' · floor ' + fmtMs(floorMs)"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--text)" stroke-width="2.4" stroke-dasharray="6 4" /></svg> Theory: piecewise floor → L<sub>N</sub>[½, 1] ({{ theory.tailLabel }}<template v-if="theory.knee != null">, knee ~{{ theory.knee.toFixed(0) }}d</template><template v-else>, no knee in range</template>) · {{ repLabel }}</span>
+      <span v-if="showTheory && theory" class="legend-item" style="cursor: default" :title="'Representative series: ' + repLabel + (theory.hasGuard ? ' · guard floor ' + fmtMs(theory.guard) : '') + ' · setup floor ' + fmtMs(theory.floor)"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--text)" stroke-width="2.4" stroke-dasharray="6 4" /></svg> Theory: <template v-if="theory.hasGuard">guards ≤4d → setup floor</template><template v-else>piecewise floor</template> → L<sub>N</sub>[½, 1] ({{ theory.tailLabel }}<template v-if="theory.knee != null">, knee ~{{ theory.knee.toFixed(0) }}d</template><template v-else>, no knee in range</template>) · {{ repLabel }}</span>
       <span v-if="showFit && fit" class="legend-item" style="cursor: default" :title="'OLS fit of ln(time) = β₀ + α · √(ln N · ln ln N) on ' + fit.n + ' representative points · ' + repLabel"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--accent)" stroke-width="2.8" stroke-dasharray="1.5 4" stroke-linecap="round" /></svg> Best fit: L<sub>N</sub>[½, {{ fit.alpha.toFixed(2) }}] (R² = {{ fit.r2.toFixed(3) }}, ≥{{ fit.start }}d)</span>
     </div>
 
