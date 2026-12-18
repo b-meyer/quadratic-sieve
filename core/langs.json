@@ -30,6 +30,11 @@
       "cwd": "langs/rust",
       "build": "./build.sh all",
       "notes": "Native compiled Rust (release, fat LTO, codegen-units=1); Spec v3 SIQS + 1LP + Phase 3 byte sieve with i128/u64 fast paths. The identical langs/rust/src/*.rs is compiled by every Rust variant (system rustc 1.85, rustup stable, -C target-cpu=native, static musl); './build.sh all' builds each variant whose toolchain / target is installed into bin/qsp-cli-<variant>, each in its own target/variants/<variant> dir."
+    },
+    "go": {
+      "cwd": "langs/go",
+      "build": "./build.sh all",
+      "notes": "Pure Go standard library (math/big), zero external dependencies; Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve. The identical langs/go/main.go is compiled by every Go variant (Go 1.22 .. 1.27 toolchains, Go 1.27 with PGO); './build.sh all' builds each variant whose toolchain is installed into bin/qsp-cli-<variant>."
     }
   },
   "languages": {
@@ -232,17 +237,73 @@
       ],
       "install": "./scripts/setup-runtimes.sh --system   # apt: musl-tools"
     },
-    "go": {
+    "go-1.22": {
+      "family": "go",
+      "label": "Go (1.22)",
+      "runtime": "go-1.22",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-1.22"
+      ],
+      "install": "./scripts/setup-runtimes.sh   # go.dev linux tarball, SHA-256 verified, in ~/.local/share/qsp-runtimes/go-1.22"
+    },
+    "go-1.23": {
+      "family": "go",
+      "label": "Go (1.23)",
+      "runtime": "go-1.23",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-1.23"
+      ],
+      "install": "./scripts/setup-runtimes.sh   # go.dev linux tarball, SHA-256 verified, in ~/.local/share/qsp-runtimes/go-1.23"
+    },
+    "go-1.24": {
+      "family": "go",
+      "label": "Go (1.24)",
+      "runtime": "go-1.24",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-1.24"
+      ],
+      "install": "./scripts/setup-runtimes.sh   # go.dev linux tarball, SHA-256 verified, in ~/.local/share/qsp-runtimes/go-1.24"
+    },
+    "go-1.25": {
+      "family": "go",
+      "label": "Go (1.25)",
+      "runtime": "go-1.25",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-1.25"
+      ],
+      "install": "./scripts/setup-runtimes.sh   # go.dev linux tarball, SHA-256 verified, in ~/.local/share/qsp-runtimes/go-1.25"
+    },
+    "go-1.26": {
+      "family": "go",
+      "label": "Go (1.26)",
+      "runtime": "go-1.26",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-1.26"
+      ],
+      "install": "./scripts/setup-runtimes.sh   # go.dev linux tarball, SHA-256 verified, in ~/.local/share/qsp-runtimes/go-1.26"
+    },
+    "go-1.27": {
       "family": "go",
       "label": "Go (1.27)",
-      "runtime": "go",
+      "runtime": "go-1.27",
       "headline": true,
-      "cwd": "langs/go",
       "cmd": [
-        "./bin/qsp-cli"
-      ],
-      "build": "./build.sh",
-      "notes": "Pure Go standard library (math/big), zero external dependencies; Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve."
+        "./bin/qsp-cli-1.27"
+      ]
+    },
+    "go-1.27-pgo": {
+      "family": "go",
+      "label": "Go (1.27 PGO)",
+      "runtime": "go-1.27-pgo",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-1.27-pgo"
+      ]
     },
     "js-node24": {
       "family": "js",
