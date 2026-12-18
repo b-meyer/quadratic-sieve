@@ -138,6 +138,11 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
         <text :x="x(c.at) + 4" :y="M.t + 24" class="axis-title" style="fill: var(--xfail)">crossover ≈ {{ c.at.toFixed(1) }}d</text>
       </g>
     </svg>
+    <div v-else-if="shown.length === 1" class="empty single">
+      <span class="dot" :style="{ background: colors[shown[0]] }"></span>
+      <b class="mono">{{ langLabel(shown[0]) }}</b> is the only series in this view, so there is nothing to compare it against.
+      Its speed relative to itself is <b>1.00×</b> at every digit count — pick <i>All</i>, <i>Best</i> or <i>Avg</i> to compare runtimes.
+    </div>
     <div v-else class="empty">Need at least two languages with overlapping vectors{{ source === "warm" ? " (python3 core/sweep.py --record)" : "" }}.</div>
 
     <div class="legend" style="flex-direction: column; gap: 4px">
@@ -155,3 +160,6 @@ function onMove(e: MouseEvent) { tip.value.x = e.clientX; tip.value.y = e.client
     </div>
   </div>
 </template>
+<style scoped>
+.empty.single { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+</style>

@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import type { Run } from "../../metrics";
 import { fmtMs, langColors, shortCommit } from "../../metrics";
-import { LEGACY_KEYS, compareRuntimes, familyLabel, langLabel, langMeta, runtimeView, visibleLangs } from "../../runtimes";
+import { LEGACY_KEYS, compareRuntimes, familyLabel, familyMembers, langLabel, langMeta, runtimeView, visibleLangs } from "../../runtimes";
 import { fmtTimeTick, timeUnit } from "../../units";
 import { linearScale, logScale, logTicks, niceTicks, polyline } from "../../chart";
 
@@ -21,7 +21,9 @@ const yScaleMode = ref<"log" | "linear">("log");
 //  - all / family:<f>: one series per runtime target. Legacy "csharp" runs ran .NET 10 and legacy "python" runs ran
 //    system CPython 3.13, so they extend the "csharp-net10" / "python-3.13" series instead of starting separate ones.
 const LEGACY_ALIAS: Record<string, string> = LEGACY_KEYS;
-const familyMode = computed(() => runtimeView.value === "latest");
+// Best and Avg both draw one series per family; Best follows the family's headline target, Avg averages its runtimes.
+const familyMode = computed(() => runtimeView.value === "best" || runtimeView.value === "avg");
+const avgMode = computed(() => runtimeView.value === "avg");
 
 function seriesOf(name: string): string {
   return familyMode.value ? "family:" + langMeta(name).family : LEGACY_ALIAS[name] ?? name;
@@ -30,7 +32,7 @@ function seriesOf(name: string): string {
 /** series key -> the run's target that feeds it (headline target per family in latest mode). */
 function targetsFor(run: Run): Record<string, string> {
   const names = Object.keys(run.languages);
-  const pick = familyMode.value ? visibleLangs(names, "latest") : names;
+  const pick = familyMode.value ? visibleLangs(names, "best") : names;
   const out: Record<string, string> = {};
   for (const n of pick) out[seriesOf(n)] = n;
   return out;
@@ -60,7 +62,10 @@ const colors = computed(() => {
   return Object.fromEntries(langs.value.map((k) => [k, c[newestTarget.value[k] ?? k]]));
 });
 function seriesLabel(k: string): string {
-  return k.startsWith("family:") ? familyLabel(k.slice(7)) : langLabel(k);
+  if (!k.startsWith("family:")) return langLabel(k);
+  const f = k.slice(7);
+  const n = Math.max(0, ...props.runs.map((r) => familyMembers(Object.keys(r.languages), f).length));
+  return familyLabel(f) + (avgMode.value && n > 1 ? " (avg)" : "");
 }
 
 // Semiprime vectors that have a timing in any run, for per-vector tracking.
@@ -73,13 +78,26 @@ const vectorOptions = computed(() => {
 
 const metric = ref<string>("total"); // "total" | vector id
 
-function value(run: Run, series: string): number | null {
-  const target = targetsFor(run)[series];
-  const l = target ? run.languages[target] : undefined;
+function targetValue(run: Run, target: string): number | null {
+  const l = run.languages[target];
   if (!l) return null;
   if (metric.value === "total") return l.inner_ms ?? null;
   const v = l.vectors.find((x) => x.id === metric.value);
   return v?.inner_ms ?? null;
+}
+
+function value(run: Run, series: string): number | null {
+  if (avgMode.value && series.startsWith("family:")) {
+    const members = familyMembers(Object.keys(run.languages), series.slice(7));
+    const vals = members.map((m) => targetValue(run, LEGACY_ALIAS[m] ?? m) ?? targetValue(run, m)).filter((v): v is number => v != null && v > 0);
+    // Legacy runs keyed "python" / "csharp": familyMembers drops them when modern targets exist, so fall back to the alias.
+    if (!vals.length) {
+      for (const [legacy, modern] of Object.entries(LEGACY_ALIAS)) if (langMeta(modern).family === series.slice(7)) { const v = targetValue(run, legacy); if (v != null && v > 0) vals.push(v); }
+    }
+    return vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : null;
+  }
+  const target = targetsFor(run)[series];
+  return target ? targetValue(run, target) : null;
 }
 
 const points = computed(() => {

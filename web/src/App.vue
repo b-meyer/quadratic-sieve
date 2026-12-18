@@ -7,7 +7,6 @@ import ConformanceMatrix from "./components/ConformanceMatrix.vue";
 import VectorTable from "./components/VectorTable.vue";
 import ScalingChart from "./components/charts/ScalingChart.vue";
 import SpeedupRatioChart from "./components/charts/SpeedupRatioChart.vue";
-import StageShareChart from "./components/charts/StageShareChart.vue";
 import HistoryChart from "./components/charts/HistoryChart.vue";
 import AlgorithmPage from "./views/AlgorithmPage.vue";
 import LogPage from "./views/LogPage.vue";
@@ -18,7 +17,8 @@ import { countedFromRun, countedFromSweep, parity } from "./sweepData";
 import { useMetrics } from "./useData";
 import { useTheme } from "./useTheme";
 import type { RuntimeView } from "./runtimes";
-import { familyLabel, multiRuntimeFamilies, registerMeta, runtimeView, setRuntimeView, visibleLangs } from "./runtimes";
+import { allFamilies, familyLabel, familyMembers, familyRepresentative, langLabel, registerMeta, runtimeView, setRuntimeView, underlyingLangs, visibleLangs } from "./runtimes";
+import { geomean, samplesFor } from "./sweepData";
 
 const { runs, loading, error, loadMetrics, sweep, sweepError, loadSweep, quickSweep, loadQuickSweep } = useMetrics();
 const { theme, toggle } = useTheme();
@@ -51,18 +51,52 @@ const allLangs = computed(() => {
 // family / label / runtime / headline from the recorded data (inferred for legacy "python" / "csharp" runs).
 watchEffect(() => registerMeta(runs.value, sweep.value ?? quickSweep.value));
 
-// Runtime view switch: Latest per language (headline target per family) / All runtimes / one family's runtimes.
-const families = computed(() => [...multiRuntimeFamilies(allLangs.value)].sort((a, b) => familyLabel(a).localeCompare(familyLabel(b))));
+// Runtime view switch: Best / Avg / All / one pill per language family (every registered family, single-runtime ones included).
+const families = computed(() => allFamilies(allLangs.value));
 const view = computed<RuntimeView>(() => {
   const v = runtimeView.value;
-  return v.startsWith("family:") && !families.value.includes(v.slice(7)) ? "latest" : v;
+  return v.startsWith("family:") && !families.value.includes(v.slice(7)) ? "best" : v;
 });
-const langs = computed(() => visibleLangs(allLangs.value, view.value));
+
+/**
+ * Best: the fastest runtime of each family on the active source (selected Inner/Wall metric), scored by the geometric
+ * mean time per vector over the >= 12-digit vectors every candidate solved. Families without timings fall back to headline.
+ */
+const bestByFamily = computed<Record<string, string>>(() => {
+  const out: Record<string, string> = {};
+  const data = samplesFor(chartSource.value, allLangs.value, current.value, activeSweep.value);
+  const score = (names: string[]) => {
+    const sets = names.map((n) => new Set((data[n] ?? []).filter((s) => s.digits >= 12).map((s) => s.id)));
+    const common = sets.length ? sets.reduce((a, b) => new Set([...a].filter((x) => b.has(x)))) : new Set<string>();
+    return names.map((n) => {
+      const own = (data[n] ?? []).filter((s) => s.digits >= 12);
+      const used = common.size ? own.filter((s) => common.has(s.id)) : (own.length ? own : data[n] ?? []);
+      return { n, g: used.length ? geomean(used.map((s) => (metric.value === "inner" ? s.inner : s.wall))) : NaN };
+    });
+  };
+  for (const f of families.value) {
+    const members = familyMembers(allLangs.value, f);
+    const scored = score(members).filter((s) => Number.isFinite(s.g)).sort((a, b) => a.g - b.g);
+    const pick = scored[0]?.n ?? familyRepresentative(allLangs.value, f);
+    if (pick) out[f] = pick;
+  }
+  return out;
+});
+const bestOf = (f: string) => bestByFamily.value[f] ?? null;
+/** Series for the charts (Avg: one synthetic avg:<family> key per family). */
+const langs = computed(() => visibleLangs(allLangs.value, view.value, bestOf));
+/** Real runtime targets behind the view (Avg: every target) for Band 3 tables, conformance and health pills. */
+const detailLangs = computed(() => underlyingLangs(allLangs.value, view.value, bestOf));
 const viewTitle = computed(() => {
   if (view.value === "all") return "Every registered runtime target";
-  if (view.value === "latest") return "One headline runtime per language family";
-  return familyLabel(view.value.slice(7)) + " runtimes side by side";
+  if (view.value === "best") return "The fastest runtime of each language family on the active source";
+  if (view.value === "avg") return "One series per language family, averaged across that family's runtimes";
+  return familyLabel(view.value.slice(7)) + " runtime(s) only";
 });
+function familyPillTitle(f: string): string {
+  const m = familyMembers(allLangs.value, f);
+  return m.length > 1 ? familyLabel(f) + " only: its " + m.length + " runtimes side by side (" + m.map(langLabel).join(", ") + ")" : familyLabel(f) + " only: " + m.map(langLabel).join(", ");
+}
 
 function pickLatest() {
   selectedId.value = runs.value.length ? runs.value[runs.value.length - 1].id : null;
@@ -74,7 +108,7 @@ async function refresh() {
 }
 
 // --- Band 1: health & context strip -------------------------------------------------------------
-const stripLangs = computed(() => langs.value.filter((n) => current.value?.languages[n] || activeSweep.value?.languages[n]));
+const stripLangs = computed(() => detailLangs.value.filter((n) => current.value?.languages[n] || activeSweep.value?.languages[n]));
 const targetsTotal = computed(() => allLangs.value.length);
 
 /** Solved / attempted vectors of the active source, worst visible runtime first so a shortfall is visible. */
@@ -117,7 +151,7 @@ const contextPill = computed(() => {
 
 const conformance = computed(() => {
   const run = current.value;
-  const ls = langs.value.filter((n) => run?.languages[n]);
+  const ls = detailLangs.value.filter((n) => run?.languages[n]);
   let pass = 0, total = 0, bad = 0;
   for (const n of ls) {
     const l = run!.languages[n];
@@ -214,7 +248,7 @@ onMounted(async () => {
             <span class="pill mono">Spec v{{ current.spec_version ?? "?" }}</span>
             <button class="pill mono" :class="conformance.ok ? 'ok' : 'bad'" :title="conformance.title" @click="openDeep('conformance')">{{ conformance.ok ? "✓" : "✗" }} {{ conformance.text }}</button>
             <button class="pill mono" :class="parityPill.diffs ? 'warn' : 'ok'" :title="parityPill.title" @click="openDeep('vectors')">{{ parityPill.diffs ? "≠" : "✓" }} {{ parityPill.text }}</button>
-            <span class="pill mono" :title="stripLangs.length + ' of ' + targetsTotal + ' registered runtime targets are visible in this view'">{{ langs.length }} target{{ langs.length === 1 ? "" : "s" }}<template v-if="langs.length !== targetsTotal"> of {{ targetsTotal }}</template></span>
+            <span class="pill mono" :title="stripLangs.length + ' of ' + targetsTotal + ' registered runtime targets are visible in this view'"><template v-if="view === 'avg'">{{ langs.length }} famil{{ langs.length === 1 ? "y" : "ies" }} · avg of {{ detailLangs.length }} targets</template><template v-else>{{ langs.length }} target{{ langs.length === 1 ? "" : "s" }}<template v-if="langs.length !== targetsTotal"> of {{ targetsTotal }}</template></template></span>
             <span class="spacer"></span>
             <span class="mono run-meta" :title="current.git_subject ?? ''">run {{ shortCommit(current.git_commit) }} · {{ fmtDate(current.recorded_at) }}</span>
           </div>
@@ -223,9 +257,10 @@ onMounted(async () => {
             <div class="controls">
               <span class="label">View</span>
               <div class="control-group" :title="viewTitle">
-                <button :class="{ active: view === 'latest' }" title="One headline runtime per language (core/langs.json headline: true)" @click="setRuntimeView('latest')">Latest</button>
-                <button :class="{ active: view === 'all' }" title="Every registered runtime target" @click="setRuntimeView('all')">All</button>
-                <button v-for="f in families" :key="f" :class="{ active: view === 'family:' + f }" :title="familyLabel(f) + ' runtimes only; speed-up baseline = oldest runtime'" @click="setRuntimeView(('family:' + f) as RuntimeView)">{{ familyLabel(f) }}</button>
+                <button :class="{ active: view === 'best' }" :title="'Best: the single fastest runtime of each language family on the active source (' + Object.values(bestByFamily).map(langLabel).join(', ') + ')'" @click="setRuntimeView('best')">Best</button>
+                <button :class="{ active: view === 'avg' }" title="Avg: one series per language family, averaged across all runtimes of that family (single-runtime families show that runtime)" @click="setRuntimeView('avg')">Avg</button>
+                <button :class="{ active: view === 'all' }" title="All: every registered runtime target" @click="setRuntimeView('all')">All</button>
+                <button v-for="f in families" :key="f" :class="{ active: view === 'family:' + f }" :title="familyPillTitle(f)" @click="setRuntimeView(('family:' + f) as RuntimeView)">{{ familyLabel(f) }}</button>
               </div>
               <div class="spacer"></div>
               <span class="label">Source</span>
@@ -283,10 +318,12 @@ onMounted(async () => {
             </div>
 
             <div v-if="deepOpen" class="deep-body embedded">
-              <VectorTable v-if="deepTab === 'vectors'" :run="current" :sweep="activeSweep" :langs="langs" :initial-source="source === 'cold' ? 'conf' : 'sweep'" />
+              <div v-if="deepTab === 'vectors' && view === 'avg'" class="card-sub mono avg-note">Avg view: the tables list every runtime target behind the family averages.</div>
+              <VectorTable v-if="deepTab === 'vectors'" :run="current" :sweep="activeSweep" :langs="detailLangs" :initial-source="source === 'cold' ? 'conf' : 'sweep'" />
               <template v-else-if="deepTab === 'conformance'">
                 <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
-                <ConformanceMatrix :run="current" :langs="langs" />
+                <div v-if="view === 'avg'" class="card-sub mono avg-note">Avg view: the matrix lists every runtime target behind the family averages.</div>
+                <ConformanceMatrix :run="current" :langs="detailLangs" />
               </template>
               <template v-else>
                 <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
