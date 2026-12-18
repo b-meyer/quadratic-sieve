@@ -172,7 +172,7 @@
       "build": "./build.sh",
       "notes": "Pure Go standard library (math/big), zero external dependencies; Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve."
     },
-    "js": {
+    "js-node24": {
       "family": "js",
       "label": "JavaScript (Node.js 24)",
       "runtime": "node-24",

@@ -113,7 +113,8 @@ const FIXED: Record<string, string> = {
   rust: "--rt-rust",
   c: "--rt-c",
   go: "--rt-go",
-  js: "--rt-js",
+  js: "--rt-js", // recorded runs before the js -> js-node24 rename
+  "js-node24": "--rt-js",
 };
 /** Families drawn in one fixed colour; extra runtimes of these families inherit it (see colorFor). */
 const FAMILY_FIXED: Record<string, string> = { js: "--rt-js", go: "--rt-go", rust: "--rt-rust", c: "--rt-c" };
