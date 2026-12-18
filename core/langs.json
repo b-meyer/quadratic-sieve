@@ -25,6 +25,11 @@
       "cwd": "langs/c",
       "build": "./build.sh all",
       "notes": "Native compiled zero-dependency C17 (-O3 -flto); Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve with Granlund-Montgomery exact divisibility and i128/u64 fast paths. The identical langs/c/src/*.c is compiled by every C variant (GCC 14, GCC 14 -march=native, Clang, static musl); './build.sh all' builds each variant whose compiler is installed into bin/qsp-cli-<variant>."
+    },
+    "rust": {
+      "cwd": "langs/rust",
+      "build": "./build.sh all",
+      "notes": "Native compiled Rust (release, fat LTO, codegen-units=1); Spec v3 SIQS + 1LP + Phase 3 byte sieve with i128/u64 fast paths. The identical langs/rust/src/*.rs is compiled by every Rust variant (system rustc 1.85, rustup stable, -C target-cpu=native, static musl); './build.sh all' builds each variant whose toolchain / target is installed into bin/qsp-cli-<variant>, each in its own target/variants/<variant> dir."
     }
   },
   "languages": {
@@ -141,17 +146,53 @@
       ],
       "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'. Same QSP.Core build multi-targeted to net11.0 (QSP.Cli TargetFrameworks net8.0;net9.0;net10.0;net11.0)."
     },
-    "rust": {
+    "rust-1.85": {
       "family": "rust",
       "label": "Rust (1.85)",
       "runtime": "rustc-1.85",
-      "headline": true,
-      "cwd": "langs/rust",
+      "headline": false,
       "cmd": [
-        "./target/release/qsp-cli"
+        "./bin/qsp-cli-1.85"
+      ]
+    },
+    "rust-1.85-native": {
+      "family": "rust",
+      "label": "Rust (1.85 native)",
+      "runtime": "rustc-1.85-native",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-1.85-native"
+      ]
+    },
+    "rust-1.100": {
+      "family": "rust",
+      "label": "Rust (1.100)",
+      "runtime": "rustc-1.100",
+      "headline": true,
+      "cmd": [
+        "./bin/qsp-cli-1.100"
       ],
-      "build": "./build.sh",
-      "notes": "Native compiled Rust (rustc 1.85, release LTO); Spec v3 SIQS + 1LP + Phase 3 byte sieve with i128/u64 fast paths."
+      "install": "./scripts/setup-runtimes.sh   # rustup stable in ~/.rustup + ~/.cargo"
+    },
+    "rust-1.100-native": {
+      "family": "rust",
+      "label": "Rust (1.100 native)",
+      "runtime": "rustc-1.100-native",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-1.100-native"
+      ],
+      "install": "./scripts/setup-runtimes.sh   # rustup stable in ~/.rustup + ~/.cargo"
+    },
+    "rust-musl": {
+      "family": "rust",
+      "label": "Rust (musl)",
+      "runtime": "rustc-musl",
+      "headline": false,
+      "cmd": [
+        "./bin/qsp-cli-musl"
+      ],
+      "install": "./scripts/setup-runtimes.sh   # rustup stable + target x86_64-unknown-linux-musl"
     },
     "c-gcc14": {
       "family": "c",

@@ -8,7 +8,7 @@ cd "$ROOT"
 
 # One family per line: family|compiler probe|build command (run in the family's cwd)
 FAMILIES="c|gcc|./build.sh all
-rust|cargo|./build.sh
+rust|cargo|./build.sh all
 go|go|./build.sh
 csharp|dotnet|./build.sh"
 
