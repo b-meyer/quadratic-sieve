@@ -17,7 +17,8 @@ const plotH = H - M.t - M.b;
 
 const yMode = ref<"log" | "linear">("log");
 const showBand = ref(false);
-const showRef = ref(true);
+const showTheory = ref(true);
+const showFit = ref(true);
 const colors = computed(() => langColors(props.langs));
 
 const data = computed(() => samplesFor(props.source, props.langs, props.run, props.sweep));
@@ -50,15 +51,83 @@ const range = computed(() => {
   return Number.isFinite(lo) ? { lo, hi } : { lo: 0.001, hi: 1 };
 });
 
-// L_N[1/2,1] shape, anchored on the fastest language's geometric mean so only the *slope* is compared.
-const refCurve = computed(() => {
-  if (!shown.value.length) return null;
-  const gm = shown.value.map((l) => ({ l, gm: geomean(series.value[l].map((b) => b.med)) })).sort((a, b) => a.gm - b.gm)[0];
-  const pts = series.value[gm.l];
-  const c = geomean(pts.map((b) => b.med / lnShape(b.digits)));
-  const lo = digitsDomain.value[0], hi = digitsDomain.value[1];
-  const ds = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
-  return { anchor: gm.l, pts: ds.map((d) => ({ digits: d, ms: c * lnShape(d) })) };
+interface RefPoint { digits: number; med: number }
+
+/**
+ * Representative series of the currently shown data: the single shown series' bucket medians, or, with several
+ * series, the per-digit geometric mean of the bucket medians of the shown series that have that digit.
+ */
+const representative = computed<RefPoint[]>(() => {
+  const by = new Map<number, number[]>();
+  for (const l of shown.value) for (const b of series.value[l]) if (b.med > 0) (by.get(b.digits) ?? by.set(b.digits, []).get(b.digits)!).push(b.med);
+  return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([digits, v]) => ({ digits, med: geomean(v) }));
+});
+const repLabel = computed(() => (shown.value.length === 1 ? langLabel(shown.value[0]) : "geomean of " + shown.value.length + " shown series"));
+
+/** Low-N overhead floor: geomean of representative buckets <= 18d, or of the lowest 2 buckets when all are above 18d. */
+const floorMs = computed(() => {
+  const pts = representative.value;
+  if (!pts.length) return NaN;
+  const low = pts.filter((p) => p.digits <= 18);
+  return geomean((low.length ? low : pts.slice(0, 2)).map((p) => p.med));
+});
+
+function halfSteps(lo: number, hi: number): number[] {
+  const out: number[] = [];
+  for (let d = lo; d <= hi + 1e-9; d += 0.5) out.push(Math.round(d * 2) / 2);
+  return out;
+}
+
+// Curve 1: piecewise theory = max(overhead floor, c * L_N[1/2, 1]), c anchored on the sieve-dominated tail.
+const theory = computed(() => {
+  const pts = representative.value;
+  if (pts.length < 2 || !(floorMs.value > 0)) return null;
+  const maxD = pts[pts.length - 1].digits;
+  let tail = pts.filter((p) => p.digits >= 28);
+  let tailLabel = "tail ≥28d";
+  if (maxD < 28 || tail.length < 2) { tail = pts.slice(-3); tailLabel = "top " + tail.length + " buckets"; }
+  const c = geomean(tail.map((p) => p.med / lnShape(p.digits)));
+  if (!(c > 0)) return null;
+  const [lo, hi] = digitsDomain.value;
+  const curve = halfSteps(lo, hi).map((d) => ({ digits: d, ms: Math.max(floorMs.value, c * lnShape(d)) }));
+  // Knee: where c * L_N crosses the floor (bisection), only meaningful inside the plotted domain.
+  let knee: number | null = null;
+  if (c * lnShape(lo) < floorMs.value && c * lnShape(hi) > floorMs.value) {
+    let a = lo, b = hi;
+    for (let i = 0; i < 60; i++) { const m = (a + b) / 2; if (c * lnShape(m) < floorMs.value) a = m; else b = m; }
+    knee = (a + b) / 2;
+  }
+  return { c, tailLabel, knee, curve };
+});
+
+/** x(d) = sqrt(ln N * ln ln N) for N = 10^d, the exponent of L_N[1/2, alpha]. */
+function lx(d: number): number {
+  const lnN = d * Math.LN10;
+  return Math.sqrt(lnN * Math.log(lnN));
+}
+
+// Curve 2: empirical best fit ln(ms) = b0 + alpha * x(d) (OLS) on the sieve-dominated tail of the representative series.
+const fit = computed(() => {
+  const pts = representative.value;
+  let start = 24;
+  let sel = pts.filter((p) => p.digits >= 24);
+  if (sel.length < 3) { start = 12; sel = pts.filter((p) => p.digits >= 12); }
+  if (sel.length < 3) { start = pts[0]?.digits ?? 0; sel = pts; }
+  if (sel.length < 2) return null;
+  const xs = sel.map((p) => lx(p.digits)), ys = sel.map((p) => Math.log(p.med));
+  const n = sel.length;
+  const mx = xs.reduce((a, v) => a + v, 0) / n, my = ys.reduce((a, v) => a + v, 0) / n;
+  let sxx = 0, sxy = 0, syy = 0;
+  for (let i = 0; i < n; i++) { sxx += (xs[i] - mx) ** 2; sxy += (xs[i] - mx) * (ys[i] - my); syy += (ys[i] - my) ** 2; }
+  if (!(sxx > 0)) return null;
+  const alpha = sxy / sxx, b0 = my - alpha * mx;
+  let sse = 0;
+  for (let i = 0; i < n; i++) sse += (ys[i] - (b0 + alpha * xs[i])) ** 2;
+  const r2 = syy > 0 ? 1 - sse / syy : 1;
+  const hi = digitsDomain.value[1];
+  const from = Math.max(start, digitsDomain.value[0]);
+  const curve = halfSteps(from, hi).map((d) => ({ digits: d, ms: Math.exp(b0 + alpha * lx(d)) }));
+  return { alpha, r2, start, n, curve };
 });
 
 const x = computed(() => linearScale(digitsDomain.value[0], digitsDomain.value[1], M.l, W - M.r));
@@ -128,7 +197,8 @@ const ylabel = computed(() => (props.metric === "inner" ? `inner ${timeUnit.valu
           <button :class="{ active: yMode === 'linear' }" @click="yMode = 'linear'">Linear</button>
         </div>
         <button :class="{ active: showBand }" @click="showBand = !showBand">Min–max band</button>
-        <button :class="{ active: showRef }" title="exp(√(ln N · ln ln N)), anchored to the fastest language" @click="showRef = !showRef">L<sub>N</sub>[½, 1] shape</button>
+        <button :class="{ active: showTheory }" title="Piecewise theory: low-N overhead floor, then c · L_N[½, 1] anchored on the sieve-dominated tail of the shown data" @click="showTheory = !showTheory">Theory (piecewise)</button>
+        <button :class="{ active: showFit }" title="Empirical best fit L_N[½, α]: OLS regression of ln(time) on √(ln N · ln ln N) over the tail of the shown data" @click="showFit = !showFit">Best fit</button>
       </div>
     </div>
 
@@ -141,7 +211,8 @@ const ylabel = computed(() => (props.metric === "inner" ? `inner ${timeUnit.valu
       <line class="axis-line" :x1="M.l" :x2="M.l" :y1="M.t" :y2="M.t + plotH" />
       <line class="axis-line" :x1="M.l" :x2="W - M.r" :y1="M.t + plotH" :y2="M.t + plotH" />
 
-      <polyline v-if="showRef && refCurve" :points="polyline(refCurve.pts.map((p) => [x(p.digits), y(Math.max(p.ms, yLo))]))" fill="none" stroke="var(--text-faint)" stroke-width="1.6" stroke-dasharray="5 4" />
+      <polyline v-if="showTheory && theory" :points="polyline(theory.curve.map((p) => [x(p.digits), y(Math.max(p.ms, yLo))]))" fill="none" stroke="var(--text-faint)" stroke-width="1.6" stroke-dasharray="5 4" />
+      <polyline v-if="showFit && fit" :points="polyline(fit.curve.map((p) => [x(p.digits), y(Math.max(p.ms, yLo))]))" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-dasharray="2 3" opacity="0.85" stroke-linecap="round" />
       <g v-for="c in cutoffs" :key="'co' + c.lang">
         <line :x1="x(c.digits)" :x2="x(c.digits)" :y1="M.t" :y2="M.t + plotH" :stroke="colors[c.lang]" stroke-width="1" stroke-dasharray="2 4" opacity="0.7" />
         <text :x="x(c.digits)" :y="y(timeoutS * 1000) + 5" text-anchor="middle" :style="{ fill: colors[c.lang], fontSize: '15px', fontWeight: 700, cursor: 'help' }" @mouseenter="onCutoff($event, c)">✕</text>
@@ -157,7 +228,8 @@ const ylabel = computed(() => (props.metric === "inner" ? `inner ${timeUnit.valu
     <div class="legend">
       <span v-for="l in shown" :key="l" class="legend-item"><span class="dot" :style="{ background: colors[l] }"></span> {{ langLabel(l) }}</span>
       <span v-for="c in cutoffs" :key="'lg' + c.lang" class="legend-item" style="cursor: default"><b :style="{ color: colors[c.lang] }">✕</b> {{ langLabel(c.lang) }} ceiling: {{ sweep?.languages[c.lang]?.max_digits_solved ?? "?" }}d, timed out at {{ c.digits }}d</span>
-      <span v-if="showRef && refCurve" class="legend-item"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--text-faint)" stroke-width="1.6" stroke-dasharray="5 4" /></svg> L<sub>N</sub>[½,1] shape · anchored to {{ langLabel(refCurve.anchor) }}</span>
+      <span v-if="showTheory && theory" class="legend-item" style="cursor: default" :title="'Representative series: ' + repLabel + ' · floor ' + fmtMs(floorMs)"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--text-faint)" stroke-width="1.6" stroke-dasharray="5 4" /></svg> Theory: piecewise floor → L<sub>N</sub>[½, 1] ({{ theory.tailLabel }}<template v-if="theory.knee != null">, knee ~{{ theory.knee.toFixed(0) }}d</template><template v-else>, no knee in range</template>) · {{ repLabel }}</span>
+      <span v-if="showFit && fit" class="legend-item" style="cursor: default" :title="'OLS fit of ln(time) = β₀ + α · √(ln N · ln ln N) on ' + fit.n + ' representative points · ' + repLabel"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--accent)" stroke-width="2.2" stroke-dasharray="2 3" /></svg> Best fit: L<sub>N</sub>[½, {{ fit.alpha.toFixed(2) }}] (R² = {{ fit.r2.toFixed(3) }}, ≥{{ fit.start }}d)</span>
     </div>
 
     <div v-if="tip.show" class="tooltip" :style="tipStyle">
