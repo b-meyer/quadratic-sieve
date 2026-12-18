@@ -136,6 +136,18 @@
       },
       "build": "dotnet build QSP.sln -c Release",
       "notes": "reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer. Build with 'dotnet build QSP.sln -c Release' before verifying; unit suite is 'dotnet test'. Same QSP.Core build multi-targeted to net11.0 (QSP.Cli TargetFrameworks net8.0;net9.0;net10.0;net11.0)."
+    },
+    "rust": {
+      "family": "rust",
+      "label": "Rust (1.85)",
+      "runtime": "rustc-1.85",
+      "headline": true,
+      "cwd": "langs/rust",
+      "cmd": [
+        "./target/release/qsp-cli"
+      ],
+      "build": "cargo build --release",
+      "notes": "Native compiled Rust (rustc 1.85, release LTO); Spec v3 SIQS + 1LP + Phase 3 byte sieve with i128/u64 fast paths."
     }
   }
 }

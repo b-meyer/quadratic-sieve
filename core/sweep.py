@@ -110,7 +110,7 @@ QUICK_TIMEOUT = 6.0
 FULL_TIMEOUT = 40.0
 # --headline: the latest / distinct runtime per implementation (CPython 3.14, PyPy 3.11, .NET 11). Not the same set as
 # the dashboard's langs.json 'headline' flag (one target per family: python-3.14 + csharp-net11 only), so it is listed here.
-HEADLINE_LANGS = ("python-3.14", "python-pypy3", "csharp-net11")
+HEADLINE_LANGS = ("python-3.14", "python-pypy3", "csharp-net11", "rust")
 
 
 # --- vector generation ---------------------------------------------------------------------------
