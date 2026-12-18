@@ -113,8 +113,12 @@ const FIXED: Record<string, string> = {
   rust: "--rt-rust",
   c: "--rt-c",
   go: "--rt-go",
-  js: "--rt-js",
+  js: "--rt-js", // recorded runs before the js -> js-node24 rename
+  "js-node24": "--rt-js",
 };
+/** Families drawn in one fixed colour; extra runtimes of these families inherit it (see colorFor). */
+const FAMILY_FIXED: Record<string, string> = { js: "--rt-js", go: "--rt-go", rust: "--rt-rust", c: "--rt-c" };
+
 const PALETTE = ["--c1", "--c2", "--c5", "--c4", "--c7", "--c8", "--c6", "--c3"];
 
 export function colorFor(names: string[], name: string): string {
@@ -125,6 +129,9 @@ export function colorFor(names: string[], name: string): string {
     if (rep) return colorFor(known, rep);
   }
   if (FIXED[name]) return `var(${FIXED[name]})`;
+  // Additional runtimes of a single-colour family (js-bun, js-deno, ...) share the family's fixed hue.
+  const fam = FAMILY_FIXED[langMeta(name).family];
+  if (fam) return `var(${fam})`;
   const others = names.filter((n) => !FIXED[n]);
   const i = Math.max(0, others.indexOf(name));
   return `var(${PALETTE[i % PALETTE.length]})`;

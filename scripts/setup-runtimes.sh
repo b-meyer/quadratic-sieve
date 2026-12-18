@@ -4,12 +4,17 @@
 #   ./scripts/setup-runtimes.sh --check    # report every registered target: available?, where its runtime lives
 #                                         # (persistent = under $HOME, survives a box reimage; ephemeral = on /)
 #   ./scripts/setup-runtimes.sh           # user-space setup (no sudo): uv Pythons + the python-numpy venv
+#                                         # + JavaScript runtimes (Node.js 20 / 22 LTS, Bun, Deno)
 #   ./scripts/setup-runtimes.sh --system  # also install apt-only compilers (clang, musl-tools) via sudo apt-get
 #
 # Persistent user-space locations used here:
 #   ~/.local/share/uv/python/          CPython 3.12 / 3.14, PyPy 3.11 (uv python install)
 #   ~/.local/share/qsp-venvs/numpy     python-numpy venv (uv venv + numpy), shared by every worktree
 #   ~/.dotnet                          .NET SDK + runtimes 8..11
+#   ~/.local/share/qsp-runtimes/node-20  Node.js 20 LTS (nodejs.org linux tarball, SHA-256 verified)
+#   ~/.local/share/qsp-runtimes/node-22  Node.js 22 LTS (nodejs.org linux tarball, SHA-256 verified)
+#   ~/.bun/bin/bun                     Bun (GitHub release zip)
+#   ~/.deno/bin/deno                   Deno (dl.deno.land release zip)
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -26,6 +31,16 @@ NUMPY_VENV="${QSP_NUMPY_VENV:-$HOME/.local/share/qsp-venvs/numpy}"
 NUMPY_PYTHON="${QSP_NUMPY_PYTHON:-cpython-3.13}"
 UV_PYTHONS="cpython-3.12 cpython-3.13 cpython-3.14 pypy-3.11"   # cpython-3.13 backs the python-numpy venv
 APT_COMPILERS="clang musl-tools"
+
+tool_label() {
+  case "$1" in
+    */qsp-runtimes/node-20/*) echo node-20 ;;
+    */qsp-runtimes/node-22/*) echo node-22 ;;
+    */.bun/bin/bun) echo bun ;;
+    */.deno/bin/deno) echo deno ;;
+    *) echo "$1" ;;
+  esac
+}
 
 report() {
   python3 - <<'PY'
@@ -53,13 +68,15 @@ print(f"summary: {counts['persistent']} persistent (/home/box or /workspace), {c
 PY
   echo
   echo "tools:"
-  for t in uv gcc clang musl-gcc cargo rustc go node dotnet python3.13; do
+  for t in uv gcc clang musl-gcc cargo rustc go node dotnet python3.13 \
+           "$HOME/.local/share/qsp-runtimes/node-20/bin/node" "$HOME/.local/share/qsp-runtimes/node-22/bin/node" \
+           "$HOME/.bun/bin/bun" "$HOME/.deno/bin/deno"; do
     p="$(command -v "$t" 2>/dev/null || true)"
     if [ -n "$p" ]; then
       case "$(readlink -f "$p")" in "$HOME"/*) s=persistent ;; *) s=ephemeral ;; esac
-      printf '  %-11s %-10s %s\n' "$t" "$s" "$p"
+      printf '  %-11s %-10s %s\n' "$(tool_label "$t")" "$s" "$p"
     else
-      printf '  %-11s %-10s %s\n' "$t" "missing" "-"
+      printf '  %-11s %-10s %s\n' "$(tool_label "$t")" "missing" "-"
     fi
   done
 }
@@ -104,6 +121,77 @@ if "$NUMPY_VENV/bin/python" -c "import numpy" >/dev/null 2>&1; then
   echo "  numpy present ($("$NUMPY_VENV/bin/python" -c 'import numpy; print(numpy.__version__)'))"
 else
   uv pip install --python "$NUMPY_VENV/bin/python" numpy
+fi
+
+# --- JavaScript runtimes (persistent, user-space; no apt) --------------------------------------
+NODE_RUNTIMES_DIR="${QSP_NODE_RUNTIMES_DIR:-$HOME/.local/share/qsp-runtimes}"
+DL_DIR="$HOME/.cache/qsp-runtime-downloads"
+case "$(uname -m)" in
+  x86_64|amd64) NODE_ARCH=x64; BUN_ARCH=x64; DENO_ARCH=x86_64 ;;
+  aarch64|arm64) NODE_ARCH=arm64; BUN_ARCH=aarch64; DENO_ARCH=aarch64 ;;
+  *) NODE_ARCH=""; BUN_ARCH=""; DENO_ARCH="" ;;
+esac
+
+fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }
+
+install_node_lts() {  # install_node_lts <major>: latest v<major>.x tarball from nodejs.org, verified against SHASUMS256.txt
+  major="$1"; dest="$NODE_RUNTIMES_DIR/node-$major"
+  if [ -x "$dest/bin/node" ]; then
+    echo "  node-$major: present ($("$dest/bin/node" --version) at $dest/bin/node)"
+    return 0
+  fi
+  base="https://nodejs.org/dist/latest-v$major.x"
+  mkdir -p "$DL_DIR"
+  fetch "$base/SHASUMS256.txt" "$DL_DIR/SHASUMS-node$major.txt" || { echo "  node-$major: cannot fetch $base/SHASUMS256.txt" >&2; return 1; }
+  file="$(awk -v a="linux-$NODE_ARCH.tar.gz" '$2 ~ a"$" {print $2; exit}' "$DL_DIR/SHASUMS-node$major.txt")"
+  [ -n "$file" ] || { echo "  node-$major: no linux-$NODE_ARCH tarball listed" >&2; return 1; }
+  echo "  node-$major: installing $file"
+  fetch "$base/$file" "$DL_DIR/$file"
+  ( cd "$DL_DIR" && grep " $file\$" "SHASUMS-node$major.txt" | sha256sum -c --quiet - ) || { echo "  node-$major: SHA-256 mismatch" >&2; return 1; }
+  tmp="$(mktemp -d "$NODE_RUNTIMES_DIR/.dl-XXXXXX")"
+  tar -xzf "$DL_DIR/$file" -C "$tmp"
+  rm -rf "$dest"; mv "$tmp/${file%.tar.gz}" "$dest"; rm -rf "$tmp" "$DL_DIR/$file"
+  echo "  node-$major: installed $("$dest/bin/node" --version) at $dest/bin/node"
+}
+
+install_bun() {
+  dest="$HOME/.bun/bin/bun"
+  if [ -x "$dest" ]; then echo "  bun: present ($("$dest" --version) at $dest)"; return 0; fi
+  command -v unzip >/dev/null 2>&1 || { echo "  bun: unzip not found" >&2; return 1; }
+  tag="$(curl -fsSL --retry 3 https://api.github.com/repos/oven-sh/bun/releases/latest | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1)"
+  [ -n "$tag" ] || { echo "  bun: cannot resolve the latest release" >&2; return 1; }
+  zip="bun-linux-$BUN_ARCH.zip"
+  echo "  bun: installing $tag $zip"
+  mkdir -p "$DL_DIR"; tmp="$(mktemp -d "$DL_DIR/bun-XXXXXX")"
+  fetch "https://github.com/oven-sh/bun/releases/download/$tag/$zip" "$tmp/$zip"
+  unzip -qo "$tmp/$zip" -d "$tmp"
+  mkdir -p "$(dirname "$dest")"; install -m 755 "$tmp/bun-linux-$BUN_ARCH/bun" "$dest"; rm -rf "$tmp"
+  echo "  bun: installed $("$dest" --version) at $dest"
+}
+
+install_deno() {
+  dest="$HOME/.deno/bin/deno"
+  if [ -x "$dest" ]; then echo "  deno: present ($("$dest" --version | head -1) at $dest)"; return 0; fi
+  command -v unzip >/dev/null 2>&1 || { echo "  deno: unzip not found" >&2; return 1; }
+  ver="$(curl -fsSL --retry 3 https://dl.deno.land/release-latest.txt | tr -d '[:space:]')"
+  zip="deno-$DENO_ARCH-unknown-linux-gnu.zip"
+  echo "  deno: installing $ver $zip"
+  mkdir -p "$DL_DIR"; tmp="$(mktemp -d "$DL_DIR/deno-XXXXXX")"
+  fetch "https://dl.deno.land/release/$ver/$zip" "$tmp/$zip"
+  unzip -qo "$tmp/$zip" -d "$tmp"
+  mkdir -p "$(dirname "$dest")"; install -m 755 "$tmp/deno" "$dest"; rm -rf "$tmp"
+  echo "  deno: installed $("$dest" --version | head -1) at $dest"
+}
+
+echo "== JavaScript runtimes (Node.js 20 / 22 LTS, Bun, Deno) =="
+if [ -z "$NODE_ARCH" ]; then
+  echo "  unsupported architecture $(uname -m); install Node.js / Bun / Deno manually" >&2
+else
+  mkdir -p "$NODE_RUNTIMES_DIR"
+  install_node_lts 20 || true
+  install_node_lts 22 || true
+  install_bun || true
+  install_deno || true
 fi
 
 if [ "$MODE" = system ]; then
