@@ -56,7 +56,7 @@ impl Profile {
     }
 
     pub fn stage_ms_tuple(&self) -> (f64, f64, f64, f64, f64) {
-        let to_ms = |ns: u64| ((ns as f64 / 1e6) * 10_000.0).round() / 10_000.0;
+        let to_ms = |ns: u64| ((ns as f64 / 1e6) * 1_000_000.0).round() / 1_000_000.0;
         (
             to_ms(self.guards_ns),
             to_ms(self.factor_base_ns),

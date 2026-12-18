@@ -384,7 +384,7 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
                 stats = out.get("stats") or {}
                 row.update(
                     status="ok" if err is None else "failed", error=err,
-                    elapsed_ms=out.get("elapsed_ms"), wall_ms=round(wall_ms, 3),
+                    elapsed_ms=out.get("elapsed_ms"), wall_ms=round(wall_ms, 6),
                     stage_ms=stats.get("stage_ms"), counters=stats.get("counters"),
                 )
                 print(f"  {d:>2}d {vec['id']:<14} {row['status']:6} inner {out.get('elapsed_ms')} ms", flush=True)
@@ -395,7 +395,7 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
 
 
 def _spread(values: list[float]) -> dict:
-    return {"median": round(statistics.median(values), 4), "mean": round(statistics.fmean(values), 4), "min": round(min(values), 4), "max": round(max(values), 4)}
+    return {"median": round(statistics.median(values), 6), "mean": round(statistics.fmean(values), 6), "min": round(min(values), 6), "max": round(max(values), 6)}
 
 
 def aggregate(results: list[dict], tiers: list[dict]) -> list[dict]:
@@ -431,8 +431,8 @@ def aggregate(results: list[dict], tiers: list[dict]) -> list[dict]:
             b.update(sample_count=len(ok), trimmed=trim, trimmed_count=len(kept), trimmed_ids=[r["id"] for r in dropped])
             b["elapsed_ms"] = _spread([r["elapsed_ms"] for r in kept])
             b["wall_ms"] = _spread([r["wall_ms"] for r in kept])
-            b["stage_ms_sum"] = {s: round(sum(r["stage_ms"][s] for r in kept), 4) for s in STAGES}
-            b["stage_ms_median"] = {s: round(statistics.median(r["stage_ms"][s] for r in kept), 4) for s in STAGES}
+            b["stage_ms_sum"] = {s: round(sum(r["stage_ms"][s] for r in kept), 6) for s in STAGES}
+            b["stage_ms_median"] = {s: round(statistics.median(r["stage_ms"][s] for r in kept), 6) for s in STAGES}
             b["counters_median"] = {c: statistics.median(r["counters"][c] for r in kept) for c in COUNTERS}
         buckets.append(b)
     return buckets

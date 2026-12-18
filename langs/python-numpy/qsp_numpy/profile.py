@@ -39,7 +39,7 @@ class Profile:
         self.polys = 0
 
     def stage_ms(self) -> dict[str, float]:
-        return {s: round(self.ns[s] / 1e6, 4) for s in STAGES}
+        return {s: round(self.ns[s] / 1e6, 6) for s in STAGES}
 
     def counters(self) -> dict[str, int]:
         return {

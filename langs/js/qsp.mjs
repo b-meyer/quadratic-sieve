@@ -231,7 +231,7 @@ class Profile {
   toStats() {
     const round = (v, d) => Number(v.toFixed(d));
     return {
-      stage_ms: Object.fromEntries(STAGES.map((s) => [s, round(this.ms[s], 4)])),
+      stage_ms: Object.fromEntries(STAGES.map((s) => [s, round(this.ms[s], 6)])),
       counters: {
         B: this.B,
         fb_size: this.fb_size,
@@ -842,7 +842,7 @@ export function solve(raw) {
         status: p === 1n || q === 1n ? "prime" : "factored",
         p: p.toString(),
         q: q.toString(),
-        elapsed_ms: Number(elapsed.toFixed(3)),
+        elapsed_ms: Number(elapsed.toFixed(6)),
         stats: prof.toStats(),
       },
       0,

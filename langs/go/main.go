@@ -1198,14 +1198,14 @@ func solve(raw string) (string, int) {
 		}{n.String(), "failed", ferr.Error()})
 		return string(b), 1
 	}
-	elapsed := roundTo(float64(time.Since(start).Nanoseconds())/1e6, 3)
+	elapsed := roundTo(float64(time.Since(start).Nanoseconds())/1e6, 6)
 	status := "factored"
 	if p.Cmp(big1) == 0 || q.Cmp(big1) == 0 {
 		status = "prime"
 	}
 	stage := map[string]float64{}
 	for _, s := range stages {
-		stage[s] = roundTo(float64(prof.ns[s])/1e6, 4)
+		stage[s] = roundTo(float64(prof.ns[s])/1e6, 6)
 	}
 	stats, _ := json.Marshal(map[string]interface{}{
 		"stage_ms": stage,

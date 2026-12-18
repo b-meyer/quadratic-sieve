@@ -274,7 +274,7 @@ def main() -> int:
             snapshot_vectors.append({
                 "id": vec["id"], "n": vec["n"], "digits": _digits(vec["n"]),
                 "kind": vec["kind"], "tier": vec["tier"], "status": outcome,
-                "inner_ms": round(self_ms, 3) if self_ms is not None else None,
+                "inner_ms": round(self_ms, 6) if self_ms is not None else None,
                 "wall_ms": round(wall_ms, 1), "factors": factors, "error": err,
                 "stage_ms": stats.get("stage_ms") if stats else None,
                 "counters": stats.get("counters") if stats else None,

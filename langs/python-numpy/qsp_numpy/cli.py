@@ -64,7 +64,7 @@ def solve(raw: str) -> tuple[dict[str, object], int]:
         "status": "prime" if result.is_trivial else "factored",
         "p": str(result.p),
         "q": str(result.q),
-        "elapsed_ms": round(elapsed_ms, 3),
+        "elapsed_ms": round(elapsed_ms, 6),
         "stats": profile.to_stats(),
     }, EXIT_OK
 
