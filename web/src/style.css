@@ -29,10 +29,17 @@
 
   --c1: #5b8cff; --c2: #3fcaa0; --c3: #e0a44a; --c4: #ff6b7d;
   --c5: #b57bff; --c6: #4ecde6; --c7: #f08fd0; --c8: #9ad55a;
-  /* runtime targets: Python warm ramp amber -> orange -> coral -> rose (3.12 -> 3.13 -> 3.14 -> PyPy 3);
-     C# .NET 8 -> 11 cool teal -> blue -> indigo -> violet ramp */
-  --rt-py312: #f5c542; --rt-py313: #fb923c; --rt-py313t: #fdba74; --rt-py314: #f8655f; --rt-py314t: #fb7185; --rt-py315: #dc2626; --rt-pypy: #f0468c; --rt-pynumpy: #e879f9;
-  --rt-python: var(--rt-py313); --rt-net8: #2dd4bf; --rt-net9: #3aa8f5; --rt-net10: #7182ff; --rt-net11: #b47dff; --rt-rust: #34d399; --rt-c: #38bdf8; --rt-go: #22d3ee; --rt-js: #a3e635;
+  /* language families: one hue per family; variants are shades on the family's lightness ramp
+     (--fam-<f>-l-lo .. --fam-<f>-l-hi, chroma --fam-<f>-c-lo .. --fam-<f>-c-hi). The headline target
+     uses the signature shade (--fam-l-mid / --fam-c-mid). Resolved in src/runtimes.ts (colorFor). */
+  --fam-l-mid: 0.75; --fam-c-mid: 0.15;
+  --fam-c-l-lo: 0.52; --fam-c-l-hi: 0.90; --fam-c-c-lo: 0.15; --fam-c-c-hi: 0.10;
+  --fam-rust-l-lo: 0.55; --fam-rust-l-hi: 0.88; --fam-rust-c-lo: 0.16; --fam-rust-c-hi: 0.11;
+  --fam-csharp-l-lo: 0.55; --fam-csharp-l-hi: 0.90; --fam-csharp-c-lo: 0.19; --fam-csharp-c-hi: 0.10;
+  --fam-go-l-lo: 0.54; --fam-go-l-hi: 0.92; --fam-go-c-lo: 0.12; --fam-go-c-hi: 0.08;
+  --fam-js-l-lo: 0.58; --fam-js-l-hi: 0.94; --fam-js-c-lo: 0.15; --fam-js-c-hi: 0.12;
+  --fam-python-l-lo: 0.52; --fam-python-l-hi: 0.92; --fam-python-c-lo: 0.16; --fam-python-c-hi: 0.11;
+  --fam-x-l-lo: 0.60; --fam-x-l-hi: 0.88; --fam-x-c-lo: 0.14; --fam-x-c-hi: 0.09;
   --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.28);
 }
 
@@ -61,8 +68,14 @@
 
   --c1: #3366ff; --c2: #1a9e78; --c3: #c98415; --c4: #d83a52;
   --c5: #8a4bd6; --c6: #1296b0; --c7: #cf4aa6; --c8: #5f9e2a;
-  --rt-py312: #b7860b; --rt-py313: #d9620b; --rt-py313t: #ea8a3c; --rt-py314: #d63a35; --rt-py314t: #e0567a; --rt-py315: #991b1b; --rt-pypy: #c01f63; --rt-pynumpy: #a21caf;
-  --rt-python: var(--rt-py313); --rt-net8: #0d9488; --rt-net9: #1e7fd0; --rt-net10: #4452e0; --rt-net11: #8b45dd; --rt-rust: #059669; --rt-c: #0284c7; --rt-go: #0e7490; --rt-js: #4d7c0f;
+  --fam-l-mid: 0.52; --fam-c-mid: 0.16;
+  --fam-c-l-lo: 0.32; --fam-c-l-hi: 0.64; --fam-c-c-lo: 0.14; --fam-c-c-hi: 0.15;
+  --fam-rust-l-lo: 0.34; --fam-rust-l-hi: 0.62; --fam-rust-c-lo: 0.14; --fam-rust-c-hi: 0.16;
+  --fam-csharp-l-lo: 0.30; --fam-csharp-l-hi: 0.64; --fam-csharp-c-lo: 0.17; --fam-csharp-c-hi: 0.17;
+  --fam-go-l-lo: 0.34; --fam-go-l-hi: 0.60; --fam-go-c-lo: 0.09; --fam-go-c-hi: 0.11;
+  --fam-js-l-lo: 0.38; --fam-js-l-hi: 0.62; --fam-js-c-lo: 0.10; --fam-js-c-hi: 0.14;
+  --fam-python-l-lo: 0.32; --fam-python-l-hi: 0.60; --fam-python-c-lo: 0.11; --fam-python-c-hi: 0.15;
+  --fam-x-l-lo: 0.36; --fam-x-l-hi: 0.62; --fam-x-c-lo: 0.13; --fam-x-c-hi: 0.15;
   --shadow: 0 1px 2px rgba(20,30,50,.06), 0 8px 24px rgba(20,30,50,.08);
 }
 

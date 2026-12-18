@@ -143,7 +143,7 @@ export interface MetricsDoc {
 
 export const STATUSES: Status[] = ["PASS", "XPASS", "XFAIL", "FAIL", "TIMEOUT"];
 
-// Fixed colour per runtime target (src/runtimes.ts): Python amber, C# .NET 8 -> 11 a cool teal -> violet ramp.
+// Colour per runtime target (src/runtimes.ts): one hue family per language, shades per variant.
 export function langColors(langNames: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const name of langNames) out[name] = colorFor(langNames, name);
