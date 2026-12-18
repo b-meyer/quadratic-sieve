@@ -125,8 +125,8 @@ const fit = computed(() => {
   for (let i = 0; i < n; i++) sse += (ys[i] - (b0 + alpha * xs[i])) ** 2;
   const r2 = syy > 0 ? 1 - sse / syy : 1;
   const hi = digitsDomain.value[1];
-  const from = Math.max(start, digitsDomain.value[0]);
-  const curve = halfSteps(from, hi).map((d) => ({ digits: d, ms: Math.exp(b0 + alpha * lx(d)) }));
+  // Drawn across the whole plot domain (the regression itself stays fitted on the tail >= start); clipped to the plot box.
+  const curve = halfSteps(digitsDomain.value[0], hi).map((d) => ({ digits: d, ms: Math.exp(b0 + alpha * lx(d)) }));
   return { alpha, r2, start, n, curve };
 });
 
@@ -203,6 +203,9 @@ const ylabel = computed(() => (props.metric === "inner" ? `inner ${timeUnit.valu
     </div>
 
     <svg v-if="shown.length" class="chart-svg" :viewBox="`0 0 ${W} ${H}`" @mousemove="onMove" @mouseleave="tip.show = false">
+      <defs>
+        <clipPath id="scaling-plot-clip"><rect :x="M.l" :y="M.t" :width="plotW" :height="plotH" /></clipPath>
+      </defs>
       <line v-for="t in yTicks" :key="'g' + t" class="grid-line" :x1="M.l" :x2="W - M.r" :y1="y(t)" :y2="y(t)" />
       <text v-for="t in yTicks" :key="'yt' + t" class="axis-text" :x="M.l - 8" :y="y(t) + 3" text-anchor="end">{{ fmtTimeTick(t) }}</text>
       <text v-for="t in xTicks" :key="'xt' + t" class="axis-text" :x="x(t)" :y="M.t + plotH + 16" text-anchor="middle">{{ t }}</text>
@@ -211,8 +214,6 @@ const ylabel = computed(() => (props.metric === "inner" ? `inner ${timeUnit.valu
       <line class="axis-line" :x1="M.l" :x2="M.l" :y1="M.t" :y2="M.t + plotH" />
       <line class="axis-line" :x1="M.l" :x2="W - M.r" :y1="M.t + plotH" :y2="M.t + plotH" />
 
-      <polyline v-if="showTheory && theory" :points="polyline(theory.curve.map((p) => [x(p.digits), y(Math.max(p.ms, yLo))]))" fill="none" stroke="var(--text-faint)" stroke-width="1.6" stroke-dasharray="5 4" />
-      <polyline v-if="showFit && fit" :points="polyline(fit.curve.map((p) => [x(p.digits), y(Math.max(p.ms, yLo))]))" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-dasharray="2 3" opacity="0.85" stroke-linecap="round" />
       <g v-for="c in cutoffs" :key="'co' + c.lang">
         <line :x1="x(c.digits)" :x2="x(c.digits)" :y1="M.t" :y2="M.t + plotH" :stroke="colors[c.lang]" stroke-width="1" stroke-dasharray="2 4" opacity="0.7" />
         <text :x="x(c.digits)" :y="y(timeoutS * 1000) + 5" text-anchor="middle" :style="{ fill: colors[c.lang], fontSize: '15px', fontWeight: 700, cursor: 'help' }" @mouseenter="onCutoff($event, c)">✕</text>
@@ -222,14 +223,26 @@ const ylabel = computed(() => (props.metric === "inner" ? `inner ${timeUnit.valu
         <polyline :points="line(l)" fill="none" :stroke="colors[l]" stroke-width="2.2" stroke-linejoin="round" />
         <circle v-for="b in series[l]" :key="l + b.digits" :cx="x(b.digits)" :cy="y(Math.max(b.med, yLo))" r="3.2" :fill="colors[l]" stroke="var(--panel)" stroke-width="1.2" @mouseenter="onEnter($event, l, b)" />
       </template>
+
+      <!-- Reference curves drawn last so they sit on top of the runtime lines; pointer-events none keeps data-dot hover working. -->
+      <g class="ref-curves" pointer-events="none" clip-path="url(#scaling-plot-clip)">
+        <template v-if="showTheory && theory">
+          <polyline :points="polyline(theory.curve.map((p) => [x(p.digits), y(p.ms)]))" fill="none" stroke="var(--panel)" stroke-width="5" stroke-linejoin="round" opacity="0.9" />
+          <polyline :points="polyline(theory.curve.map((p) => [x(p.digits), y(p.ms)]))" fill="none" stroke="var(--text)" stroke-width="2.4" stroke-dasharray="6 4" stroke-linejoin="round" />
+        </template>
+        <template v-if="showFit && fit">
+          <polyline :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))" fill="none" stroke="var(--panel)" stroke-width="5.2" stroke-linecap="round" opacity="0.9" />
+          <polyline :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))" fill="none" stroke="var(--accent)" stroke-width="2.8" stroke-dasharray="1.5 4" stroke-linecap="round" />
+        </template>
+      </g>
     </svg>
     <div v-else class="empty">No {{ source }} timings recorded{{ source === "warm" ? " — run python3 core/sweep.py --record" : "" }}.</div>
 
     <div class="legend">
       <span v-for="l in shown" :key="l" class="legend-item"><span class="dot" :style="{ background: colors[l] }"></span> {{ langLabel(l) }}</span>
       <span v-for="c in cutoffs" :key="'lg' + c.lang" class="legend-item" style="cursor: default"><b :style="{ color: colors[c.lang] }">✕</b> {{ langLabel(c.lang) }} ceiling: {{ sweep?.languages[c.lang]?.max_digits_solved ?? "?" }}d, timed out at {{ c.digits }}d</span>
-      <span v-if="showTheory && theory" class="legend-item" style="cursor: default" :title="'Representative series: ' + repLabel + ' · floor ' + fmtMs(floorMs)"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--text-faint)" stroke-width="1.6" stroke-dasharray="5 4" /></svg> Theory: piecewise floor → L<sub>N</sub>[½, 1] ({{ theory.tailLabel }}<template v-if="theory.knee != null">, knee ~{{ theory.knee.toFixed(0) }}d</template><template v-else>, no knee in range</template>) · {{ repLabel }}</span>
-      <span v-if="showFit && fit" class="legend-item" style="cursor: default" :title="'OLS fit of ln(time) = β₀ + α · √(ln N · ln ln N) on ' + fit.n + ' representative points · ' + repLabel"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--accent)" stroke-width="2.2" stroke-dasharray="2 3" /></svg> Best fit: L<sub>N</sub>[½, {{ fit.alpha.toFixed(2) }}] (R² = {{ fit.r2.toFixed(3) }}, ≥{{ fit.start }}d)</span>
+      <span v-if="showTheory && theory" class="legend-item" style="cursor: default" :title="'Representative series: ' + repLabel + ' · floor ' + fmtMs(floorMs)"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--text)" stroke-width="2.4" stroke-dasharray="6 4" /></svg> Theory: piecewise floor → L<sub>N</sub>[½, 1] ({{ theory.tailLabel }}<template v-if="theory.knee != null">, knee ~{{ theory.knee.toFixed(0) }}d</template><template v-else>, no knee in range</template>) · {{ repLabel }}</span>
+      <span v-if="showFit && fit" class="legend-item" style="cursor: default" :title="'OLS fit of ln(time) = β₀ + α · √(ln N · ln ln N) on ' + fit.n + ' representative points · ' + repLabel"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--accent)" stroke-width="2.8" stroke-dasharray="1.5 4" stroke-linecap="round" /></svg> Best fit: L<sub>N</sub>[½, {{ fit.alpha.toFixed(2) }}] (R² = {{ fit.r2.toFixed(3) }}, ≥{{ fit.start }}d)</span>
     </div>
 
     <div v-if="tip.show" class="tooltip" :style="tipStyle">

@@ -172,7 +172,7 @@ const parityPill = computed(() => {
 });
 
 // --- Band 2: scaling toggle -----------------------------------------------------------------------
-const scalingMode = ref<"time" | "speedup">("time");
+const scalingMode = ref<"scaling" | "speedup" | "timings">("scaling");
 
 // --- Band 3: tabbed deep dive ---------------------------------------------------------------------
 type DeepTab = "vectors" | "conformance" | "history";
@@ -284,23 +284,22 @@ onMounted(async () => {
 
           <LeaderboardChart :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" :metric="metric" />
 
-          <!-- Band 2: scaling analysis + where time goes -->
-          <div class="band-2">
-            <div class="card scaling-card">
-              <div class="sc-head">
-                <div class="card-title">Scaling analysis</div>
-                <div class="spacer"></div>
-                <div class="control-group" title="Time: median time per digit count. Speedup ×: time relative to a baseline runtime.">
-                  <button :class="{ active: scalingMode === 'time' }" @click="scalingMode = 'time'">Time</button>
-                  <button :class="{ active: scalingMode === 'speedup' }" @click="scalingMode = 'speedup'">Speedup ×</button>
-                </div>
-              </div>
-              <div class="embedded">
-                <ScalingChart v-if="scalingMode === 'time'" :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" :metric="metric" />
-                <SpeedupRatioChart v-else :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" :metric="metric" />
+          <!-- Band 2: one full-width card with Scaling / Performance / Timings tabs -->
+          <div class="card scaling-card">
+            <div class="sc-head">
+              <div class="card-title">{{ scalingMode === "scaling" ? "Scaling analysis" : scalingMode === "speedup" ? "Relative speed" : "Timings · where time goes" }}</div>
+              <div class="spacer"></div>
+              <div class="control-group" role="tablist" aria-label="Middle chart" title="Scaling: median time per digit count. Performance: time relative to a baseline runtime. Timings: share of stage time per runtime.">
+                <button role="tab" :aria-selected="scalingMode === 'scaling'" :class="{ active: scalingMode === 'scaling' }" title="Median time per digit count, with theory and best-fit reference curves" @click="scalingMode = 'scaling'">Scaling</button>
+                <button role="tab" :aria-selected="scalingMode === 'speedup'" :class="{ active: scalingMode === 'speedup' }" title="Time relative to a baseline runtime, per digit count" @click="scalingMode = 'speedup'">Performance</button>
+                <button role="tab" :aria-selected="scalingMode === 'timings'" :class="{ active: scalingMode === 'timings' }" title="Share of stage time (Guards, Factor Base, Sieve, GF(2), Extract) per runtime" @click="scalingMode = 'timings'">Timings</button>
               </div>
             </div>
-            <StageBreakdownCard :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" />
+            <div class="embedded">
+              <ScalingChart v-if="scalingMode === 'scaling'" :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" :metric="metric" />
+              <SpeedupRatioChart v-else-if="scalingMode === 'speedup'" :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" :metric="metric" />
+              <StageBreakdownCard v-else :run="current" :sweep="activeSweep" :langs="langs" :source="chartSource" />
+            </div>
           </div>
 
           <!-- Band 3: tabbed deep dive -->
@@ -373,16 +372,18 @@ button.pill { cursor: pointer; }
 .run-meta { font-size: 11.5px; color: var(--text-faint); }
 
 /* Band 2 */
-.band-2 { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
-@media (min-width: 1024px) { .band-2 { grid-template-columns: 1fr 1fr; } }
 .scaling-card { min-width: 0; }
-.sc-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
-.band-2 > * { min-width: 0; }
+.sc-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.scaling-card .embedded :deep(.chart-svg) { max-height: 560px; }
 
 /* Nested components keep their own controls but lose the outer card chrome. */
 .embedded { display: flex; flex-direction: column; gap: 14px; }
 .embedded :deep(> .card), .embedded :deep(> * > .card) { background: transparent; border: 0; box-shadow: none; padding: 0; border-radius: 0; }
 .scaling-card .embedded :deep(.card-title) { display: none; }
+/* Timings: the stage card's own title is replaced by the tab; keep its slice pills right-aligned. */
+.scaling-card .embedded :deep(.st-head) { justify-content: flex-end; margin-bottom: 10px; }
+.scaling-card .embedded :deep(.st-head > div:first-child) { display: none; }
+@media (max-width: 640px) { .sc-head .control-group { width: 100%; } .sc-head .control-group button { flex: 1; } }
 
 /* Band 3 */
 .deep { padding: 12px 16px; scroll-margin-top: calc(var(--nav-h, 0px) + 60px); }
