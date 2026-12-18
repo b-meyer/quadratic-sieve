@@ -225,9 +225,11 @@ interface Counted { id: string; digits: number | null; counters: Counters }
 
 /** Compare counters of every language with the first (reference) one, vector by vector. */
 export function parity(byLang: Record<string, Counted[]>, langs: string[]): ParityReport {
-  const ref = langs[0];
   const report: ParityReport = { compared: 0, diffs: [] };
-  if (langs.length < 2) return report;
+  // Reference: the first target that has counted vectors here (a target not run on this source, e.g. a variant left
+  // out of a best-per-family Full sweep, must not blank the comparison for the targets that were run).
+  const ref = langs.find((l) => (byLang[l] ?? []).length > 0);
+  if (ref == null || langs.length < 2) return report;
   const maps = Object.fromEntries(langs.map((l) => [l, new Map((byLang[l] ?? []).map((v) => [v.id, v]))]));
   for (const base of byLang[ref] ?? []) {
     let comparedHere = false;

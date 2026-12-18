@@ -30,6 +30,30 @@ family's defaults and overrides any key (`env` dicts merge). `registry.py` is th
 (e.g. `uv:cpython-3.12`, `uv:pypy-3.11`) to the uv-managed interpreter, and tries optional `cmd_fallback` commands when
 `cmd[0]` is missing. `--headline` in `sweep.py` is every target flagged `"headline": true`.
 
+## Which targets each run covers
+
+| run | default targets | override |
+|---|---|---|
+| `core/verify.py` (conformance) | every registered target (all variants) | `--lang NAME` |
+| `core/sweep.py --quick` (Quick bench) | every registered target (all variants) | `--lang`, `--headline` |
+| `core/sweep.py` (Full sweep) | **best target per language family** | `--all` (every variant), `--lang`, `--headline` |
+
+The Full sweep default picks, for each family, the target that is fastest on the recorded Quick bench
+(`metrics/sweep-quick.json`), scored exactly like the dashboard's **Best** view: the geometric mean inner time per
+vector over the >= 12-digit vectors every member of the family solved. A family with no Quick bench data (file missing,
+or a newly added family) falls back to its `"headline": true` target, or its first target. The run prints one line
+saying which target was picked per family and why. With `--skip-missing` only targets installed on this machine
+compete, so an uninstalled winner is replaced by the fastest installed member of its family (a family with nothing
+installed is skipped). `--select` prints the selection without running anything; `--list` shows both defaults.
+`--merge` without `--lang` still runs the registered targets missing from the recorded file. `--headline --record`
+still requires `--merge`; the Full sweep default with `--record` does not.
+
+```
+python3 core/sweep.py --select            # Full: best per family, with the reason per family
+python3 core/sweep.py --quick --select    # Quick: every registered target
+python3 core/sweep.py --all --select      # Full: every registered target
+```
+
 ```
 python3 core/verify.py --list                 # targets + availability
 python3 core/verify.py --tier all --skip-missing   # skip unavailable runtimes with a one-line reason

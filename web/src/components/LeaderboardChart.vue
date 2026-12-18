@@ -4,7 +4,7 @@ import type { Run, SweepDoc } from "../metrics";
 import { fmtRatio, langColors } from "../metrics";
 import type { Metric, Sample, Source } from "../sweepData";
 import { attemptedFor, geomean, median, samplesFor, trimSamples } from "../sweepData";
-import { langLabel } from "../runtimes";
+import { isAvgKey, langLabel } from "../runtimes";
 import { fmtAuto } from "../units";
 
 const props = defineProps<{ run: Run | null; sweep: SweepDoc | null; langs: string[]; source: Source; metric: Metric }>();
@@ -131,12 +131,18 @@ function width(v: number | null): number {
 }
 
 const sliceLabel = computed(() => slices.value.find((s) => s.id === slice.value)?.label ?? "");
+const sourceName = computed(() => (props.source === "cold" ? "conformance run" : props.sweep?.mode === "quick" ? "quick bench" : "full sweep"));
+/** A real target that has no entry at all in the active source (e.g. a variant not selected for a best-per-family Full sweep). */
+function notInSource(l: string): boolean {
+  if (isAvgKey(l)) return false;
+  return props.source === "warm" ? !!props.sweep && !props.sweep.languages[l] : !!props.run && !props.run.languages[l];
+}
 const sourceLabel = computed(() => (props.source === "cold" ? "cold conformance run" : props.sweep?.mode === "quick" ? "quick bench" : "full sweep"));
 
 function tip(r: Row): string {
   const lines = [langLabel(r.lang) + " · " + sliceLabel.value];
   if (r.value != null) lines.push(props.metric + " " + fmtAuto(r.value) + (r.ratio != null ? " · " + fmtRatio(r.ratio) + " vs fastest" : ""));
-  else lines.push("no solved vectors in this slice");
+  else lines.push(notInSource(r.lang) ? "not run on this " + sourceName.value : "no solved vectors in this slice");
   lines.push("slice: " + r.vectors + " vectors · Σ inner " + fmtAuto(r.innerTotal) + " · Σ wall " + fmtAuto(r.wallTotal));
   lines.push("solved " + r.solved + "/" + r.attempted + (r.maxDigits != null ? " · largest " + r.maxDigits + "d" : ""));
   return lines.join("\n");
@@ -178,7 +184,7 @@ function tip(r: Row): string {
           <template v-if="r.value != null">
             <b>{{ fmtAuto(r.value) }}</b><span class="lb-mult" :class="{ lead: i === 0 }">{{ fmtRatio(r.ratio!) }}</span>
           </template>
-          <span v-else class="lb-none">not solved</span>
+          <span v-else class="lb-none">{{ notInSource(r.lang) ? "not in this " + sourceName : "not solved" }}</span>
         </span>
         <span class="lb-sub mono">{{ r.solved }}/{{ r.attempted }} solved<template v-if="r.maxDigits != null"> · {{ r.maxDigits }}d</template></span>
       </div>
