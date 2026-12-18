@@ -10,7 +10,7 @@
       "kind": "added",
       "title": "Vectorized NumPy Python Spec v3 target (langs/python-numpy)",
       "summary": "Added a standalone vectorized NumPy (2.5.5 on CPython 3.13) Spec v3 SIQS + 1LP target alongside stdlib langs/python, using a hybrid strided/bincount uint8 sieve, vectorized Contini Gray-code root updates, and SIMD hit scanning.",
-      "commit": null,
+      "commit": "80d04c8",
       "spec_version": 3,
       "language": "python-numpy",
       "highlights": [
@@ -28,7 +28,7 @@
       "kind": "added",
       "title": "Native C17 Spec v3 target (langs/c)",
       "summary": "Added a zero-dependency native compiled C17 implementation (gcc 14.2, -O3 -flto) of Spec v3 (SIQS + 1LP + Phase 3 uint8 byte sieve and small-prime skipping) under langs/c, wired into core/langs.json, core/sweep.py (--headline), and the web dashboard. Uses a realloc-safe inline 512-bit BigUint/BigInt, Granlund-Montgomery exact divisibility (pinv64/pinv128), and a 64-byte block threshold scan while maintaining 100% bit-exact 7-counter parity with Rust, C#, and Python up through 60-digit semiprimes.",
-      "commit": null,
+      "commit": "bfc6027",
       "spec_version": 3,
       "language": "c",
       "highlights": [
@@ -47,7 +47,7 @@
       "kind": "added",
       "title": "Native Rust Spec v3 target (langs/rust)",
       "summary": "Added a native compiled Rust implementation (rustc 1.85, release LTO) of Spec v3 (SIQS + 1LP + Phase 3 uint8 byte sieve and small-prime skipping) under langs/rust, wired into core/langs.json, core/sweep.py (--headline), and the web dashboard. Uses i128 polynomial evaluation and u64/u128 trial-division fast paths with num-bigint arbitrary-precision fallback and sparse exponent vectors while maintaining 100% bit-exact 7-counter parity with Python and C# up through 60-digit semiprimes.",
-      "commit": null,
+      "commit": "4e25eef",
       "spec_version": 3,
       "language": "rust",
       "highlights": [

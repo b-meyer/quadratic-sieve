@@ -123,7 +123,8 @@ const cells = computed(() => {
   return out;
 });
 const landRow = computed(() => (beat.value === 3 && fillF.value < NR ? { y: GY + ir.value * ch, op: sg(fr.value, 0.7, 0.85) * (1 - sg(fr.value, 0.92, 1)) } : null));
-const kindOf = (i: number) => (i % 5 === 3 ? "1LP" : i % 7 === 5 ? "2LP" : "smooth");
+// Spec v3 implements 1LP only; 2LP is Phase 5 (not built), so the schematic only shows smooth and 1LP hits
+const kindOf = (i: number) => (i % 5 === 3 || i % 7 === 5 ? "1LP" : "smooth");
 const partialRows = computed(() => { const o: { y: number; k: string }[] = []; for (let i = 0; i < NR; i++) { const k = kindOf(i); if (k !== "smooth" && sg(fillF.value - i, 0.7, 0.95) > 0.5) o.push({ y: GY + i * ch, k }); } return o; });
 const rowLabs = computed(() => [0, 1, 2, NR - 1].map((i) => ({ i, y: GY + (i + 0.5) * ch + 4, txt: i === NR - 1 ? "r_M" : "r" + "₁₂₃"[i], op: rowRev(i) })));
 
@@ -195,7 +196,7 @@ watch(beat, () => setTimeout(measureHit, 260));
 const guards = computed(() => [
   { t: "Miller–Rabin", s: "is N prime? then stop — nothing to factor" },
   { t: "Trial division", s: "tiny primes, then a perfect-square test s² = N" },
-  { t: "⌈√N⌉ by Newton", s: "the start: Q(x) = x² − N is smallest here" },
+  { t: "SIQS window", s: "centered polynomials sieved over x ∈ [−M, M], where |Q(x)| stays small" },
   { t: "Pick the method", s: "QS when N is balanced, p ≈ q" },
 ].map((g, i) => ({ ...g, on: wb(0, 0.12 + i * 0.2, 0.3 + i * 0.2) > 0.5 })));
 const word = (s: number, off: number) => Array.from({ length: 8 }, (_, b) => (hash(s, off * 8 + b) < 0.45 ? 1 : 0));
@@ -223,7 +224,7 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
     <svg class="reg" :width="regW" :height="regH" viewBox="0 0 650 640" preserveAspectRatio="xMidYMid meet">
       <!-- scale header: light, unobtrusive -->
       <text x="325" y="30" text-anchor="middle" class="t b1">N = p × q · balanced, p ≈ q ≈ √N</text>
-      <text x="325" y="52" text-anchor="middle" class="t b2">B ≈ L(N)^(1/√2) · |FB| ≈ π(B)/2 · M = |FB| + k · O(B³) → O(B²)</text>
+      <text x="325" y="52" text-anchor="middle" class="t b2">Spec v3 · SIQS + 1LP · B ≈ L(N)^(1/√2) · |FB| ≈ π(B)/2 + 1 (sign row) · x ∈ [−M, M]</text>
 
       <!-- BEAT 0: the target, the guards, the method choice -->
       <g v-if="o0 > 0.01" :opacity="o0">
@@ -239,7 +240,7 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
         <g v-for="(g, i) in guards" :key="g.t">
           <rect :x="70 + i * 131" y="262" width="118" height="52" rx="12" class="chip" :class="{ on: g.on }" />
           <text :x="70 + i * 131 + 59" y="284" text-anchor="middle" class="t cb mono" :class="{ dim: !g.on }">{{ g.t }}</text>
-          <text :x="70 + i * 131 + 59" y="302" text-anchor="middle" class="t cs">{{ ["prime? → stop", "tiny primes", "s² = N ?", "x₀ = ⌈√N⌉"][i] }}</text>
+          <text :x="70 + i * 131 + 59" y="302" text-anchor="middle" class="t cs">{{ ["prime? → stop", "p < 100 · s² = N ?", "x ∈ [−M, M]", "balanced p ≈ q"][i] }}</text>
           <text v-if="i < 3" :x="70 + i * 131 + 125" y="293" text-anchor="middle" class="t arr">›</text>
         </g>
         <g :opacity="ease(wb(0, 0.55, 0.95))">
@@ -342,7 +343,7 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
         <text x="84" y="206" class="t ln mono">X = ∏ xᵢ            (mod N)</text>
         <text x="84" y="240" class="t ln mono">Y = ∏ pⱼ^(eⱼ / 2)   (mod N)</text>
         <text x="84" y="274" class="t ln mono">X² ≡ Y²              (mod N)</text>
-        <text x="84" y="300" class="t cs">products via Montgomery modular multiplication — never larger than N</text>
+        <text x="84" y="300" class="t cs">products reduced mod N at every step — never larger than N</text>
         <rect x="84" y="322" width="482" height="54" rx="14" class="verd" />
         <text x="325" y="356" text-anchor="middle" class="t vtxt mono">{{ verdict }}</text>
         <g v-for="t in NVL" :key="'nv' + t">
@@ -401,7 +402,7 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
               <div class="pc"><span>sieve window</span><b class="mono">x ∈ [−M, M]</b></div>
               <div class="pc"><span>L1 blocks</span><b class="mono">2M / 32 KiB</b></div>
             </div>
-            <div class="alg"><b>MPQS / SIQS</b><span>many polynomials Q(x) = (ax + b)² − N, a built from factor-base primes: each block gets small residuals and an independent sieve.</span></div>
+            <div class="alg"><b>SIQS · Spec v3</b><span>many centered polynomials Q_poly(x) = A·x² + 2·B·x + C over x ∈ [−M, M], A a deterministic product of factor-base primes: |Q_poly| stays near M·√(N/2). Contini Gray-code B steps give 2^(s−1) polynomials per A, updating roots in O(1) per prime. A −1 sign row tracks negative Q_poly.</span></div>
           </template>
 
           <template v-else-if="beat === 3">
@@ -421,8 +422,8 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
               </svg>
               <div class="srow mono"><span>{{ scan.done ? "hit → r" + (ir + 1) : "scanning…" }}</span><em :class="'k' + kindNow">{{ scan.done ? kindNow : "" }}</em></div>
             </div>
-            <div class="alg"><b>Log-sieve</b><span>byte additions of ≈ log p in an L1-sized block; only positions near the threshold are verified exactly.</span></div>
-            <div class="alg"><b>Large-prime variations</b><span><i class="d k1LP"></i> 1LP: two partials sharing a large prime merge into one row · <i class="d k2LP"></i> 2LP: cycles in the partial graph.</span></div>
+            <div class="alg"><b>Byte log-sieve · Spec v3</b><span>uint8 accumulator (4× denser in cache), LOG_SCALE = 2 (→ 1 at log₂(q_ref) ≥ 115); primes p ≤ 29 skipped in the inner loop when B ≥ 500, still trial-divided on hits. Only positions at or above the threshold are verified exactly.</span></div>
+            <div class="alg"><b>Large-prime variations</b><span><i class="d k1LP"></i> 1LP (Spec v3, built): two partials sharing a large prime c ≤ min(B², 30·B) merge into one row · <i class="d k2LP"></i> 2LP cycles (Phase 5, not built yet).</span></div>
           </template>
 
           <template v-else-if="beat === 4">
@@ -431,12 +432,12 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
               <div class="xw mono"><em>a</em><span v-for="(w, wi) in xa" :key="'a' + wi" class="wdw"><i v-for="(bit, bi) in w" :key="bi" :class="{ on: bit }"></i></span></div>
               <div class="xw mono"><em>b</em><span v-for="(w, wi) in xb" :key="'b' + wi" class="wdw"><i v-for="(bit, bi) in w" :key="bi" :class="{ on: bit }"></i></span></div>
               <div class="xw mono res" :style="{ opacity: xorP }"><em>a⊕b</em><span v-for="(w, wi) in xa" :key="'c' + wi" class="wdw"><i v-for="(bit, bi) in w" :key="bi" :class="{ on: bit !== xb[wi][bi] }"></i></span></div>
-              <span>ulong[] rows: one XOR (or SIMD lane) clears 64+ columns at once.</span>
+              <span>Bit-packed uint64 rows (Spec v2, built): dense, online Gaussian elimination — one XOR clears 64 columns at once.</span>
             </div>
             <div class="alg" :style="{ opacity: 0.45 + 0.55 * sparseP }"><b>Dense vs sparse</b>
               <div class="cmp"><em>Gauss  B³/64</em><i class="bar d" style="width: 260px"></i><span class="mono">O(B³)</span></div>
               <div class="cmp"><em>Lanczos  w·B²</em><i class="bar s" style="width: 70px"></i><span class="mono">O(B²)</span></div>
-              <span>Structured Gauss first drops singleton columns &amp; cliques; Block Lanczos / Wiedemann then work on the sparse core.</span>
+              <span>Phase 5, not built yet: Structured Gauss dropping singleton columns &amp; cliques, then sparse Block Lanczos / Wiedemann.</span>
             </div>
             <div class="pcards"><div class="pc ok"><span>pivot columns</span><b class="mono">rank</b></div><div class="pc warn"><span>free columns</span><b class="mono">≥ k</b></div></div>
           </template>
@@ -448,7 +449,7 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
                 <b class="mono">v{{ "₁₂₃₄₅"[t] }}</b><em>{{ t < curT ? "X ≡ ±Y · trivial" : t === curT ? (matched ? "non-trivial ✓" : "checking…") : "queued" }}</em>
               </div>
             </div>
-            <div class="alg"><b>Montgomery / BigInteger</b><span>X and Y are accumulated with Montgomery modular squaring (REDC on 64-bit limbs), so values never exceed N.</span></div>
+            <div class="alg"><b>Modular products</b><span>X = ∏ (A·x + B) and Y = (∏ cofactors) · ∏ p^(Σe/2) are accumulated mod N with each language's big-integer arithmetic, so values never exceed N.</span></div>
             <div class="alg"><b>gcd(X − Y, N)</b><span>Euclid / Lehmer in O(log N) steps — microseconds. Odds all k recipes are trivial ≈ 2<sup>−k</sup>.</span></div>
           </template>
         </div>

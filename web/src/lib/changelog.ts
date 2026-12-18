@@ -50,5 +50,5 @@ export function useChangelog() {
   return { doc, loading, error, loadChangelog };
 }
 
-const LANG_LABELS: Record<string, string> = { csharp: "C#", python: "Python", rust: "Rust", go: "Go", cpp: "C++", js: "JavaScript", ts: "TypeScript" };
+const LANG_LABELS: Record<string, string> = { csharp: "C#", python: "Python", "python-numpy": "Python (NumPy)", rust: "Rust", c: "C", go: "Go", cpp: "C++", js: "JavaScript", ts: "TypeScript" };
 export const langLabel = (id: string | null): string => (id ? (LANG_LABELS[id] ?? id) : "");
