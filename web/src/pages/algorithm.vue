@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { useHead } from '@unhead/vue';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AssemblyN from '@/components/algo/AssemblyN.vue';
 import AssemblyStage from '@/components/algo/AssemblyStage.vue';
-import { paceFor, paceN } from '@/lib/pacing';
+import { paceFor, paceNFor } from '@/lib/pacing';
 import { queryParams, replaceQuery } from '@/lib/query';
 import { fmtInt, loadTraces, useTraces } from '@/lib/trace';
 import { SITE } from '@/site';
+import { useDetailedMode } from '@/useDetailedMode';
 
 const { doc, error } = useTraces();
+const { detailed } = useDetailedMode();
 const route = useRoute();
 const router = useRouter();
 const p0 = queryParams(route.query);
@@ -84,6 +86,27 @@ onMounted(() => {
     ro.observe(barEl.value);
   }
 });
+// A Detailed card taller than the pinned stage (e.g. the sieve step at 1440x900) is scaled down just enough to fit,
+// so it can still be centred beside the stage without running off the bottom of the viewport.
+function fitCards() {
+  const stage = scrolly.value?.querySelector<HTMLElement>('.stagebox');
+  const pins = scrolly.value?.querySelectorAll<HTMLElement>('.beat-pin') ?? [];
+  const sh = stage?.getBoundingClientRect().height ?? 0;
+  for (const pin of pins) {
+    const card = pin.querySelector<HTMLElement>('.beat-in');
+    if (!card) continue;
+    const h = card.offsetHeight;
+    const fit = sh > 0 && h > sh && window.innerWidth > 820 ? sh / h : 1;
+    pin.style.setProperty('--fit', fit < 1 ? fit.toFixed(4) : '1');
+  }
+}
+onMounted(() => {
+  fitCards();
+  window.addEventListener('resize', fitCards);
+});
+onUpdated(() => fitCards());
+onBeforeUnmount(() => window.removeEventListener('resize', fitCards));
+
 // numbered examples end exactly where the stage ends: hide the global footer so there is no scroll past the finale
 onMounted(() => document.body.classList.add('algo-numbered'));
 onBeforeUnmount(() => {
@@ -96,7 +119,33 @@ onBeforeUnmount(() => {
 const STATIONS = ['N', 'B', 'B×M', 'Fill', 'GF(2)', 'p×q'];
 // Each beat's scroll runway (vh) comes from lib/pacing: ramps (the state animates) alternate with holds (a "notch" where the
 // state sits perfectly still to be read). Heights scale with the trace — rows to fill, elimination steps, recipes tried.
-const pace = computed(() => (symbolic.value || !selected.value ? paceN : paceFor(selected.value)));
+// Normal mode shortens every ramp and hold (NORMAL_SCALE in lib/pacing); Detailed keeps the full reading runway.
+const pace = computed(() =>
+  symbolic.value || !selected.value
+    ? paceNFor(detailed.value)
+    : paceFor(selected.value, detailed.value),
+);
+// Keep the stage on the same moment when Detailed is toggled: the runway length changes, so re-map the scroll offset to
+// the progress the reader was at (beat fractions are identical in both modes).
+watch(detailed, async () => {
+  const p = progress.value;
+  const atTop = window.scrollY <= 4;
+  await nextTick();
+  requestAnimationFrame(() => {
+    // At the very top stay there: progress 0 maps to the scrolly container's top (~136px down), not the page top.
+    if (atTop) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      onScroll();
+      return;
+    }
+    const el = scrolly.value;
+    if (!el) return;
+    const dist = el.offsetHeight - window.innerHeight;
+    const top = window.scrollY + el.getBoundingClientRect().top;
+    window.scrollTo({ top: top + p * dist, behavior: 'auto' });
+    onScroll();
+  });
+});
 const beatVh = computed<number[]>(() => pace.value.vh);
 const thNum = computed<number[]>(() => {
   const h = beatVh.value;
@@ -156,6 +205,10 @@ interface Beat {
   eyebrow: string;
   title: string;
   body: string;
+  /**
+   * One-line caption for Normal mode (no callouts, no scale note)
+   */
+  brief: string;
   callout?: { k: string; t: string };
   callouts?: { k: string; t: string }[];
   scale?: string;
@@ -165,6 +218,8 @@ const beats: Beat[] = [
     station: 'N',
     eyebrow: 'The target',
     title: 'A number enters the line',
+    brief:
+      'A semiprime <b>N = p × q</b> enters. The sieve never divides N — it builds a <b>difference of squares</b> X² ≡ Y² (mod N) and splits N with a gcd.',
     body: 'We are handed a semiprime <b>N = p × q</b> and want its two prime factors. Trial division would take about √N steps — hopeless past a handful of digits. The Quadratic Sieve never divides N. Instead it manufactures a <b>difference of squares</b> X² ≡ Y² (mod N), because then gcd(X − Y, N) is very likely a real factor.',
     callouts: [
       {
@@ -181,6 +236,8 @@ const beats: Beat[] = [
     station: 'B',
     eyebrow: 'Step 1 · factor base',
     title: 'N ⇒ f(N) = B primes',
+    brief:
+      'Pick the <b>factor base</b>: the small primes a candidate may factor over. Primes with <b>(N/p) ≠ +1</b> can never divide x² − N, so about half are dropped.',
     body: 'We pick a <b>factor base</b>: the small primes a candidate is allowed to factor over. A number that splits completely over them is <b>B-smooth</b>. A prime <b>p</b> can only divide x² − N when N is a quadratic residue mod p, i.e. the Legendre symbol <b>(N/p) = +1</b> (plus 2). Primes that fail are dropped — about half of them — so every column pulls its weight.',
     callouts: [
       {
@@ -198,6 +255,8 @@ const beats: Beat[] = [
     station: 'B×M',
     eyebrow: 'Step 2 · the matrix',
     title: 'Open the B × M matrix',
+    brief:
+      'The primes extrude into an empty <b>B × M</b> matrix — one column per prime, one row per smooth relation. <b>M = |FB| + 1</b> rows guarantee a dependency.',
     body: 'The row of primes extrudes downward into an empty <b>B × M</b> matrix: one column per prime, one row per smooth relation we are about to find. We aim for <b>M = |FB| + 1</b> rows — strictly more rows than columns, which is exactly what forces a linear dependency later.',
     callouts: [
       {
@@ -216,6 +275,8 @@ const beats: Beat[] = [
     station: 'Fill',
     eyebrow: 'Step 3 · the sieve',
     title: 'Sieve in batches, fill the rows',
+    brief:
+      'x marches up from ⌈√N⌉; each <b>B-smooth</b> Q(x) = x² − N drops into the next empty row as its prime-exponent vector.',
     body: 'For x = ⌈√N⌉, ⌈√N⌉+1, … we test whether Q(x) = x² − N is B-smooth. A real sieve solves x² ≡ N (mod p) once per prime with <b>Tonelli–Shanks</b>, then strides the window adding <b>log p</b> — divisions become cheap additions. Each smooth hit drops into the next empty row as its prime-exponent vector.',
     callouts: [
       {
@@ -242,6 +303,8 @@ const beats: Beat[] = [
     station: 'GF(2)',
     eyebrow: 'Step 4 · linear algebra',
     title: 'Reduce over GF(2)',
+    brief:
+      'Only exponent <b>parity</b> matters: the matrix flips to 0/1 and elimination by XOR finds the null-space <b>recipes</b>.',
     body: "A product of Q's is a perfect square exactly when every prime's total exponent is <b>even</b>. So only each exponent's <b>parity</b> matters: the matrix flips to 0/1 and multiplication becomes XOR over <b>GF(2)</b>. Gaussian elimination sweeps column by column, sorting them into <b>pivot</b> and <b>free</b> columns; each free column is one null-space vector — a recipe of rows that XOR to zero.",
     callouts: [
       {
@@ -263,6 +326,8 @@ const beats: Beat[] = [
     station: 'p×q',
     eyebrow: 'Step 5 · the payoff',
     title: 'The magic trick → p × q',
+    brief:
+      'Each recipe lights rows that multiply to <b>X² ≡ Y² (mod N)</b>. A non-trivial gcd(X − Y, N) splits N into <b>p × q</b>.',
     body: "The grid does not move: primes down the side, each relation's real <b>x</b> on its column. The reduced GF(2) matrix stays put as the <b>key</b>; each recipe lights a few solution <b>columns</b>, which reveal their real exponents (the parity bit sits in the corner). Those x's multiply to <b>X</b>, and each <b>prime row</b> sums to an even number whose half becomes that prime's exponent in <b>Y</b>, with <b>X² ≡ Y² (mod N)</b>. Then gcd(X − Y, N) either returns 1 or N (a <b>trivial</b> miss) or a real factor. We rapidly step the precomputed recipes until one splits — and N falls open into p × q.",
     callouts: [
       {
@@ -284,6 +349,8 @@ const nBeats: Beat[] = [
     station: 'N',
     eyebrow: 'The target',
     title: 'Guard, then choose QS',
+    brief:
+      'Short-circuit the easy cases, then start the Spec v3 sieve on the balanced <b>N = p × q</b>.',
     body: 'Short-circuit the easy cases, then start the Spec v3 sieve. A balanced <b>N = p × q</b> of 20–110 digits is Quadratic Sieve territory.',
     callouts: [
       {
@@ -300,6 +367,7 @@ const nBeats: Beat[] = [
     station: 'B',
     eyebrow: 'Step 1 · factor base',
     title: 'N ⇒ B primes, filtered',
+    brief: 'Pick the smoothness bound <b>B</b> and keep only primes where N is a square mod p.',
     body: 'Pick the smoothness bound <b>B = max(30, ⌈L(N)^(1/√2)⌉)</b> and keep only primes where N is a square mod p.',
     callouts: [
       {
@@ -320,6 +388,8 @@ const nBeats: Beat[] = [
     station: 'B×M',
     eyebrow: 'Step 2 · interval & polynomials',
     title: 'Open the B × M matrix',
+    brief:
+      'One column per factor-base row, one row per relation: <b>M = |FB| + k</b> rows, each SIQS polynomial sieved over <b>x ∈ [−M, M]</b>.',
     body: 'One column per factor-base row, one row per relation: aim for <b>M = |FB| + k</b> rows so a dependency must exist. Each SIQS polynomial is sieved over <b>x ∈ [−M, M]</b>.',
     callouts: [
       {
@@ -336,6 +406,8 @@ const nBeats: Beat[] = [
     station: 'Fill',
     eyebrow: 'Step 3 · the sieve',
     title: 'Sieve, then flow into rows',
+    brief:
+      'Each prime strides the window <i>adding log p</i>. Positions that reach the threshold are trial-divided and flow into the next row.',
     body: 'Each prime strides the window <i>adding log p</i> — no division. Positions that reach the threshold are trial-divided and flow into the next row, full or partial.',
     callouts: [
       {
@@ -360,6 +432,8 @@ const nBeats: Beat[] = [
     station: 'GF(2)',
     eyebrow: 'Step 4 · linear algebra',
     title: 'Reduce over GF(2)',
+    brief:
+      'Only exponent <b>parity</b> matters: the matrix flips to 0/1 and elimination by XOR finds the null-space <b>recipes</b>.',
     body: 'Only exponent parity matters. Rows are bit-packed and combined by XOR; <b>pivot</b> columns settle and each <b>free</b> column is a null-space recipe.',
     callouts: [
       {
@@ -376,6 +450,8 @@ const nBeats: Beat[] = [
     station: 'p×q',
     eyebrow: 'Step 5 · the payoff',
     title: 'Dependency → p × q',
+    brief:
+      'Each recipe gives X² ≡ Y² (mod N); the first non-trivial gcd(X − Y, N) turns green and locks <b>p × q = N</b>.',
     body: 'Each recipe gives X² ≡ Y² (mod N). Trivial <b>X ≡ ±Y</b> misses stay amber; the first non-trivial gcd(X − Y, N) turns green and locks <b>p × q = N</b>.',
     callouts: [
       {
@@ -454,20 +530,25 @@ const nBeats: Beat[] = [
           :class="{ active: activeBeat === i }"
           :style="{ minHeight: beatVh[i] + 'vh' }"
         >
-          <div class="beat-in">
-            <div class="eyebrow">{{ b.eyebrow }}</div>
-            <h2>{{ b.title }}</h2>
-            <p class="body" v-html="b.body"></p>
-            <div
-              v-for="(c, ci) in b.callouts ?? (b.callout ? [b.callout] : [])"
-              :key="ci"
-              class="callout"
-              :class="c.k"
-            >
-              <span class="ctag">{{ ctag(c.k) }}</span>
-              <span v-html="c.t"></span>
+          <div class="beat-pin">
+            <div class="beat-in">
+              <div class="eyebrow">{{ b.eyebrow }}</div>
+              <h2>{{ b.title }}</h2>
+              <p v-if="!detailed" class="body brief" v-html="b.brief"></p>
+              <p v-else class="body" v-html="b.body"></p>
+              <template v-if="detailed">
+                <div
+                  v-for="(c, ci) in b.callouts ?? (b.callout ? [b.callout] : [])"
+                  :key="ci"
+                  class="callout"
+                  :class="c.k"
+                >
+                  <span class="ctag">{{ ctag(c.k) }}</span>
+                  <span v-html="c.t"></span>
+                </div>
+                <div v-if="b.scale" class="scale"><span class="sdot">↗</span> {{ b.scale }}</div>
+              </template>
             </div>
-            <div v-if="b.scale" class="scale"><span class="sdot">↗</span> {{ b.scale }}</div>
           </div>
         </section>
       </div>
@@ -690,13 +771,26 @@ const nBeats: Beat[] = [
   grid-template-columns: minmax(270px, 30%) minmax(0, 1fr);
   gap: 22px;
 }
+/* Each step card is centred beside the pinned stage: the beat starts with half a stage of lead-in, and the pin sticks
+   with its top on the stage's vertical centre line while the card is pulled up by half its own height. A card taller
+   than the stage is scaled to the stage height first (fitCards), so it still centres without clipping. The pin itself
+   has no height in flow, so it never pushes the next step's card. */
 .beat.numbered {
   display: block;
-  padding: 12vh 4px 0;
+  padding: calc((100vh - var(--stage-top) - 12px) / 2) 4px 0;
+  overflow-anchor: none;
+}
+.beat-pin {
+  position: sticky;
+  top: calc(var(--stage-top) + (100vh - var(--stage-top) - 12px) / 2);
+  height: 0;
 }
 .beat.numbered .beat-in {
-  position: sticky;
-  top: max(20vh, calc(var(--stage-top) + 24px));
+  transform: translateY(calc(-50% + 8px)) scale(var(--fit, 1));
+  transform-origin: left center;
+}
+.beat.numbered.active .beat-in {
+  transform: translateY(-50%) scale(var(--fit, 1));
 }
 .beat.numbered h2 {
   font-size: clamp(20px, 2vw, 28px);
@@ -709,8 +803,19 @@ const nBeats: Beat[] = [
     min-height: 70vh !important;
     padding-top: 4vh;
   }
-  .beat.numbered .beat-in {
+  .beat-pin {
     position: static;
+    height: auto;
+  }
+  .beat.numbered .beat-in,
+  .beat.numbered.active .beat-in {
+    transform: none;
+  }
+  .beat.numbered .beat-in {
+    transform: translateY(8px);
+  }
+  .beat.numbered.active .beat-in {
+    transform: none;
   }
 }
 .beat {
@@ -829,5 +934,13 @@ h2 {
   font-size: 12.5px;
   line-height: 1.7;
   padding: 30px 20px 10px;
+}
+</style>
+
+<style scoped>
+/* Normal mode: a short caption beside the visual, slightly tighter than the Detailed prose. */
+.body.brief {
+  font-size: 16px;
+  line-height: 1.55;
 }
 </style>
