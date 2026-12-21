@@ -1,5 +1,5 @@
 // Shared by build-data-bundles.mjs, test-ui-bundle.mjs and the Vite plugin:
-// reads metrics/*.json and renders the two published blobs as minified, deterministic JSON.
+// reads metrics/*.json and renders the two published bundles as minified, deterministic JSON.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,7 +46,7 @@ export function readMetrics(dir: string): MetricsParts {
 }
 
 /**
- * Renders both blobs (minified JSON text) from already-parsed metrics.
+ * Renders both bundles (minified JSON text) from already-parsed metrics.
  */
 export function renderBundles(parts: MetricsParts): { ui: string; full: string } {
   return {
@@ -64,14 +64,14 @@ export function renderBundles(parts: MetricsParts): { ui: string; full: string }
 }
 
 /**
- * Reads metrics/*.json from `dir` and renders both blobs.
+ * Reads metrics/*.json from `dir` and renders both bundles.
  */
 export function buildBundles(dir: string): { ui: string; full: string } {
   return renderBundles(readMetrics(dir));
 }
 
 /**
- * Strong ETag for a rendered blob (content hash).
+ * Strong ETag for a rendered bundle (content hash).
  */
 export function etagOf(text: string): string {
   return `"${createHash('sha256').update(text).digest('hex').slice(0, 32)}"`;
