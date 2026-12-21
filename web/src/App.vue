@@ -6,6 +6,7 @@ import { useTheme } from '@/useTheme';
 
 const PAGES = [
   { path: '/', label: 'Home' },
+  { path: '/variants', label: 'Variants' },
   { path: '/algorithm', label: 'Algorithm' },
   { path: '/log', label: 'Logs' },
   { path: '/white-paper', label: 'White Paper' },
@@ -100,6 +101,10 @@ function go(path: PagePath) {
     <footer v-else-if="route.name === '/algorithm'" class="foot">
       Data: <code>metrics/traces.json</code> · regenerate with <code>core/trace.py</code> (real
       <code>langs/python</code> runs) · built with Vite+ &amp; Vue 3
+    </footer>
+    <footer v-else-if="route.name === '/variants'" class="foot">
+      Data: <code>metrics/runs.json</code> · <code>metrics/sweep.json</code> · tree from
+      <code>core/langs.json</code> and <code>langs/*/build.sh</code> · built with Vite+ &amp; Vue 3
     </footer>
     <footer v-else-if="route.name === '/white-paper'" class="foot">
       QSP — Quadratic Sieve Portable · draft white-paper outline · built with Vite+ &amp; Vue 3
