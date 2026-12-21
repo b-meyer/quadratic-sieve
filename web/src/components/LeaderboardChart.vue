@@ -329,13 +329,6 @@ function tip(r: Row): string {
       </div>
     </div>
     <div v-else class="empty">No timings recorded for this source.</div>
-    <div class="lb-foot" :class="{ mono: !hideControls }">
-      <template v-if="hideControls">Hover a row for details</template>
-      <template v-else
-        >{{ scale === 'log' ? 'Log-scaled bars' : 'Linear bars' }} · hover a row for Σ wall time and
-        solved counts</template
-      >
-    </div>
   </div>
 </template>
 
@@ -465,11 +458,6 @@ function tip(r: Row): string {
   font-size: 10.5px;
   color: var(--text-faint);
   white-space: nowrap;
-}
-.lb-foot {
-  margin-top: 10px;
-  font-size: 11px;
-  color: var(--text-faint);
 }
 @media (max-width: 720px) {
   .lb-row {

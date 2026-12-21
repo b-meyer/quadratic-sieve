@@ -278,36 +278,29 @@ const chartLangs = computed(() => visibleLangs(allLangs.value, view.value, bestO
  */
 const detailLangs = computed(() => underlyingLangs(allLangs.value, view.value, bestOf));
 const viewCaption = computed(() => {
-  if (view.value === 'all') return 'Showing every runtime that was tested.';
-  if (view.value === 'avg') return 'Showing one line per language, averaged across its runtimes.';
+  if (view.value === 'all') return 'All tested runtimes';
+  if (view.value === 'avg') return 'Average per language';
   if (view.value.startsWith('family:'))
-    return 'Showing every ' + familyLabel(view.value.slice(7)) + ' runtime side by side.';
-  return 'Showing the fastest runtime of each language.';
+    return 'All ' + familyLabel(view.value.slice(7)) + ' runtimes';
+  return 'Fastest runtime per language';
 });
 
 type ChartTab = 'scaling' | 'speedup' | 'timings';
 const chartTab = ref<ChartTab>('scaling');
-const chartTabs: { id: ChartTab; label: string; caption: string }[] = [
+const chartTabs: { id: ChartTab; label: string }[] = [
   {
     id: 'scaling',
     label: 'Scaling',
-    caption:
-      'How the time to factor a number grows as the number gets more digits. Lower lines are faster; a line that climbs steeply slows down quickly on bigger numbers.',
   },
   {
     id: 'speedup',
     label: 'Performance',
-    caption:
-      "Each runtime's time divided by the fastest runtime's time, for each number size. A flat line near 1× keeps pace with the leader at every size.",
   },
   {
     id: 'timings',
     label: 'Timings',
-    caption:
-      'Where each runtime spends its time inside the algorithm, split across its main stages. It shows which step dominates for each language.',
   },
 ];
-const chartCaption = computed(() => chartTabs.find((t) => t.id === chartTab.value)?.caption ?? '');
 
 // --- Detailed mode: status strip ------------------------------------------------------------
 const stripLangs = computed(() =>
@@ -399,27 +392,17 @@ onMounted(async () => {
       <p class="eyebrow">Technical White Paper · Agentic Algorithm Adaptation &amp; Testing</p>
       <h1>QSP — Quadratic Sieve Portable</h1>
       <p class="lede">
-        QSP shows what agentic software workflows can do with a hard, compute-heavy algorithm: the
-        Quadratic Sieve, which splits large numbers into their prime factors, was adapted faithfully
-        and identically across
+        Agentic algorithm adaptation &amp; testing: one compute-heavy factoring algorithm ported
+        identically across
         <template v-if="hasData"
-          >{{ families.length }} programming language families and
-          {{ allLangs.length }} runtimes</template
-        ><template v-else>many programming language families and runtimes</template>. Automated
-        conformance and parity testing verifies that every runtime carries out the exact same
-        mathematical steps, so IT teams can compare real language and runtime performance
-        apples-to-apples.
+          >{{ families.length }} language families and {{ allLangs.length }} runtimes</template
+        ><template v-else>many language families and runtimes</template> for apples-to-apples
+        performance comparison.
       </p>
       <div class="ctas">
         <RouterLink to="/algorithm" class="btn primary"
           >Read the algorithm walkthrough →</RouterLink
         >
-        <button class="btn detail-cta" :aria-pressed="detailed" @click="setDetailedMode(!detailed)">
-          <span class="cta-stack">
-            <span :class="{ ghost: detailed }">Enable detailed mode</span>
-            <span :class="{ ghost: !detailed }">Exit detailed mode</span>
-          </span>
-        </button>
       </div>
     </section>
 
@@ -553,11 +536,6 @@ onMounted(async () => {
           </div>
           <span class="view-caption">{{ viewCaption }}</span>
         </div>
-        <p class="card-sub chart-caption">
-          Runtimes ranked from fastest to slowest by typical time to factor one test number (12+
-          digits). 1.00× is the fastest; 2.00× means twice as long. The View choice also applies to
-          the charts below.
-        </p>
         <div class="embedded">
           <LeaderboardChart
             :run="current"
@@ -588,7 +566,6 @@ onMounted(async () => {
             </button>
           </div>
         </div>
-        <p class="card-sub chart-caption">{{ chartCaption }}</p>
         <div class="embedded">
           <ScalingChart
             v-if="chartTab === 'scaling'"
@@ -681,22 +658,6 @@ onMounted(async () => {
         </section>
       </template>
     </template>
-
-    <section class="explore" aria-labelledby="explore-title">
-      <h2 id="explore-title" class="card-title">Explore the rest of QSP</h2>
-      <div class="explore-grid">
-        <RouterLink to="/algorithm" class="card xcard">
-          <span class="x-title">Algorithm →</span>
-          <span class="x-text">The full white-paper walkthrough of the math and architecture.</span>
-        </RouterLink>
-        <RouterLink to="/log" class="card xcard">
-          <span class="x-title">Logs →</span>
-          <span class="x-text"
-            >The complete milestone history of algorithm upgrades and language ports.</span
-          >
-        </RouterLink>
-      </div>
-    </section>
   </div>
 </template>
 
@@ -769,18 +730,6 @@ button.pill {
 }
 .inline-controls .source-switch {
   border-color: var(--accent);
-}
-.detail-cta {
-  white-space: nowrap;
-}
-.cta-stack {
-  display: inline-grid;
-}
-.cta-stack > span {
-  grid-area: 1 / 1;
-}
-.cta-stack > span.ghost {
-  visibility: hidden;
 }
 .kpi-label {
   display: flex;
@@ -915,8 +864,7 @@ button.pill {
   min-height: calc(2 * 1.45em);
 }
 
-.board h2,
-.explore h2 {
+.board h2 {
   margin: 0;
   font-size: 18px;
 }
@@ -993,23 +941,6 @@ button.pill {
   color: var(--text-faint);
 }
 
-.explore-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 12px;
-}
-.xcard {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  text-decoration: none;
-  color: var(--text);
-  transition: border-color 0.15s;
-}
-.xcard:hover {
-  border-color: var(--accent);
-}
 .charts-head,
 .view-row {
   display: flex;
@@ -1033,10 +964,6 @@ button.pill {
   font-size: 12.5px;
   color: var(--text-dim);
 }
-.chart-caption {
-  margin: 10px 0 12px;
-  color: var(--text-dim);
-}
 .embedded {
   display: flex;
   flex-direction: column;
@@ -1051,16 +978,6 @@ button.pill {
   border-radius: 0;
 }
 
-.x-title {
-  font-weight: 700;
-  color: var(--accent);
-}
-.x-text {
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--text-dim);
-}
-
 @media (max-width: 900px) {
   .kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1073,8 +990,7 @@ button.pill {
   }
 }
 @media (max-width: 640px) {
-  .kpis,
-  .explore-grid {
+  .kpis {
     grid-template-columns: 1fr;
   }
   .nums {
