@@ -52,6 +52,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/white-paper': RouteRecordInfo<
+      '/white-paper',
+      '/white-paper',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
   }
 
   /**
@@ -84,6 +91,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/log.vue': {
       routes:
         | '/log'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/white-paper.vue': {
+      routes:
+        | '/white-paper'
       views:
         | never
       pathParamNames:

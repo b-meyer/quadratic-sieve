@@ -8,6 +8,7 @@ const PAGES = [
   { path: '/', label: 'Home' },
   { path: '/algorithm', label: 'Algorithm' },
   { path: '/log', label: 'Logs' },
+  { path: '/white-paper', label: 'White Paper' },
 ] as const;
 type PagePath = (typeof PAGES)[number]['path'];
 
@@ -99,6 +100,9 @@ function go(path: PagePath) {
     <footer v-else-if="route.name === '/algorithm'" class="foot">
       Data: <code>metrics/traces.json</code> · regenerate with <code>core/trace.py</code> (real
       <code>langs/python</code> runs) · built with Vite+ &amp; Vue 3
+    </footer>
+    <footer v-else-if="route.name === '/white-paper'" class="foot">
+      QSP — Quadratic Sieve Portable · draft white-paper outline · built with Vite+ &amp; Vue 3
     </footer>
     <footer v-else class="foot">
       Data: <code>metrics/changelog.json</code> · append with <code>core/log_entry.py</code> · built
