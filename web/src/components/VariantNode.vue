@@ -148,18 +148,9 @@ const confOk = computed(() => !!st.value && st.value.total > 0 && st.value.pass 
         >
       </div>
 
-      <div v-if="detailed" class="vdiff">
-        <strong class="vdiff-label">{{
-          node.kind === 'spec'
-            ? 'Baseline'
-            : node.kind === 'group'
-              ? 'Shared'
-              : 'Differs from parent'
-        }}</strong>
-        <ul class="vdiff-list">
-          <li v-for="(item, i) in diffItems" :key="i">{{ item }}</li>
-        </ul>
-      </div>
+      <ul v-if="detailed && diffItems.length" class="vdiff">
+        <li v-for="(item, i) in diffItems" :key="i">{{ item }}</li>
+      </ul>
 
       <p v-if="kids.length && !isOpen && summary" class="vsummary">{{ summary }}</p>
 
@@ -354,24 +345,16 @@ const confOk = computed(() => !!st.value && st.value.total > 0 && st.value.pass 
 }
 .vdiff {
   margin: 8px 0 0;
+  padding-left: 18px;
+  list-style: disc;
   color: var(--text-dim);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.vdiff-label {
-  display: block;
-  color: var(--text);
-  font-weight: 600;
-}
-.vdiff-list {
-  margin: 4px 0 0;
-  padding-left: 18px;
-  list-style: disc;
-}
-.vdiff-list li {
+.vdiff li {
   margin: 2px 0;
 }
-.vdiff-list li::marker {
+.vdiff li::marker {
   color: var(--hue);
 }
 .vdetail {
