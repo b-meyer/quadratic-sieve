@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import { useHead } from '@unhead/vue';
-import { computed, nextTick, onMounted, ref, watch, watchEffect } from 'vue';
+import { computed, onMounted, ref, watch, watchEffect } from 'vue';
 import HistoryChart from '@/components/charts/HistoryChart.vue';
-import ScalingChart from '@/components/charts/ScalingChart.vue';
-import SpeedupRatioChart from '@/components/charts/SpeedupRatioChart.vue';
 import ConformanceMatrix from '@/components/ConformanceMatrix.vue';
 import LeaderboardChart from '@/components/LeaderboardChart.vue';
 import RunSelector from '@/components/RunSelector.vue';
-import StageBreakdownCard from '@/components/StageBreakdownCard.vue';
 import VectorTable from '@/components/VectorTable.vue';
 import { fmtDate, langNames, shortCommit } from '@/metrics';
 import type { RuntimeView } from '@/runtimes';
@@ -42,12 +39,12 @@ const {
 } = useMetrics();
 
 useHead({
-  title: `Diagnostics · ${SITE.name}`,
+  title: `Testing & Diagnostics · ${SITE.name}`,
   meta: [
     {
       name: 'description',
       content:
-        'QSP operator diagnostics: conformance, parity, warm-sweep timings, scaling and run history for every language runtime.',
+        'QSP testing and benchmark diagnostics: conformance across every test case, parity across all runtimes, benchmark timings, test vectors and run history.',
     },
   ],
 });
@@ -324,46 +321,8 @@ const parityPill = computed(() => {
   };
 });
 
-// --- Band 2: scaling toggle -----------------------------------------------------------------------
-const scalingMode = ref<'scaling' | 'speedup' | 'timings'>('scaling');
-
-// --- Band 3: tabbed deep dive ---------------------------------------------------------------------
-type DeepTab = 'vectors' | 'conformance' | 'history';
-const deepTab = ref<DeepTab>('vectors');
-const deepOpen = ref(false);
-const deepInit = ref(false);
-const healthy = computed(() => conformance.value.ok && parityPill.value.diffs === 0);
-watch(
-  [current, () => sweep.value],
-  () => {
-    if (deepInit.value || !current.value) return;
-    deepInit.value = true;
-    // Collapsed while everything is green; open on Conformance when a target fails.
-    if (!conformance.value.ok) {
-      deepTab.value = 'conformance';
-      deepOpen.value = true;
-    } else if (parityPill.value.diffs > 0) {
-      deepTab.value = 'vectors';
-      deepOpen.value = true;
-    }
-  },
-  { immediate: true },
-);
-
-function openDeep(tab: DeepTab) {
-  deepTab.value = tab;
-  deepOpen.value = true;
-  nextTick(() =>
-    document.getElementById('deep-dive')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-  );
-}
-function pickTab(tab: DeepTab) {
-  if (deepOpen.value && deepTab.value === tab) {
-    deepOpen.value = false;
-    return;
-  }
-  deepTab.value = tab;
-  deepOpen.value = true;
+function scrollToSection(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 onMounted(async () => {
@@ -373,6 +332,19 @@ onMounted(async () => {
 </script>
 
 <template>
+  <div class="diag-intro">
+    <p class="eyebrow">Testing &amp; Benchmark Diagnostics</p>
+    <h1>Does every runtime do exactly the same work?</h1>
+    <p class="lede">
+      This page is the evidence behind the Home page results. It checks that every language runtime
+      passes the same conformance tests, that all runtimes take identical mathematical steps on
+      every test number (parity), and how long each one takes on the benchmark ladder. Below are the
+      full test vectors, the conformance matrix and the history of recorded runs, with the controls
+      to slice them by language, benchmark source and timing method. No number-theory background is
+      needed: green means agreement, and anything else is flagged.
+    </p>
+  </div>
+
   <div v-if="loading" class="card empty">Loading metrics…</div>
 
   <template v-else>
@@ -404,7 +376,7 @@ onMounted(async () => {
             class="pill mono"
             :class="conformance.ok ? 'ok' : 'bad'"
             :title="conformance.title"
-            @click="openDeep('conformance')"
+            @click="scrollToSection('conformance-matrix')"
           >
             {{ conformance.ok ? '✓' : '✗' }} {{ conformance.text }}
           </button>
@@ -412,7 +384,7 @@ onMounted(async () => {
             class="pill mono"
             :class="parityPill.diffs ? 'warn' : 'ok'"
             :title="parityPill.title"
-            @click="openDeep('vectors')"
+            @click="scrollToSection('test-vectors')"
           >
             {{ parityPill.diffs ? '≠' : '✓' }} {{ parityPill.text }}
           </button>
@@ -547,151 +519,112 @@ onMounted(async () => {
           :metric="metric"
         />
 
-        <!-- Band 2: one full-width card with Scaling / Performance / Timings tabs -->
-        <div class="card scaling-card">
-          <div class="sc-head">
-            <div class="card-title">
-              {{
-                scalingMode === 'scaling'
-                  ? 'Scaling analysis'
-                  : scalingMode === 'speedup'
-                    ? 'Relative speed'
-                    : 'Timings · where time goes'
-              }}
-            </div>
-            <div class="spacer"></div>
-            <div
-              class="control-group"
-              role="tablist"
-              aria-label="Middle chart"
-              title="Scaling: median time per digit count. Performance: time relative to a baseline runtime. Timings: share of stage time per runtime."
-            >
-              <button
-                role="tab"
-                :aria-selected="scalingMode === 'scaling'"
-                :class="{ active: scalingMode === 'scaling' }"
-                title="Median time per digit count, with theory and best-fit reference curves"
-                @click="scalingMode = 'scaling'"
-              >
-                Scaling
-              </button>
-              <button
-                role="tab"
-                :aria-selected="scalingMode === 'speedup'"
-                :class="{ active: scalingMode === 'speedup' }"
-                title="Time relative to a baseline runtime, per digit count"
-                @click="scalingMode = 'speedup'"
-              >
-                Performance
-              </button>
-              <button
-                role="tab"
-                :aria-selected="scalingMode === 'timings'"
-                :class="{ active: scalingMode === 'timings' }"
-                title="Share of stage time (Guards, Factor Base, Sieve, GF(2), Extract) per runtime"
-                @click="scalingMode = 'timings'"
-              >
-                Timings
-              </button>
-            </div>
-          </div>
+        <!-- Run history -->
+        <section id="run-history" class="card detail">
+          <h2 class="card-title">Run history</h2>
+          <p class="card-sub">
+            How each language's speed changed from one recorded run to the next, as the algorithm
+            and its ports were improved. Pick a recorded run to inspect it in the sections below.
+          </p>
           <div class="embedded">
-            <ScalingChart
-              v-if="scalingMode === 'scaling'"
-              :run="current"
-              :sweep="activeSweep"
-              :langs="langs"
-              :source="chartSource"
-              :metric="metric"
-            />
-            <SpeedupRatioChart
-              v-else-if="scalingMode === 'speedup'"
-              :run="current"
-              :sweep="activeSweep"
-              :langs="langs"
-              :source="chartSource"
-              :metric="metric"
-            />
-            <StageBreakdownCard
-              v-else
-              :run="current"
-              :sweep="activeSweep"
-              :langs="langs"
-              :source="chartSource"
-            />
+            <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
+            <HistoryChart :runs="runs" />
           </div>
-        </div>
+        </section>
 
-        <!-- Band 3: tabbed deep dive -->
-        <div id="deep-dive" class="card deep">
-          <div class="deep-head">
-            <span class="label">Deep dive</span>
-            <div class="tabs" role="tablist">
-              <button
-                role="tab"
-                :aria-selected="deepOpen && deepTab === 'vectors'"
-                :class="{ active: deepOpen && deepTab === 'vectors' }"
-                @click="pickTab('vectors')"
-              >
-                Vectors
-              </button>
-              <button
-                role="tab"
-                :aria-selected="deepOpen && deepTab === 'conformance'"
-                :class="{ active: deepOpen && deepTab === 'conformance' }"
-                :style="conformance.ok ? {} : { color: 'var(--fail)' }"
-                @click="pickTab('conformance')"
-              >
-                Conformance <span class="mono">({{ conformance.text.split(' ')[0] }})</span>
-              </button>
-              <button
-                role="tab"
-                :aria-selected="deepOpen && deepTab === 'history'"
-                :class="{ active: deepOpen && deepTab === 'history' }"
-                @click="pickTab('history')"
-              >
-                History
-              </button>
+        <!-- Conformance matrix -->
+        <section id="conformance-matrix" class="card detail">
+          <h2 class="card-title">
+            Conformance matrix
+            <span class="pill mono" :class="conformance.ok ? 'ok' : 'bad'">
+              {{ conformance.ok ? '✓' : '✗' }} {{ conformance.text }}
+            </span>
+          </h2>
+          <p class="card-sub">
+            One row per test case, one column per runtime. Every runtime must return the correct
+            factors for every test case; a green cell is a pass, and any other colour is flagged for
+            review.
+          </p>
+          <div class="embedded">
+            <div v-if="view === 'avg'" class="card-sub mono avg-note">
+              Avg view: the matrix lists every runtime target behind the family averages.
             </div>
-            <span class="spacer"></span>
-            <span v-if="!deepOpen" class="mono deep-hint"
-              >{{ healthy ? 'all green · ' : '' }}vectors, conformance matrix, run history</span
-            >
-            <button class="deep-toggle" :aria-expanded="deepOpen" @click="deepOpen = !deepOpen">
-              {{ deepOpen ? 'Collapse ▴' : 'Expand ▾' }}
-            </button>
+            <ConformanceMatrix :run="current" :langs="detailLangs" />
           </div>
+        </section>
 
-          <div v-if="deepOpen" class="deep-body embedded">
-            <div v-if="deepTab === 'vectors' && view === 'avg'" class="card-sub mono avg-note">
+        <!-- Test vectors -->
+        <section id="test-vectors" class="card detail">
+          <h2 class="card-title">
+            Test vectors
+            <span class="pill mono" :class="parityPill.diffs ? 'warn' : 'ok'">
+              {{ parityPill.diffs ? '≠' : '✓' }} {{ parityPill.text }}
+            </span>
+          </h2>
+          <p class="card-sub">
+            Every test number with its timings and the internal step counts each runtime recorded.
+            If two runtimes ever disagreed on those counts, the difference would be highlighted here
+            — this is the parity check behind "exact agreement".
+          </p>
+          <div class="embedded">
+            <div v-if="view === 'avg'" class="card-sub mono avg-note">
               Avg view: the tables list every runtime target behind the family averages.
             </div>
             <VectorTable
-              v-if="deepTab === 'vectors'"
               :run="current"
               :sweep="activeSweep"
               :langs="detailLangs"
               :initial-source="source === 'cold' ? 'conf' : 'sweep'"
             />
-            <template v-else-if="deepTab === 'conformance'">
-              <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
-              <div v-if="view === 'avg'" class="card-sub mono avg-note">
-                Avg view: the matrix lists every runtime target behind the family averages.
-              </div>
-              <ConformanceMatrix :run="current" :langs="detailLangs" />
-            </template>
-            <template v-else>
-              <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
-              <HistoryChart :runs="runs" />
-            </template>
           </div>
-        </div>
+        </section>
       </div>
     </template>
   </template>
 </template>
 
 <style scoped>
+.diag-intro {
+  max-width: 860px;
+  padding: 14px 2px 20px;
+}
+.diag-intro .eyebrow {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.diag-intro h1 {
+  margin: 0 0 10px;
+  font-size: clamp(24px, 3.2vw, 32px);
+  letter-spacing: -0.02em;
+}
+.diag-intro .lede {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+.detail {
+  scroll-margin-top: calc(var(--nav-h, 0px) + 16px);
+}
+.detail > .card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0;
+  font-size: 18px;
+}
+.detail > .card-sub {
+  margin: 4px 0 12px;
+  color: var(--text-dim);
+}
+.detail .embedded :deep(h1) {
+  display: none;
+}
 .view-bar {
   position: sticky;
   top: var(--nav-h, 0px);

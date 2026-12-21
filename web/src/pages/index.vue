@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { useHead } from '@unhead/vue';
-import { computed, onMounted, watchEffect } from 'vue';
+import { computed, onMounted, ref, watchEffect } from 'vue';
+import ScalingChart from '@/components/charts/ScalingChart.vue';
+import SpeedupRatioChart from '@/components/charts/SpeedupRatioChart.vue';
+import LeaderboardChart from '@/components/LeaderboardChart.vue';
+import StageBreakdownCard from '@/components/StageBreakdownCard.vue';
 import { fmtRatio, langNames } from '@/metrics';
 import {
   allFamilies,
@@ -10,7 +14,9 @@ import {
   familyRepresentative,
   langLabel,
   registerMeta,
+  visibleLangs,
 } from '@/runtimes';
+import type { RuntimeView } from '@/runtimes';
 import type { Sample } from '@/sweepData';
 import { countedFromRun, countedFromSweep, geomean, parity, samplesFor } from '@/sweepData';
 import { useMetrics } from '@/useData';
@@ -24,7 +30,7 @@ useHead({
     {
       name: 'description',
       content:
-        'QSP factors large numbers with one Quadratic Sieve algorithm ported identically across 6 programming languages and dozens of runtimes, so their speed can be compared apples-to-apples.',
+        'QSP is a technical white paper on agentic algorithm adaptation and testing: one compute-heavy factoring algorithm ported faithfully across 6 language families and 33 runtimes, with automated testing that proves every runtime does the exact same work.',
     },
   ],
 });
@@ -47,7 +53,7 @@ const families = computed(() => allFamilies(allLangs.value));
 const hasData = computed(() => allLangs.value.length > 0 && !!activeSweep.value);
 
 /**
- * Inner-time samples per runtime from the warm sweep (the same timings the operator leaderboard
+ * Inner-time samples per runtime from the warm sweep (the same timings the Diagnostics leaderboard
  * ranks by).
  */
 const samples = computed<Record<string, Sample[]>>(() =>
@@ -82,7 +88,7 @@ const scored = computed<Scored[]>(() => {
 const scoreOf = (n: string) => scored.value.find((s) => s.name === n)?.g ?? NaN;
 
 /**
- * Plain duration, always in ms / s regardless of the operator unit toggle.
+ * Plain duration, always in ms / s regardless of the Diagnostics unit toggle.
  */
 function fmtDur(ms: number): string {
   if (!Number.isFinite(ms)) return '—';
@@ -186,6 +192,71 @@ const agreement = computed(() => {
   return { perTarget, perPass, allOk, diffs, pct, compared: a.compared + b.compared };
 });
 
+// --- Leaderboard + charts: View pills (local to Home, default Best) ---------------------------
+const homeView = ref<RuntimeView>('best');
+const view = computed<RuntimeView>(() => {
+  const v = homeView.value;
+  return v.startsWith('family:') && !families.value.includes(v.slice(7)) ? 'best' : v;
+});
+
+/**
+ * Fastest runtime of each family by geometric-mean inner time (same rule as Diagnostics "Best").
+ */
+const bestByFamily = computed<Record<string, string>>(() => {
+  const out: Record<string, string> = {};
+  for (const f of families.value) {
+    const members = familyMembers(allLangs.value, f)
+      .map((n) => ({ n, g: scoreOf(n) }))
+      .filter((m) => Number.isFinite(m.g))
+      .sort((a, b) => a.g - b.g);
+    const pick = members[0]?.n ?? familyRepresentative(allLangs.value, f);
+    if (pick) out[f] = pick;
+  }
+  return out;
+});
+const bestOf = (f: string) => bestByFamily.value[f] ?? null;
+/**
+ * Series shown in the leaderboard and the three charts for the selected view.
+ */
+const chartLangs = computed(() => visibleLangs(allLangs.value, view.value, bestOf));
+const viewCaption = computed(() => {
+  if (view.value === 'all') return 'Showing every runtime that was tested.';
+  if (view.value === 'avg') return 'Showing one line per language, averaged across its runtimes.';
+  if (view.value.startsWith('family:'))
+    return 'Showing every ' + familyLabel(view.value.slice(7)) + ' runtime side by side.';
+  return 'Showing the fastest runtime of each language.';
+});
+
+type ChartTab = 'leaderboard' | 'scaling' | 'speedup' | 'timings';
+const chartTab = ref<ChartTab>('leaderboard');
+const chartTabs: { id: ChartTab; label: string; caption: string }[] = [
+  {
+    id: 'leaderboard',
+    label: 'Leaderboard',
+    caption:
+      'Ranks the selected runtimes from fastest to slowest by typical time to factor one test number. 1.00× is the fastest; 2.00× means twice as long.',
+  },
+  {
+    id: 'scaling',
+    label: 'Scaling',
+    caption:
+      'How the time to factor a number grows as the number gets more digits. Lower lines are faster; a line that climbs steeply slows down quickly on bigger numbers.',
+  },
+  {
+    id: 'speedup',
+    label: 'Performance',
+    caption:
+      "Each runtime's time divided by the fastest runtime's time, for each number size. A flat line near 1× keeps pace with the leader at every size.",
+  },
+  {
+    id: 'timings',
+    label: 'Timings',
+    caption:
+      'Where each runtime spends its time inside the algorithm, split across its main stages. It shows which step dominates for each language.',
+  },
+];
+const chartCaption = computed(() => chartTabs.find((t) => t.id === chartTab.value)?.caption ?? '');
+
 onMounted(async () => {
   await Promise.all([loadMetrics(), loadSweep(), loadQuickSweep()]);
 });
@@ -194,20 +265,25 @@ onMounted(async () => {
 <template>
   <div class="home">
     <section class="hero">
-      <p class="eyebrow">Multi-language factoring benchmark</p>
+      <p class="eyebrow">Technical White Paper · Agentic Algorithm Adaptation &amp; Testing</p>
       <h1>QSP — Quadratic Sieve Portable</h1>
       <p class="lede">
-        QSP splits large numbers into the two prime numbers that multiply to make them — the same
-        math that protects RSA encryption. It runs the exact same Quadratic Sieve algorithm, ported
-        identically to
+        QSP shows what agentic software workflows can do with a hard, compute-heavy algorithm: the
+        Quadratic Sieve, which splits large numbers into their prime factors, was adapted faithfully
+        and identically across
         <template v-if="hasData"
-          >{{ families.length }} programming languages and {{ allLangs.length }} runtimes</template
-        ><template v-else>many programming languages and runtimes</template>, so you can compare
-        pure language and runtime speed apples-to-apples.
+          >{{ families.length }} programming language families and
+          {{ allLangs.length }} runtimes</template
+        ><template v-else>many programming language families and runtimes</template>. Automated
+        conformance and parity testing verifies that every runtime carries out the exact same
+        mathematical steps, so IT teams can compare real language and runtime performance
+        apples-to-apples.
       </p>
       <div class="ctas">
-        <RouterLink to="/algorithm" class="btn primary">See how the algorithm works →</RouterLink>
-        <RouterLink to="/diagnostics" class="btn">Open operator diagnostics →</RouterLink>
+        <RouterLink to="/algorithm" class="btn primary"
+          >Read the algorithm walkthrough →</RouterLink
+        >
+        <RouterLink to="/diagnostics" class="btn">Inspect testing &amp; diagnostics →</RouterLink>
       </div>
     </section>
 
@@ -223,13 +299,13 @@ onMounted(async () => {
           <div class="kpi-value">
             {{ families.length }} families · {{ allLangs.length }} runtimes
           </div>
-          <div class="kpi-note">Same algorithm, zero shortcuts</div>
+          <div class="kpi-note">One identical algorithm, faithfully ported</div>
         </div>
         <div class="card kpi">
           <div class="kpi-label">Fastest Runtime</div>
           <div class="kpi-value">{{ fastest ? langLabel(fastest.name) : '—' }}</div>
           <div class="kpi-note" v-if="fastest">
-            {{ fmtDur(fastest.g) }} typical time per number<template
+            {{ fmtDur(fastest.g) }} per number<template
               v-if="slowestFamilyBest && slowestFamilyBest.best !== fastest.name"
             >
               · {{ fmtRatio(slowestFamilyBest.bestMs / fastest.g) }} faster than
@@ -252,9 +328,10 @@ onMounted(async () => {
           </div>
           <div class="kpi-note">
             <template v-if="agreement.perTarget"
-              >{{ agreement.perPass }}/{{ agreement.perTarget }} verified tests ·
-              {{ agreement.diffs }} difference{{ agreement.diffs === 1 ? '' : 's' }}<br /></template
-            >Every language takes the exact same mathematical steps
+              >{{ agreement.perPass }}/{{ agreement.perTarget }} tests passed ·
+              {{ agreement.diffs }} difference{{ agreement.diffs === 1 ? '' : 's' }} across
+              runtimes</template
+            ><template v-else>Every runtime takes the exact same steps</template>
           </div>
         </div>
       </section>
@@ -300,6 +377,76 @@ onMounted(async () => {
           </li>
         </ol>
       </section>
+
+      <section class="card charts" aria-labelledby="charts-title">
+        <div class="charts-head">
+          <h2 id="charts-title" class="card-title">Leaderboard &amp; performance charts</h2>
+          <div class="spacer"></div>
+          <div class="control-group" role="tablist" aria-label="Chart">
+            <button
+              v-for="t in chartTabs"
+              :key="t.id"
+              role="tab"
+              :aria-selected="chartTab === t.id"
+              :class="{ active: chartTab === t.id }"
+              @click="chartTab = t.id"
+            >
+              {{ t.label }}
+            </button>
+          </div>
+        </div>
+        <div class="view-row">
+          <span class="label">View</span>
+          <div class="control-group" aria-label="Which runtimes to show">
+            <button :class="{ active: view === 'best' }" @click="homeView = 'best'">Best</button>
+            <button :class="{ active: view === 'avg' }" @click="homeView = 'avg'">Avg</button>
+            <button :class="{ active: view === 'all' }" @click="homeView = 'all'">All</button>
+            <button
+              v-for="f in families"
+              :key="f"
+              :class="{ active: view === 'family:' + f }"
+              @click="homeView = ('family:' + f) as RuntimeView"
+            >
+              {{ familyLabel(f) }}
+            </button>
+          </div>
+          <span class="view-caption">{{ viewCaption }}</span>
+        </div>
+        <p class="card-sub chart-caption">{{ chartCaption }}</p>
+        <div class="embedded">
+          <LeaderboardChart
+            v-if="chartTab === 'leaderboard'"
+            :run="current"
+            :sweep="activeSweep"
+            :langs="chartLangs"
+            source="warm"
+            metric="inner"
+          />
+          <ScalingChart
+            v-else-if="chartTab === 'scaling'"
+            :run="current"
+            :sweep="activeSweep"
+            :langs="chartLangs"
+            source="warm"
+            metric="inner"
+          />
+          <SpeedupRatioChart
+            v-else-if="chartTab === 'speedup'"
+            :run="current"
+            :sweep="activeSweep"
+            :langs="chartLangs"
+            source="warm"
+            metric="inner"
+          />
+          <StageBreakdownCard
+            v-else
+            :run="current"
+            :sweep="activeSweep"
+            :langs="chartLangs"
+            source="warm"
+          />
+        </div>
+      </section>
     </template>
 
     <section class="explore" aria-labelledby="explore-title">
@@ -307,20 +454,19 @@ onMounted(async () => {
       <div class="explore-grid">
         <RouterLink to="/algorithm" class="card xcard">
           <span class="x-title">Algorithm →</span>
-          <span class="x-text"
-            >An interactive visual walkthrough of how factoring without dividing works.</span
-          >
+          <span class="x-text">The full white-paper walkthrough of the math and architecture.</span>
         </RouterLink>
         <RouterLink to="/diagnostics" class="card xcard">
           <span class="x-title">Diagnostics →</span>
           <span class="x-text"
-            >The full operator dashboard: scaling curves, stage timings, the conformance matrix and
-            run history.</span
+            >Full test vectors, the conformance matrix, run history and benchmark controls.</span
           >
         </RouterLink>
         <RouterLink to="/log" class="card xcard">
           <span class="x-title">Logs →</span>
-          <span class="x-text">A milestone timeline of algorithm upgrades and language ports.</span>
+          <span class="x-text"
+            >The complete milestone history of algorithm upgrades and language ports.</span
+          >
         </RouterLink>
       </div>
     </section>
@@ -408,10 +554,14 @@ onMounted(async () => {
 .kpi-value.good {
   color: var(--pass);
 }
+.kpi {
+  min-height: 128px;
+}
 .kpi-note {
   font-size: 13px;
   line-height: 1.45;
   color: var(--text-dim);
+  min-height: calc(2 * 1.45em);
 }
 
 .board h2,
@@ -509,6 +659,47 @@ onMounted(async () => {
 .xcard:hover {
   border-color: var(--accent);
 }
+.charts-head,
+.view-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.charts h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.view-row {
+  margin-top: 12px;
+}
+.view-row .label {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-dim);
+}
+.view-caption {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+.chart-caption {
+  margin: 10px 0 12px;
+  color: var(--text-dim);
+}
+.embedded {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.embedded :deep(> .card),
+.embedded :deep(> * > .card) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  border-radius: 0;
+}
+
 .x-title {
   font-weight: 700;
   color: var(--accent);
