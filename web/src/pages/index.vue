@@ -365,7 +365,6 @@ watch(detailed, (on) => {
   metric.value = 'inner';
   homeView.value = 'best';
   selectedId.value = null;
-  chartTab.value = 'scaling';
 });
 
 // Links such as /?detailed=1#run-history (Logs "view in Metrics", old #metrics / /diagnostics
