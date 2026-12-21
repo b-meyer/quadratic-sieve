@@ -6,8 +6,8 @@ import { useTheme } from '@/useTheme';
 
 const PAGES = [
   { path: '/', label: 'Home' },
+  { path: '/variants', label: 'Variants' },
   { path: '/algorithm', label: 'Algorithm' },
-  { path: '/log', label: 'Logs' },
   { path: '/white-paper', label: 'White Paper' },
 ] as const;
 type PagePath = (typeof PAGES)[number]['path'];
@@ -64,18 +64,15 @@ function go(path: PagePath) {
         ↻ Refresh
       </button>
       <button
-        v-if="route.name === '/'"
+        v-if="route.name === '/' || route.name === '/variants'"
         class="detailed-toggle"
         :class="{ active: detailed }"
         :aria-pressed="detailed"
-        :title="
-          detailed
-            ? 'Detailed mode is on: hide the extra filters and testing sections'
-            : 'Detailed mode: show benchmark filters, leaderboard options and testing sections'
-        "
+        title="Detailed mode: show the extra filters, engineering notes and testing detail on Home and Variants"
         @click="setDetailedMode(!detailed)"
       >
-        {{ detailed ? '◉' : '○' }} Detailed
+        <span class="detailed-dot" aria-hidden="true">{{ detailed ? '◉' : '○' }}</span>
+        Detailed
       </button>
       <button
         :title="'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' theme'"
@@ -101,6 +98,10 @@ function go(path: PagePath) {
       Data: <code>metrics/traces.json</code> · regenerate with <code>core/trace.py</code> (real
       <code>langs/python</code> runs) · built with Vite+ &amp; Vue 3
     </footer>
+    <footer v-else-if="route.name === '/variants'" class="foot">
+      Data: <code>metrics/runs.json</code> · <code>metrics/sweep.json</code> · tree from
+      <code>core/langs.json</code> and <code>langs/*/build.sh</code> · built with Vite+ &amp; Vue 3
+    </footer>
     <footer v-else-if="route.name === '/white-paper'" class="foot">
       QSP — Quadratic Sieve Portable · draft white-paper outline · built with Vite+ &amp; Vue 3
     </footer>
@@ -115,6 +116,12 @@ function go(path: PagePath) {
 .refresh-btn.hidden {
   visibility: hidden;
   pointer-events: none;
+}
+/* Same width for ○ and ◉ so the toggle does not shift when Detailed is switched. */
+.detailed-dot {
+  display: inline-block;
+  width: 1.1em;
+  text-align: center;
 }
 .detailed-toggle.active {
   background: var(--accent-soft);
@@ -162,6 +169,48 @@ function go(path: PagePath) {
 .pages button.active {
   background: var(--accent-soft);
   color: var(--accent);
+}
+/* Five nav items no longer fit on one row beside the brand and theme button on phones: on narrow
+   screens the nav moves to its own second row, and the fixed top-bar height grows to match. */
+@media (max-width: 600px) {
+  :global(:root) {
+    --nav-h: 96px;
+  }
+  .topbar {
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 6px;
+  }
+  .refresh-btn.hidden {
+    display: none;
+  }
+  .pages {
+    order: 10;
+    flex: 1 0 100%;
+    justify-content: space-between;
+    gap: 2px;
+    margin-left: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pages button {
+    padding: 5px 8px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 340px) {
+  /* Use part of the shell's side padding so all five nav items fit. */
+  .pages {
+    margin-left: -12px;
+    margin-right: -12px;
+  }
+}
+@media (max-width: 380px) {
+  .pages button {
+    padding: 5px 4px;
+    font-size: 12px;
+  }
 }
 .foot {
   color: var(--text-faint);
