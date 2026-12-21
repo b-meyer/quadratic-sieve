@@ -1,4 +1,4 @@
-# QSP — Quadratic Sieve, Multi-Language
+# QSP — Quadratic Sieve Portable
 
 QSP implements the [Quadratic Sieve](https://en.wikipedia.org/wiki/Quadratic_sieve)
 algorithm for factoring semiprimes (N = p·q, both prime). This repo is organized so

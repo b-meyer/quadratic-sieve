@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// QSP — Quadratic Sieve (Spec v3: SIQS + 1LP + Phase 3 byte sieve) in pure JavaScript (Node.js, Bun, Deno).
+// QSP — Quadratic Sieve Portable (Spec v3: SIQS + 1LP + Phase 3 byte sieve) in pure JavaScript (Node.js, Bun, Deno).
 // Port of langs/python/qsp (zero dependencies; native BigInt). CLI: core/spec/cli.md.
 
 import { readFileSync } from "node:fs";

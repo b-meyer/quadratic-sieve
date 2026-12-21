@@ -1,4 +1,4 @@
-"""QSP — Quadratic Sieve factorization (Python implementation of core/spec/algorithm.md)."""
+"""QSP — Quadratic Sieve Portable (Python implementation of core/spec/algorithm.md)."""
 
 from .errors import FactorizationFailedError, InvalidInputError, QSPError
 from .factorizer import QuadraticSieveFactorizer, factor
