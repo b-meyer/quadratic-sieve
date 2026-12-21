@@ -271,7 +271,7 @@ const meta = [
 <style scoped>
 .wp {
   display: grid;
-  grid-template-columns: 210px minmax(0, 780px);
+  grid-template-columns: 210px minmax(0, 1fr);
   gap: 28px;
   justify-content: center;
   align-items: start;
@@ -346,7 +346,7 @@ const meta = [
   border: 1px solid var(--border);
   border-radius: 6px;
   box-shadow: var(--shadow);
-  padding: 52px 60px 60px;
+  padding: 52px 48px 60px;
   color: var(--text);
   font-size: 15px;
   line-height: 1.68;
@@ -556,7 +556,7 @@ const meta = [
 /* ---- Responsive ---- */
 @media (max-width: 959px) {
   .wp {
-    grid-template-columns: minmax(0, 780px);
+    grid-template-columns: minmax(0, 1fr);
   }
   .toc {
     display: none;
