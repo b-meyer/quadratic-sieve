@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useHead } from '@unhead/vue';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AssemblyN from '@/components/algo/AssemblyN.vue';
 import AssemblyStage from '@/components/algo/AssemblyStage.vue';
@@ -86,6 +86,27 @@ onMounted(() => {
     ro.observe(barEl.value);
   }
 });
+// A Detailed card taller than the pinned stage (e.g. the sieve step at 1440x900) is scaled down just enough to fit,
+// so it can still be centred beside the stage without running off the bottom of the viewport.
+function fitCards() {
+  const stage = scrolly.value?.querySelector<HTMLElement>('.stagebox');
+  const pins = scrolly.value?.querySelectorAll<HTMLElement>('.beat-pin') ?? [];
+  const sh = stage?.getBoundingClientRect().height ?? 0;
+  for (const pin of pins) {
+    const card = pin.querySelector<HTMLElement>('.beat-in');
+    if (!card) continue;
+    const h = card.offsetHeight;
+    const fit = sh > 0 && h > sh && window.innerWidth > 820 ? sh / h : 1;
+    pin.style.setProperty('--fit', fit < 1 ? fit.toFixed(4) : '1');
+  }
+}
+onMounted(() => {
+  fitCards();
+  window.addEventListener('resize', fitCards);
+});
+onUpdated(() => fitCards());
+onBeforeUnmount(() => window.removeEventListener('resize', fitCards));
+
 // numbered examples end exactly where the stage ends: hide the global footer so there is no scroll past the finale
 onMounted(() => document.body.classList.add('algo-numbered'));
 onBeforeUnmount(() => {
@@ -108,8 +129,15 @@ const pace = computed(() =>
 // the progress the reader was at (beat fractions are identical in both modes).
 watch(detailed, async () => {
   const p = progress.value;
+  const atTop = window.scrollY <= 4;
   await nextTick();
   requestAnimationFrame(() => {
+    // At the very top stay there: progress 0 maps to the scrolly container's top (~136px down), not the page top.
+    if (atTop) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      onScroll();
+      return;
+    }
     const el = scrolly.value;
     if (!el) return;
     const dist = el.offsetHeight - window.innerHeight;
@@ -502,23 +530,25 @@ const nBeats: Beat[] = [
           :class="{ active: activeBeat === i }"
           :style="{ minHeight: beatVh[i] + 'vh' }"
         >
-          <div class="beat-in">
-            <div class="eyebrow">{{ b.eyebrow }}</div>
-            <h2>{{ b.title }}</h2>
-            <p v-if="!detailed" class="body brief" v-html="b.brief"></p>
-            <p v-else class="body" v-html="b.body"></p>
-            <template v-if="detailed">
-              <div
-                v-for="(c, ci) in b.callouts ?? (b.callout ? [b.callout] : [])"
-                :key="ci"
-                class="callout"
-                :class="c.k"
-              >
-                <span class="ctag">{{ ctag(c.k) }}</span>
-                <span v-html="c.t"></span>
-              </div>
-              <div v-if="b.scale" class="scale"><span class="sdot">↗</span> {{ b.scale }}</div>
-            </template>
+          <div class="beat-pin">
+            <div class="beat-in">
+              <div class="eyebrow">{{ b.eyebrow }}</div>
+              <h2>{{ b.title }}</h2>
+              <p v-if="!detailed" class="body brief" v-html="b.brief"></p>
+              <p v-else class="body" v-html="b.body"></p>
+              <template v-if="detailed">
+                <div
+                  v-for="(c, ci) in b.callouts ?? (b.callout ? [b.callout] : [])"
+                  :key="ci"
+                  class="callout"
+                  :class="c.k"
+                >
+                  <span class="ctag">{{ ctag(c.k) }}</span>
+                  <span v-html="c.t"></span>
+                </div>
+                <div v-if="b.scale" class="scale"><span class="sdot">↗</span> {{ b.scale }}</div>
+              </template>
+            </div>
           </div>
         </section>
       </div>
@@ -741,13 +771,26 @@ const nBeats: Beat[] = [
   grid-template-columns: minmax(270px, 30%) minmax(0, 1fr);
   gap: 22px;
 }
+/* Each step card is centred beside the pinned stage: the beat starts with half a stage of lead-in, and the pin sticks
+   with its top on the stage's vertical centre line while the card is pulled up by half its own height. A card taller
+   than the stage is scaled to the stage height first (fitCards), so it still centres without clipping. The pin itself
+   has no height in flow, so it never pushes the next step's card. */
 .beat.numbered {
   display: block;
-  padding: 12vh 4px 0;
+  padding: calc((100vh - var(--stage-top) - 12px) / 2) 4px 0;
+  overflow-anchor: none;
+}
+.beat-pin {
+  position: sticky;
+  top: calc(var(--stage-top) + (100vh - var(--stage-top) - 12px) / 2);
+  height: 0;
 }
 .beat.numbered .beat-in {
-  position: sticky;
-  top: max(20vh, calc(var(--stage-top) + 24px));
+  transform: translateY(calc(-50% + 8px)) scale(var(--fit, 1));
+  transform-origin: left center;
+}
+.beat.numbered.active .beat-in {
+  transform: translateY(-50%) scale(var(--fit, 1));
 }
 .beat.numbered h2 {
   font-size: clamp(20px, 2vw, 28px);
@@ -760,8 +803,19 @@ const nBeats: Beat[] = [
     min-height: 70vh !important;
     padding-top: 4vh;
   }
-  .beat.numbered .beat-in {
+  .beat-pin {
     position: static;
+    height: auto;
+  }
+  .beat.numbered .beat-in,
+  .beat.numbered.active .beat-in {
+    transform: none;
+  }
+  .beat.numbered .beat-in {
+    transform: translateY(8px);
+  }
+  .beat.numbered.active .beat-in {
+    transform: none;
   }
 }
 .beat {
