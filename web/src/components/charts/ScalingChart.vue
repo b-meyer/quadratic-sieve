@@ -381,21 +381,17 @@ watch(
     <div class="row" style="margin-bottom: 10px">
       <div>
         <div class="card-title">Scaling: time vs digits of N</div>
-        <div class="card-sub" style="margin: 0">
-          Median per digit count, shaded min–max ·
+        <div v-if="hideControls" class="card-sub sc-line" style="margin: 0">
+          Median time per number size ({{ yMode }} scale)
+        </div>
+        <div v-else class="card-sub sc-line" style="margin: 0">
+          Median per digit count<template v-if="showBand">, shaded min–max</template> ·
           {{
             source === 'warm'
               ? 'warm batch sweep'
               : 'cold conformance run (fresh process per vector)'
           }}
           · {{ metric }} time
-        </div>
-        <div v-if="source === 'warm' && sweep?.tiers" class="card-sub" style="margin: 2px 0 0">
-          {{ sweep.anchor_digits?.length ? 'Quick bench anchors' : 'Tiers' }}:
-          {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)">
-            Trimmed buckets drop the single fastest and slowest vector (ranked by inner time) so
-            smoothness outliers don't distort the curve.</template
-          >
         </div>
       </div>
       <div class="spacer"></div>
@@ -603,10 +599,13 @@ watch(
             stroke-dasharray="6 4"
           />
         </svg>
-        Theory: <template v-if="theory.hasGuard">guards ≤4d → setup floor</template
-        ><template v-else>piecewise floor</template> → L<sub>N</sub>[½, 1] ({{ theory.tailLabel
-        }}<template v-if="theory.knee != null">, knee ~{{ theory.knee.toFixed(0) }}d</template
-        ><template v-else>, no knee in range</template>) · {{ repLabel }}</span
+        <template v-if="hideControls">Theoretical growth curve</template>
+        <template v-else
+          >Theory: <template v-if="theory.hasGuard">guards ≤4d → setup floor</template
+          ><template v-else>piecewise floor</template> → L<sub>N</sub>[½, 1] ({{ theory.tailLabel
+          }}<template v-if="theory.knee != null">, knee ~{{ theory.knee.toFixed(0) }}d</template
+          ><template v-else>, no knee in range</template>) · {{ repLabel }}</template
+        ></span
       >
       <span
         v-if="showFit && fit"
@@ -636,6 +635,14 @@ watch(
       >
     </div>
 
+    <div v-if="!hideControls && source === 'warm' && sweep?.tiers" class="method-note">
+      {{ sweep.anchor_digits?.length ? 'Quick bench anchors' : 'Tiers' }}:
+      {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)">
+        Trimmed buckets drop the single fastest and slowest vector (ranked by inner time) so
+        smoothness outliers don't distort the curve.</template
+      >
+    </div>
+
     <div v-if="tip.show" class="tooltip" :style="tipStyle">
       <div class="t-title">{{ tip.title }}</div>
       <div v-for="r in tip.rows" :key="r" class="t-row">{{ r }}</div>
@@ -644,6 +651,23 @@ watch(
 </template>
 
 <style scoped>
+.sc-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 900px) {
+  .sc-line {
+    white-space: normal;
+  }
+}
+
+/* Methodology note (Detailed only), placed below the legend so the chart itself never moves. */
+.method-note {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
 /* Controls stay in the layout (invisible) while hidden so toggling them never changes the header
    height on desktop. */
 .controls-hidden {

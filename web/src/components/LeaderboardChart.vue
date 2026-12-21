@@ -254,8 +254,12 @@ function tip(r: Row): string {
   <div class="card leaderboard">
     <div class="lb-head">
       <div>
-        <div class="card-title">Leaderboard · fastest → slowest</div>
-        <div class="card-sub" style="margin: 0">
+        <div v-if="hideControls" class="card-sub lb-line" style="margin: 0">
+          Fastest to slowest<template v-if="ranked.length > 1">
+            · slowest is {{ fmtRatio(spread) }} the fastest</template
+          >
+        </div>
+        <div v-else class="card-sub lb-line" style="margin: 0">
           {{
             slice === 'geo'
               ? 'Geometric mean ' + metric + ' time per vector'
@@ -325,14 +329,28 @@ function tip(r: Row): string {
       </div>
     </div>
     <div v-else class="empty">No timings recorded for this source.</div>
-    <div class="lb-foot mono">
-      {{ scale === 'log' ? 'Log-scaled bars' : 'Linear bars' }} · hover a row for Σ wall time and
-      solved counts
+    <div class="lb-foot" :class="{ mono: !hideControls }">
+      <template v-if="hideControls">Hover a row for details</template>
+      <template v-else
+        >{{ scale === 'log' ? 'Log-scaled bars' : 'Linear bars' }} · hover a row for Σ wall time and
+        solved counts</template
+      >
     </div>
   </div>
 </template>
 
 <style scoped>
+/* One subtitle line in both modes, so switching Simple/Detailed never changes the height. */
+.lb-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 900px) {
+  .lb-line {
+    white-space: normal;
+  }
+}
 .lb-head {
   display: flex;
   align-items: flex-start;

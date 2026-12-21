@@ -173,7 +173,10 @@ const sliceText = computed(() =>
     <div class="st-head">
       <div>
         <div class="card-title">Where time goes</div>
-        <div class="card-sub" style="margin: 0">
+        <div v-if="hideControls" class="card-sub" style="margin: 0">
+          Share of time spent in each stage, fastest to slowest
+        </div>
+        <div v-else class="card-sub" style="margin: 0">
           Share of stage time per runtime, fastest → slowest · {{ sliceText
           }}<template v-if="source === 'warm' && sweep?.tiers?.some((t) => t.trim)">
             · trimmed tiers drop fastest + slowest</template

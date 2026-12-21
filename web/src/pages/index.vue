@@ -605,6 +605,7 @@ onMounted(async () => {
             :sweep="activeSweep"
             :langs="chartLangs"
             :source="chartSource"
+            :hide-controls="!detailed"
             :metric="metric"
           />
           <StageBreakdownCard
