@@ -28,16 +28,20 @@ const doc = shallowRef<ChangelogDoc | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
 
+/**
+ * Loads metrics/changelog.json. The file is compiled into the site as a content-hashed lazy chunk
+ * (served from /assets with immutable caching), so there is no runtime fetch.
+ */
 export async function loadChangelog(): Promise<void> {
   loading.value = true;
   error.value = null;
   try {
-    const url = import.meta.env.BASE_URL + 'data/changelog.json';
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status + ' loading ' + url);
-    const data = (await res.json()) as ChangelogDoc;
-    data.entries = [...(data.entries ?? [])].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-    doc.value = data;
+    const mod = await import('../../../metrics/changelog.json');
+    const data = (mod.default ?? mod) as unknown as ChangelogDoc;
+    doc.value = {
+      ...data,
+      entries: [...(data.entries ?? [])].sort((a, b) => b.timestamp.localeCompare(a.timestamp)),
+    };
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
     doc.value = null;

@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vp dev",
-    "preview": "vp preview"
+    "preview": "vp preview",
+    "data:build": "node scripts/build-data-bundles.mjs",
+    "data:test": "node scripts/test-ui-bundle.mjs",
+    "data:publish": "node scripts/publish-data.mjs"
   },
   "dependencies": {
     "@quickwire/qssg": "file:./vendor/quickwire-qssg-0.2.0.tgz",

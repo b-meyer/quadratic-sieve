@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router';
-import { useMetrics } from '@/useData';
+import { FULL_DATASET_URL, useMetrics } from '@/useData';
 import { setDetailedMode, useDetailedMode } from '@/useDetailedMode';
 import { useTheme } from '@/useTheme';
 
@@ -15,15 +15,15 @@ type PagePath = (typeof PAGES)[number]['path'];
 const route = useRoute();
 const router = useRouter();
 const { theme, toggle } = useTheme();
-const { loadMetrics, loadSweep, loadQuickSweep } = useMetrics();
+const { loadMetrics } = useMetrics();
 const { detailed } = useDetailedMode();
 
 /**
- * Re-reads runs, sweep and quick-bench data (the Home page picks the latest run if none is
- * selected).
+ * Re-validates the data bundle (runs, sweep and quick bench) against the server; the current
+ * results stay on screen and only change if the bundle did.
  */
 async function refresh() {
-  await Promise.all([loadMetrics(), loadSweep(), loadQuickSweep()]);
+  await loadMetrics(true);
 }
 
 /**
@@ -58,7 +58,7 @@ function go(path: PagePath) {
         :class="{ hidden: !detailed }"
         :aria-hidden="!detailed || undefined"
         :tabindex="detailed ? 0 : -1"
-        title="Reload metrics/runs.json, metrics/sweep.json and metrics/sweep-quick.json"
+        title="Check for newly recorded runs, sweep and quick-bench results"
         @click="refresh"
       >
         ↻ Refresh
@@ -88,11 +88,17 @@ function go(path: PagePath) {
       Data: <code>metrics/runs.json</code> (<code>core/verify.py --record</code>) ·
       <code>metrics/sweep.json</code> (<code>core/sweep.py --record</code>) ·
       <code>metrics/sweep-quick.json</code> (<code>core/sweep.py --quick --record</code>) · built
-      with Vite+ &amp; Vue 3
+      with Vite+ &amp; Vue 3 ·
+      <a :href="FULL_DATASET_URL" download="qsp-dataset-full.json" rel="noopener"
+        >Download full dataset</a
+      >
     </footer>
     <footer v-else-if="route.name === '/'" class="foot">
       QSP — Quadratic Sieve Portable · one Quadratic Sieve algorithm, ported across many language
-      runtimes · built with Vite+ &amp; Vue 3
+      runtimes · built with Vite+ &amp; Vue 3 ·
+      <a :href="FULL_DATASET_URL" download="qsp-dataset-full.json" rel="noopener"
+        >Download full dataset</a
+      >
     </footer>
     <footer v-else-if="route.name === '/algorithm'" class="foot">
       Data: <code>metrics/traces.json</code> · regenerate with <code>core/trace.py</code> (real
@@ -217,6 +223,14 @@ function go(path: PagePath) {
   font-size: 12px;
   text-align: center;
   margin-top: 40px;
+}
+.foot a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.foot a:hover {
+  color: var(--text-dim);
 }
 .foot code {
   color: var(--text-dim);

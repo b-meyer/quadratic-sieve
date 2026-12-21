@@ -1,10 +1,12 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { ssgPlugin } from '@quickwire/qssg/vite';
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig, type Plugin } from 'vite-plus';
 import VueRouter from 'vue-router/vite';
+import { buildBundles, etagOf, FULL_DATASET_NAME, UI_BUNDLE_NAME } from './scripts/data-bundles.ts';
 import { SITE } from './src/site';
 
 // Shared lint + fmt ignore set (mirrors the SAS.Website baseline).
@@ -16,54 +18,35 @@ const IGNORE_PATTERNS = [
   'src/route-map.d.ts',
 ];
 
-// Shared metrics files recorded by core/ (verify.py --record, sweep.py [--quick] --record, trace.py, log_entry.py).
-// Each is served live at /data/<name>.json in dev and emitted into dist/data/ at build time.
-const DATA_FILES: Record<string, { file: string; empty: string }> = {
-  // core/verify.py --record
-  '/data/runs.json': {
-    file: '../metrics/runs.json',
-    empty: JSON.stringify({ schema_version: 1, runs: [] }),
-  },
-  // Warm N-digit sweep (core/sweep.py --record): per-language, per-digit-bucket timings.
-  '/data/sweep.json': {
-    file: '../metrics/sweep.json',
-    empty: JSON.stringify({ schema_version: 1, languages: {}, vectors: [] }),
-  },
-  // Quick bench (core/sweep.py --quick --record): sparse anchor digits x rotated seeds; empty until recorded.
-  '/data/sweep-quick.json': {
-    file: '../metrics/sweep-quick.json',
-    empty: JSON.stringify({ schema_version: 1, languages: {}, vectors: [] }),
-  },
-  // Real-implementation traces (core/trace.py), replayed by the Algorithm page.
-  '/data/traces.json': {
-    file: '../metrics/traces.json',
-    empty: JSON.stringify({ schema_version: 1, spec_version: 1, traces: [] }),
-  },
-  // Hand-maintained algorithm/language changelog (core/log_entry.py), shown on the Log page.
-  '/data/changelog.json': {
-    file: '../metrics/changelog.json',
-    empty: JSON.stringify({ schema_version: 1, entries: [] }),
-  },
-};
+const METRIC_NAMES = ['runs', 'sweep', 'sweep-quick', 'traces', 'changelog'];
 
 /**
- * Reads one metrics file from disk, falling back to its empty document when it is not recorded yet.
- */
-function readData(entry: { file: string; empty: string }): string {
-  const path = fileURLToPath(new URL(entry.file, import.meta.url));
-  return existsSync(path) ? readFileSync(path, 'utf8') : entry.empty;
-}
-
-/**
- * Serves metrics/{runs,sweep,sweep-quick,traces,changelog}.json at /data/*.json during dev (live,
- * no cache) and emits them into dist/data/ at build time, so the Vue app reads the shared metrics
- * with zero manual copying. Recording a new run shows up on the next page load of the dev server.
+ * Serves the two published data blobs (qsp-ui-bundle.json, qsp-dataset-full.json) at /data/* during
+ * dev, generated from the current metrics/*.json (re-rendered when any file's mtime changes), with
+ * an ETag and If-None-Match -> 304 so the client's stale-while-revalidate path can be tested
+ * locally. At build time it emits them into dist/data/ as the fallback used when VITE_DATA_BASE_URL
+ * is unset. traces.json and changelog.json are compiled into the site and need no serving.
  *
  * The qssg build runs a client build (this plugin emits the files into dist/) followed by an SSR
  * build into a temp dir; prerendering only adds HTML next to the assets, so dist/data/ survives.
  */
 function qspMetrics(): Plugin {
   let ssr = false;
+  const metricsDir = fileURLToPath(new URL('../metrics', import.meta.url));
+  let cache: { stamp: string; ui: string; full: string } | null = null;
+
+  /**
+   * Renders both blobs, reusing the last render while no metrics file changed.
+   */
+  function render(): { ui: string; full: string } {
+    const stamp = METRIC_NAMES.map((n) => {
+      const p = join(metricsDir, `${n}.json`);
+      return existsSync(p) ? String(statSync(p).mtimeMs) : '-';
+    }).join('|');
+    if (!cache || cache.stamp !== stamp) cache = { stamp, ...buildBundles(metricsDir) };
+    return cache;
+  }
+
   return {
     name: 'qsp-metrics',
     configResolved(config) {
@@ -72,18 +55,30 @@ function qspMetrics(): Plugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const path = req.url?.split('?')[0] ?? '';
-        const entry = DATA_FILES[path];
-        if (!entry) return next();
+        const kind =
+          path === `/data/${UI_BUNDLE_NAME}`
+            ? 'ui'
+            : path === `/data/${FULL_DATASET_NAME}`
+              ? 'full'
+              : null;
+        if (!kind) return next();
+        const body = render()[kind];
+        const etag = etagOf(body);
+        res.setHeader('ETag', etag);
+        res.setHeader('Cache-Control', 'no-cache');
         res.setHeader('Content-Type', 'application/json');
-        res.setHeader('Cache-Control', 'no-store');
-        res.end(readData(entry));
+        if (req.headers['if-none-match'] === etag) {
+          res.statusCode = 304;
+          return res.end();
+        }
+        res.end(body);
       });
     },
     generateBundle() {
       if (ssr) return; // the throwaway SSR build in .qssg-temp needs no data files
-      for (const [path, entry] of Object.entries(DATA_FILES)) {
-        this.emitFile({ type: 'asset', fileName: path.slice(1), source: readData(entry) });
-      }
+      const { ui, full } = buildBundles(metricsDir);
+      this.emitFile({ type: 'asset', fileName: `data/${UI_BUNDLE_NAME}`, source: ui });
+      this.emitFile({ type: 'asset', fileName: `data/${FULL_DATASET_NAME}`, source: full });
     },
   };
 }
@@ -180,6 +175,7 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
-  server: { port: 51460, strictPort: true },
+  // The compiled-in traces/changelog JSON lives in ../metrics, outside the web/ root.
+  server: { port: 51460, strictPort: true, fs: { allow: ['..'] } },
   build: { sourcemap: true },
 });

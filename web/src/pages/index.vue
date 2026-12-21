@@ -28,8 +28,7 @@ import { countedFromRun, countedFromSweep, geomean, parity, samplesFor } from '@
 import { useMetrics } from '@/useData';
 import { setDetailedMode, useDetailedMode } from '@/useDetailedMode';
 
-const { runs, loading, error, loadMetrics, sweep, loadSweep, quickSweep, loadQuickSweep } =
-  useMetrics();
+const { runs, loading, error, loadMetrics, sweep, quickSweep } = useMetrics();
 
 const { detailed } = useDetailedMode();
 const route = useRoute();
@@ -381,8 +380,8 @@ watch(
   { immediate: true },
 );
 
-onMounted(async () => {
-  await Promise.all([loadMetrics(), loadSweep(), loadQuickSweep()]);
+onMounted(() => {
+  void loadMetrics();
 });
 </script>
 
