@@ -119,14 +119,16 @@ const doc = shallowRef<TraceDoc | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
 
+/**
+ * Loads metrics/traces.json. The file is compiled into the site as a content-hashed lazy chunk
+ * (served from /assets with immutable caching), so there is no runtime fetch.
+ */
 export async function loadTraces(): Promise<void> {
   loading.value = true;
   error.value = null;
   try {
-    const url = import.meta.env.BASE_URL + 'data/traces.json';
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status + ' loading ' + url);
-    doc.value = (await res.json()) as TraceDoc;
+    const mod = await import('../../../metrics/traces.json');
+    doc.value = (mod.default ?? mod) as unknown as TraceDoc;
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
     doc.value = null;

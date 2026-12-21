@@ -4,6 +4,21 @@ import App from './App.vue';
 import { legacyHashTarget } from './lib/legacyHash';
 import './styles/main.css';
 
+// A deploy replaces the hashed chunks an open tab still points at; reload once per session to pick
+// up the new build instead of leaving a page whose lazy routes fail to load.
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    try {
+      if (window.sessionStorage.getItem('qsp:preload-reloaded')) return;
+      window.sessionStorage.setItem('qsp:preload-reloaded', '1');
+    } catch {
+      return; // no sessionStorage: do not risk a reload loop
+    }
+    event.preventDefault();
+    window.location.reload();
+  });
+}
+
 export const createApp = createSSGApp(
   App,
   {

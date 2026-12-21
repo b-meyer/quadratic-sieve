@@ -60,7 +60,8 @@ jobs:
       - name: Check (fmt + lint + .ts types)
         run: pnpm exec vp check
 
-      # Also reads ../metrics/*.json, which are emitted into web/dist/data/.
+      # Also reads ../metrics/*.json: traces/changelog are compiled in, and the two data bundles are
+      # emitted into web/dist/data/ (the fallback when VITE_DATA_BASE_URL is unset).
       - name: Build (vue-tsc + qssg prerender → web/dist/)
         run: pnpm exec vp run build
 

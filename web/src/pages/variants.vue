@@ -22,7 +22,7 @@ useHead({
   ],
 });
 
-const { runs, sweep, loadMetrics, loadSweep } = useMetrics();
+const { runs, sweep, loadMetrics } = useMetrics();
 const { detailed } = useDetailedMode();
 
 // Details drawers only exist in Detailed mode; close an open one when it is turned off.
@@ -31,7 +31,7 @@ watch(detailed, (d) => {
 });
 
 onMounted(() => {
-  void Promise.all([loadMetrics(), loadSweep()]);
+  void loadMetrics();
 });
 
 watchEffect(() => registerMeta(runs.value, sweep.value));
