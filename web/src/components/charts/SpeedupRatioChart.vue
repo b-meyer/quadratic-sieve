@@ -13,6 +13,11 @@ const props = defineProps<{
   langs: string[];
   source: Source;
   metric: Metric;
+  /**
+   * Hide the Min–max band and Baseline controls and use the plain-English title/subtitle (Home,
+   * non-Detailed mode).
+   */
+  hideControls?: boolean;
 }>();
 
 const W = 860,
@@ -258,6 +263,15 @@ function onMove(e: MouseEvent) {
   tip.value.x = e.clientX;
   tip.value.y = e.clientY;
 }
+// Leaving Detailed mode on Home: snap back to no band and the default baseline.
+watch(
+  () => props.hideControls,
+  (hidden) => {
+    if (!hidden) return;
+    showBand.value = false;
+    baseline.value = preferredBaseline(shown.value, runtimeView.value) ?? shown.value[0] ?? '';
+  },
+);
 </script>
 
 <template>
@@ -265,24 +279,34 @@ function onMove(e: MouseEvent) {
     <div class="row" style="margin-bottom: 10px">
       <div>
         <div class="card-title">
-          Relative speed: time(language) ÷ time({{ baseline ? langLabel(baseline) : 'baseline' }})
+          <template v-if="hideControls"
+            >Speed relative to {{ baseline ? langLabel(baseline) : 'baseline' }}</template
+          >
+          <template v-else
+            >Relative speed: time(language) ÷ time({{
+              baseline ? langLabel(baseline) : 'baseline'
+            }})</template
+          >
         </div>
-        <div class="card-sub" style="margin: 0">
+        <div v-if="hideControls" class="card-sub sr-line" style="margin: 0">
+          + % is faster and − % is slower than the baseline (0%) · crossovers show where a language
+          overtakes
+        </div>
+        <div v-else class="card-sub sr-line" style="margin: 0">
           Paired per vector, median per digit count<template v-if="showBand"
             >, shaded min–max</template
           >
           · + % is faster and − % is slower than the baseline (0%) · crossovers show where a
           language overtakes
         </div>
-        <div v-if="source === 'warm' && sweep?.tiers" class="card-sub" style="margin: 2px 0 0">
-          {{ sweep.anchor_digits?.length ? 'Quick bench anchors' : 'Tiers' }}:
-          {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)">
-            Trimmed buckets drop the fastest and slowest paired ratio.</template
-          >
-        </div>
       </div>
       <div class="spacer"></div>
-      <div class="controls">
+      <div
+        class="controls"
+        :class="{ 'controls-hidden': hideControls }"
+        :aria-hidden="hideControls || undefined"
+        :inert="hideControls || undefined"
+      >
         <button :class="{ active: showBand }" @click="showBand = !showBand">Min–max band</button>
         <span class="label">Baseline</span>
         <select v-model="baseline">
@@ -465,6 +489,13 @@ function onMove(e: MouseEvent) {
       >
     </div>
 
+    <div v-if="!hideControls && source === 'warm' && sweep?.tiers" class="method-note">
+      {{ sweep.anchor_digits?.length ? 'Quick bench anchors' : 'Tiers' }}:
+      {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)">
+        Trimmed buckets drop the fastest and slowest paired ratio.</template
+      >
+    </div>
+
     <div
       v-if="tip.show"
       class="tooltip"
@@ -482,5 +513,33 @@ function onMove(e: MouseEvent) {
   justify-content: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+</style>
+
+<style scoped>
+.sr-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Controls stay in the layout (invisible) while hidden so toggling them never changes the header
+   height on desktop. */
+.controls-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+/* Methodology note (Detailed only), placed below the legend so the chart itself never moves. */
+.method-note {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+@media (max-width: 900px) {
+  .sr-line {
+    white-space: normal;
+  }
+  .controls-hidden {
+    display: none;
+  }
 }
 </style>

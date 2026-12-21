@@ -13,11 +13,20 @@ const props = defineProps<{
   langs: string[];
   source: Source;
   metric: Metric;
+  /**
+   * Hide the digit-slice and Log/Linear toggles (Home): the leaderboard is fixed to the geomean
+   * slice and `initialScale`.
+   */
+  hideControls?: boolean;
+  /**
+   * Initial bar scale (default log).
+   */
+  initialScale?: 'log' | 'linear';
 }>();
 
 type Slice = 'geo' | number;
 const picked = ref<Slice | null>(null);
-const scale = ref<'log' | 'linear'>('log');
+const scale = ref<'log' | 'linear'>(props.initialScale ?? 'log');
 
 const data = computed(() => samplesFor(props.source, props.langs, props.run, props.sweep));
 const val = (s: Sample) => (props.metric === 'inner' ? s.inner : s.wall);
@@ -88,10 +97,20 @@ const slices = computed<{ id: Slice; label: string; title: string }[]>(() => {
   return out;
 });
 const slice = computed<Slice>(() => {
+  if (props.hideControls && geoRange.value) return 'geo';
   const ids = slices.value.map((s) => s.id);
   if (picked.value != null && ids.includes(picked.value)) return picked.value;
   return ids.includes('geo') ? 'geo' : (ids[ids.length - 1] ?? 'geo');
 });
+// Simple preset (controls hidden) or an explicit reset: geomean slice + initial scale.
+watch(
+  () => props.hideControls,
+  (hidden) => {
+    if (!hidden) return;
+    picked.value = null;
+    scale.value = props.initialScale ?? 'log';
+  },
+);
 // Full sweep and Quick bench are both "warm": also reset when the sweep document itself changes.
 watch([() => props.source, () => props.sweep], () => {
   picked.value = null;
@@ -235,8 +254,12 @@ function tip(r: Row): string {
   <div class="card leaderboard">
     <div class="lb-head">
       <div>
-        <div class="card-title">Leaderboard · fastest → slowest</div>
-        <div class="card-sub" style="margin: 0">
+        <div v-if="hideControls" class="card-sub lb-line" style="margin: 0">
+          Fastest to slowest<template v-if="ranked.length > 1">
+            · slowest is {{ fmtRatio(spread) }} the fastest</template
+          >
+        </div>
+        <div v-else class="card-sub lb-line" style="margin: 0">
           {{
             slice === 'geo'
               ? 'Geometric mean ' + metric + ' time per vector'
@@ -250,7 +273,11 @@ function tip(r: Row): string {
         </div>
       </div>
       <div class="spacer"></div>
-      <div class="controls">
+      <div
+        class="controls"
+        :class="{ hidden: hideControls }"
+        :aria-hidden="hideControls || undefined"
+      >
         <div class="control-group" title="Which slice of the active data to rank by">
           <button
             v-for="s in slices"
@@ -302,20 +329,55 @@ function tip(r: Row): string {
       </div>
     </div>
     <div v-else class="empty">No timings recorded for this source.</div>
-    <div class="lb-foot mono">
-      {{ scale === 'log' ? 'Log-scaled bars' : 'Linear bars' }} · hover a row for Σ wall time and
-      solved counts
-    </div>
   </div>
 </template>
 
 <style scoped>
+/* One subtitle line in both modes, so switching Simple/Detailed never changes the height. */
+.lb-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 900px) {
+  .lb-line {
+    white-space: normal;
+  }
+}
 .lb-head {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 14px;
+}
+/* Controls stay in the layout (invisible) while hidden so toggling them never changes the header
+   height; compact padding keeps them no taller than the title + subtitle block. */
+.lb-head {
+  align-items: center;
+}
+.lb-head .controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.lb-head .controls.hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+.lb-head .controls button {
+  padding-top: 3px;
+  padding-bottom: 3px;
+  font-size: 12.5px;
+}
+@media (max-width: 900px) {
+  .lb-head .controls {
+    flex-wrap: wrap;
+  }
+  .lb-head .controls.hidden {
+    display: none;
+  }
 }
 .lb-rows {
   display: flex;
@@ -396,11 +458,6 @@ function tip(r: Row): string {
   font-size: 10.5px;
   color: var(--text-faint);
   white-space: nowrap;
-}
-.lb-foot {
-  margin-top: 10px;
-  font-size: 11px;
-  color: var(--text-faint);
 }
 @media (max-width: 720px) {
   .lb-row {

@@ -12,6 +12,10 @@ const props = defineProps<{
   sweep: SweepDoc | null;
   langs: string[];
   source: Source;
+  /**
+   * Hide the digit-slice toggle and lock it to "All digits" (Home, non-Detailed mode).
+   */
+  hideControls?: boolean;
 }>();
 
 // Same stage palette as the previous stage-share chart.
@@ -52,7 +56,16 @@ const slices = computed<{ id: Slice; label: string }[]>(() => [
   ...anchors.value.map((d) => ({ id: d as Slice, label: d + 'd' })),
 ]);
 const slice = computed<Slice>(() =>
-  picked.value != null && slices.value.some((s) => s.id === picked.value) ? picked.value : 'all',
+  !props.hideControls && picked.value != null && slices.value.some((s) => s.id === picked.value)
+    ? picked.value
+    : 'all',
+);
+// Leaving Detailed mode on Home: snap back to "All digits".
+watch(
+  () => props.hideControls,
+  (hidden) => {
+    if (hidden) picked.value = null;
+  },
 );
 watch([() => props.source, () => props.sweep], () => {
   picked.value = null;
@@ -160,7 +173,10 @@ const sliceText = computed(() =>
     <div class="st-head">
       <div>
         <div class="card-title">Where time goes</div>
-        <div class="card-sub" style="margin: 0">
+        <div v-if="hideControls" class="card-sub" style="margin: 0">
+          Share of time spent in each stage, fastest to slowest
+        </div>
+        <div v-else class="card-sub" style="margin: 0">
           Share of stage time per runtime, fastest → slowest · {{ sliceText
           }}<template v-if="source === 'warm' && sweep?.tiers?.some((t) => t.trim)">
             · trimmed tiers drop fastest + slowest</template
@@ -168,7 +184,12 @@ const sliceText = computed(() =>
         </div>
       </div>
       <div class="spacer"></div>
-      <div class="control-group">
+      <div
+        class="control-group"
+        :class="{ 'controls-hidden': hideControls }"
+        :aria-hidden="hideControls || undefined"
+        :inert="hideControls || undefined"
+      >
         <button
           v-for="s in slices"
           :key="String(s.id)"
@@ -291,6 +312,20 @@ const sliceText = computed(() =>
   }
   .st-bar {
     grid-column: 1 / 3;
+  }
+}
+</style>
+
+<style scoped>
+/* Controls stay in the layout (invisible) while hidden so toggling them never changes the header
+   height on desktop. */
+.controls-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+@media (max-width: 900px) {
+  .controls-hidden {
+    display: none;
   }
 }
 </style>
