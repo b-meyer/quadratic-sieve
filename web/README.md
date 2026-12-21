@@ -117,20 +117,23 @@ algorithm (spec/math) and language (`langs/`) milestones from [`../metrics/chang
 
 ## Deploy
 
-`azure-pipelines.yml` (in this folder; point the ADO pipeline at `web/azure-pipelines.yml`) runs on a push
-to `release` that touches `web/` or `metrics/`: `vp check`, `vp run build`, then deploys `web/dist` to the
-Static Web App. `public/staticwebapp.config.json` sets the SPA fallback, caching, and a self-only CSP with
-`'unsafe-inline'` for styles (Vue `:style` bindings and the SVG charts need it). `infra/main.bicep` and
-`infra/main.bicepparam` provision the Static Web App:
+[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs `pnpm exec vp check` and
+`pnpm exec vp run build` (in `web/`) on pull requests targeting `main` and on pushes to `main`/`release`.
+It deploys the prebuilt `web/dist/` to `stapp-qsp-prod` (in `rg-qsp-prod`) on pushes to `release` or manual
+`workflow_dispatch` runs, using the repository secret `AZURE_STATIC_WEB_APPS_API_TOKEN`.
+`public/staticwebapp.config.json` sets the SPA fallback, caching, and a self-only CSP with
+`'unsafe-inline'` for styles (Vue `:style` bindings and the SVG charts need it).
+
+Resources follow Azure Cloud Adoption Framework (CAF) naming (`rg-qsp-prod` / `stapp-qsp-prod`, region
+`centralus`, `Free` SKU). `infra/main.bicep` and `infra/main.bicepparam` provision the Static Web App:
 
 ```bash
-az deployment group create -g <resource-group> -f infra/main.bicep -p infra/main.bicepparam
-az staticwebapp secrets list -n <swa-name> --query "properties.apiKey" -o tsv
+az group create -n rg-qsp-prod -l centralus
+az deployment group create -g rg-qsp-prod -f infra/main.bicep -p infra/main.bicepparam
+az staticwebapp secrets list -g rg-qsp-prod -n stapp-qsp-prod --query "properties.apiKey" -o tsv | gh secret set AZURE_STATIC_WEB_APPS_API_TOKEN
 ```
 
-Before the first deploy, replace every `CHANGEME` (`azure-pipelines.yml`, `infra/main.bicepparam`) and set
-the real origin in `src/site.ts` (used for the sitemap). Create an ADO Library variable group named as in
-the pipeline with a secret `AZURE_STATIC_WEB_APPS_API_TOKEN`.
+Before the first deploy, set the real origin in `src/site.ts` (used for the sitemap).
 
 `.vite-hooks/pre-commit` (`vp staged`) is carried over from the template but is not installed
 automatically: `web/` is a subfolder of the repo, and `vp config` would point the whole repository's
