@@ -93,7 +93,27 @@ const assemble = (beats: BeatPace[]): Pace => {
 
 const cache = new Map<string, Pace>();
 
-export function paceFor(t: Trace): Pace {
+/**
+ * Scroll pacing per mode. Detailed keeps the tuned reading budget (scale 1). Normal hides the
+ * explainer cards and shortens the captions, so every ramp and hold is scaled by NORMAL_SCALE: the
+ * same animation plays over less scroll, i.e. the story moves briskly. Because the scale is
+ * uniform, each beat's warp and notch fractions are unchanged and the stage thresholds (fractions
+ * of the whole runway) stay put — toggling Detailed mid-scroll keeps the stage on the same moment
+ * once the scroll offset is re-mapped to the same progress.
+ */
+export const NORMAL_SCALE = 0.6;
+
+function scaled(p: Pace, scale: number): Pace {
+  if (scale === 1) return p;
+  const vh = p.vh.map((v) => Math.round(v * scale));
+  return { vh, beats: p.beats, total: vh.reduce((a, b) => a + b, 0) };
+}
+
+export function paceFor(t: Trace, detailed = true): Pace {
+  return scaled(paceForFull(t), detailed ? 1 : NORMAL_SCALE);
+}
+
+function paceForFull(t: Trace): Pace {
   const hit = cache.get(t.id);
   if (hit) return hit;
   const B = t.factor_base.length,
@@ -236,7 +256,7 @@ function keyed(ramp: number, keys: Key[]): BeatPace {
   if (cur < 1) t.ramp(ramp * (1 - cur), 1 - cur);
   return t.finish();
 }
-export const paceN: Pace = assemble([
+const paceNFull: Pace = assemble([
   keyed(130, [
     [0, 26, 'N = p × q'],
     [0.3, 28, 'Miller–Rabin guard'],
@@ -286,3 +306,10 @@ export const paceN: Pace = assemble([
     [1, 8],
   ]),
 ]);
+export const paceN: Pace = paceNFull;
+/**
+ * The N tab's pacing for a mode (see NORMAL_SCALE).
+ */
+export function paceNFor(detailed: boolean): Pace {
+  return scaled(paceNFull, detailed ? 1 : NORMAL_SCALE);
+}

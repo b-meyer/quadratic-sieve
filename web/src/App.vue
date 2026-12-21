@@ -64,11 +64,11 @@ function go(path: PagePath) {
         ↻ Refresh
       </button>
       <button
-        v-if="route.name === '/' || route.name === '/variants'"
+        v-if="route.name === '/' || route.name === '/variants' || route.name === '/algorithm'"
         class="detailed-toggle"
         :class="{ active: detailed }"
         :aria-pressed="detailed"
-        title="Detailed mode: show the extra filters, engineering notes and testing detail on Home and Variants"
+        title="Detailed mode: show the extra filters, engineering notes and testing detail on Home and Variants, and the full explanations and callouts on Algorithm"
         @click="setDetailedMode(!detailed)"
       >
         <span class="detailed-dot" aria-hidden="true">{{ detailed ? '◉' : '○' }}</span>
