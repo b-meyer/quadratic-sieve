@@ -1,0 +1,91 @@
+# Azure Pipelines — build + deploy the QSP metrics dashboard (web/) to its Azure Static Web App.
+# Lives in web/ and builds only that subfolder; point the ADO pipeline at web/azure-pipelines.yml.
+# The build also reads ../metrics/*.json (emitted into dist/data/), so the whole repo is checked out.
+#
+# Prereqs (one-time, see README "Deploy"):
+#   1. Provision the SWA from infra/main.bicep.
+#   2. ADO Library variable group `CHANGEME-qsp-swa` with secret:
+#        AZURE_STATIC_WEB_APPS_API_TOKEN   (from `az staticwebapp secrets list`)
+
+# Runs on push to `release`, or manually from the ADO UI (manual runs are always available).
+trigger:
+  branches:
+    include:
+      - release
+  paths:
+    include:
+      - web
+      - metrics
+
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - group: CHANGEME-qsp-swa
+  - name: nodeVersion
+    value: '24.20.0'
+  - name: webDir
+    value: web
+
+steps:
+  - checkout: self
+    displayName: Checkout repo
+
+  # UseNode@1, not NodeTool@0: the latter is deprecated by Azure Pipelines and no longer
+  # receives updates. Note the input renames `versionSpec` to `version`.
+  - task: UseNode@1
+    displayName: Use Node $(nodeVersion)
+    inputs:
+      version: $(nodeVersion)
+
+  - script: |
+      # Install corepack ahead of the bundled one, which ships hardcoded trust keys that
+      # periodically fall behind the npm registry's signing keys, breaking pnpm activation
+      # ("Cannot find matching keyid"). 0.36.0 also fixed the resolution bug behind
+      # "Cannot find module .../pnpm.cjs" — pnpm 12 ships only bin/pnpm.mjs, and corepack
+      # 0.34.0 still resolved .cjs.
+      #
+      # PINNED, not `latest`: this is the only thing the pipeline fetches without a lockfile
+      # or integrity hash, so a floating spec would run an unreviewed binary as root on every
+      # build. Bump deliberately.
+      npm install --global corepack@0.36.0
+      # No pnpm version here on purpose: `corepack prepare --activate` reads `packageManager`
+      # from package.json, so the manifest is the single declaration.
+      corepack enable
+      corepack prepare --activate
+    workingDirectory: $(webDir)
+    displayName: Install pnpm (version from web/package.json packageManager)
+
+  - script: pnpm config set store-dir $(Pipeline.Workspace)/.pnpm-store
+    displayName: Configure pnpm store
+
+  - task: Cache@2
+    displayName: Cache pnpm store
+    inputs:
+      key: 'pnpm | "$(Agent.OS)" | web/pnpm-lock.yaml'
+      restoreKeys: |
+        pnpm | "$(Agent.OS)"
+      path: $(Pipeline.Workspace)/.pnpm-store
+
+  - script: pnpm install --frozen-lockfile
+    workingDirectory: $(webDir)
+    displayName: pnpm install
+
+  - script: pnpm exec vp check
+    workingDirectory: $(webDir)
+    displayName: vp check (fmt + lint + types)
+
+  - script: pnpm exec vp run build
+    workingDirectory: $(webDir)
+    displayName: Build (vp run build → check + qssg → dist/)
+
+  - task: AzureStaticWebApp@0
+    displayName: Deploy to Static Web App
+    inputs:
+      app_location: '$(webDir)/dist'
+      output_location: ''
+      skip_app_build: true
+      skip_api_build: true
+      azure_static_web_apps_api_token: $(AZURE_STATIC_WEB_APPS_API_TOKEN)

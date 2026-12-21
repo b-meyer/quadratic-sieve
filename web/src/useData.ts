@@ -1,5 +1,5 @@
-import { ref, shallowRef } from "vue";
-import type { MetricsDoc, Run, SweepDoc } from "./metrics";
+import { ref, shallowRef } from 'vue';
+import type { MetricsDoc, Run, SweepDoc } from './metrics';
 
 const doc = shallowRef<MetricsDoc | null>(null);
 const runs = shallowRef<Run[]>([]);
@@ -21,8 +21,8 @@ export async function loadMetrics(): Promise<void> {
   loading.value = true;
   error.value = null;
   try {
-    const url = import.meta.env.BASE_URL + "data/runs.json";
-    const res = await fetch(url, { cache: "no-store" });
+    const url = import.meta.env.BASE_URL + 'data/runs.json';
+    const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
     const data = (await res.json()) as MetricsDoc;
     doc.value = data;
@@ -36,12 +36,14 @@ export async function loadMetrics(): Promise<void> {
   }
 }
 
-/** metrics/sweep.json (warm N-digit sweep); null when none was recorded yet. */
+/**
+ * Metrics/sweep.json (warm N-digit sweep); null when none was recorded yet.
+ */
 export async function loadSweep(): Promise<void> {
   sweepError.value = null;
   try {
-    const url = import.meta.env.BASE_URL + "data/sweep.json";
-    const res = await fetch(url, { cache: "no-store" });
+    const url = import.meta.env.BASE_URL + 'data/sweep.json';
+    const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
     const data = (await res.json()) as SweepDoc;
     sweep.value = data.languages && Object.keys(data.languages).length ? data : null;
@@ -51,11 +53,13 @@ export async function loadSweep(): Promise<void> {
   }
 }
 
-/** metrics/sweep-quick.json (Quick bench); null when missing or empty. */
+/**
+ * Metrics/sweep-quick.json (Quick bench); null when missing or empty.
+ */
 export async function loadQuickSweep(): Promise<void> {
   try {
-    const url = import.meta.env.BASE_URL + "data/sweep-quick.json";
-    const res = await fetch(url, { cache: "no-store" });
+    const url = import.meta.env.BASE_URL + 'data/sweep-quick.json';
+    const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
     const data = (await res.json()) as SweepDoc;
     quickSweep.value = data.languages && Object.keys(data.languages).length ? data : null;
@@ -65,5 +69,16 @@ export async function loadQuickSweep(): Promise<void> {
 }
 
 export function useMetrics() {
-  return { doc, runs, loading, error, loadMetrics, sweep, sweepError, loadSweep, quickSweep, loadQuickSweep };
+  return {
+    doc,
+    runs,
+    loading,
+    error,
+    loadMetrics,
+    sweep,
+    sweepError,
+    loadSweep,
+    quickSweep,
+    loadQuickSweep,
+  };
 }

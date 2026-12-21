@@ -5,20 +5,81 @@ cross-language factoring metrics. It reads the shared, versioned metrics file
 [`../metrics/runs.json`](../metrics/runs.json) (schema_version 1) produced by
 `core/verify.py --record`.
 
+## Stack
+
+Built from the static-site SWA template: Vite+ (`vp`), Vue 3 (`<script setup>`, TS strict), Tailwind v4
+(CSS-first), file-based routing (`unplugin-vue-router`), `@unhead/vue` for per-page title and
+description, and `@quickwire/qssg` to prerender every route to static HTML. It deploys to an Azure Static
+Web App. `@quickwire/qssg` is vendored in `vendor/` and installed from that file. The short
+version of the toolchain rules is below.
+
 ## Develop / build
 
+`vp` is the only entry point; do not call `pnpm` / `npm` / `yarn` directly.
+
 ```bash
-npm install        # first time only
-npm run dev        # or: npx vp dev    -> http://localhost:5173
-npm run build      # or: npx vp build  -> dist/ (self-contained, includes data/runs.json)
-npm run preview    # or: npx vp preview
+corepack enable    # activates the pinned pnpm that vp delegates to
+vp install         # first time only
+vp dev             # dev server -> http://localhost:51460
+vp check           # fmt + lint + .ts type-check (vp check --fix to auto-fix)
+vp run build       # .vue type-check (vue-tsc) + prerender (qssg) -> dist/   (NOT `vp build`)
+vp preview         # serve the built dist/ locally
 ```
+
+`vp build` only produces an SPA `dist/index.html`. The real build is the `vp run build` task
+(`run.tasks.build` in `vite.config.ts`): it depends on the `check` task (`vue-tsc --noEmit`), then `qssg`
+prerenders `/`, `/algorithm` and `/log` into `dist/<route>/index.html` and writes `dist/sitemap.xml`.
+`dist/data/*.json` is emitted by the client build and is left alone by prerendering. There is no `build`
+npm script because vp does not allow a task and a script with the same name; CI runs
+`pnpm exec vp run build`.
+
+## Routes
+
+Routes are path-based (one `.vue` file per page in `src/pages/`; `src/route-map.d.ts` is generated).
+
+| URL          | Page      | File                      |
+| ------------ | --------- | ------------------------- |
+| `/`          | Metrics   | `src/pages/index.vue`     |
+| `/algorithm` | Algorithm | `src/pages/algorithm.vue` |
+| `/log`       | Log       | `src/pages/log.vue`       |
+
+Page state lives in the query string, written with `router.replace` so it does not add history entries
+(page switches do push): `/algorithm?t=n-1000036000099&s=1`, `/log?cat=algorithm&lang=python&q=sieve`.
+The pages read the query once on load. The Metrics page has no URL state.
+
+The dashboard used to be hash-routed. Old links still work: on the client, `#metrics`,
+`#metrics/<sub>`, `#algorithm?...` and `#log?...` are redirected to `/`, `/algorithm?...` and
+`/log?...` with the same parameters (`src/lib/legacyHash.ts`). The hosted URL shape changed from
+`/#algorithm` to `/algorithm`.
+
+## Static prerender
+
+Every route is rendered at build time, so anything that touches the browser (`fetch`, `window`,
+`document`, `localStorage`, `matchMedia`, `ResizeObserver`, `requestAnimationFrame`, canvas sizing) runs
+only from `onMounted`, event handlers, or behind a `typeof window` guard. The prerendered HTML is the
+loading state of each page; the data loads in the browser from `/data/*.json`.
+
+## Styling
+
+Tailwind v4 is wired in through `@tailwindcss/vite`; there is no `tailwind.config.js`.
+
+- `src/styles/main.css` imports Tailwind's theme and utilities layers (not Preflight, so the dashboard
+  keeps its own reset) and the two files below.
+- `src/styles/theme.css`: `@theme inline` tokens that point at the runtime palette (`bg-panel`,
+  `text-dim`, `border-line-soft`, ...), plus a pixel-literal spacing and text scale.
+- `src/styles/palette.css`: the dark/light palette and the OKLCH family-hue ramps
+  (`--fam-<family>-l-lo` ...) that `src/runtimes.ts` turns into per-variant shades.
+- `src/styles/base.css`: the dashboard's global component styles (cards, tables, controls, charts).
+  They are unlayered on purpose, so the cascade is the same as before Tailwind.
+
+Component-local styles stay in scoped `<style>` blocks.
 
 ## Data wiring
 
 `vite.config.ts` serves `../metrics/runs.json` (cold conformance runs, `core/verify.py --record`) at
 `/data/runs.json` and `../metrics/sweep.json` (warm N-digit sweep, `core/sweep.py --record`) at
-`/data/sweep.json` live during `vp dev`, and emits both into `dist/data/` at build time, so recording
+`/data/sweep.json` live during `vp dev` (`Cache-Control: no-store`), and emits both, plus `sweep-quick.json`,
+`traces.json` and `changelog.json`, into `dist/data/` at build time, so recording
 a new run or sweep appears with no manual copying. `../metrics/sweep-quick.json` (Quick bench,
 `core/sweep.py --quick --record`) is served the same way at `/data/sweep-quick.json`; the source switch
 `Full sweep | Quick bench | Conformance` picks which one drives the KPI strip, heat-map, sweep charts and vector table.
@@ -39,17 +100,38 @@ hand-rolled SVG (no heavy chart dependency). Dark/light theme toggle included.
 
 ## Algorithm page
 
-The top-level **Algorithm** page (`#algorithm`, next to `#metrics`) is a read-only learning/tuning guide:
+The top-level **Algorithm** page (`/algorithm`) is a read-only learning/tuning guide:
 the spec's seven stages, a formula-only **B(N)/M(N) scaling explorer** (knobs on the scaling functions, no solver),
 and a replay of real runs. The browser never factors anything: the replay data is
 [`../metrics/traces.json`](../metrics/traces.json), generated from `langs/python` by
 `python3 core/trace.py` (served at `/data/traces.json`, emitted into `dist/data/traces.json`).
-Hash state (`#algorithm?d=13&t=n-1000036000099&f=asym&qr=1`, `#algorithm?...`) survives a refresh.
+Query state (`/algorithm?d=13&t=n-1000036000099&f=asym&qr=1`) survives a refresh.
 
 ## Log page
 
-The top-level **Log** page (`#log`, optional `#log?cat=algorithm&lang=python`) is a read-only timeline of
+The top-level **Log** page (`/log`, optional `/log?cat=algorithm&lang=python`) is a read-only timeline of
 algorithm (spec/math) and language (`langs/`) milestones from [`../metrics/changelog.json`](../metrics/changelog.json)
 (schema_version 1), served at `/data/changelog.json`. Append entries with
 `python3 core/log_entry.py --category <algorithm|language|tooling> --kind <spec|tuning|added|updated|fix|tooling> --title … --summary … --highlight …`
 (commit hash and timestamp default to HEAD).
+
+## Deploy
+
+`azure-pipelines.yml` (in this folder; point the ADO pipeline at `web/azure-pipelines.yml`) runs on a push
+to `release` that touches `web/` or `metrics/`: `vp check`, `vp run build`, then deploys `web/dist` to the
+Static Web App. `public/staticwebapp.config.json` sets the SPA fallback, caching, and a self-only CSP with
+`'unsafe-inline'` for styles (Vue `:style` bindings and the SVG charts need it). `infra/main.bicep` and
+`infra/main.bicepparam` provision the Static Web App:
+
+```bash
+az deployment group create -g <resource-group> -f infra/main.bicep -p infra/main.bicepparam
+az staticwebapp secrets list -n <swa-name> --query "properties.apiKey" -o tsv
+```
+
+Before the first deploy, replace every `CHANGEME` (`azure-pipelines.yml`, `infra/main.bicepparam`) and set
+the real origin in `src/site.ts` (used for the sitemap). Create an ADO Library variable group named as in
+the pipeline with a secret `AZURE_STATIC_WEB_APPS_API_TOKEN`.
+
+`.vite-hooks/pre-commit` (`vp staged`) is carried over from the template but is not installed
+automatically: `web/` is a subfolder of the repo, and `vp config` would point the whole repository's
+hooks at it.

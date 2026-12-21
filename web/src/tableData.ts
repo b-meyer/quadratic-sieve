@@ -1,4 +1,4 @@
-import type { Counters, Run, Status, VectorResult } from "./metrics";
+import type { Counters, Run, Status, VectorResult } from './metrics';
 
 export interface MergedCell {
   status: Status | null;
@@ -37,8 +37,22 @@ export function mergeVectors(run: Run, langs: string[]): MergedRow[] {
     for (const name of langs) {
       const v = run.languages[name]?.vectors.find((x) => x.id === id);
       cells[name] = v
-        ? { status: v.status, inner_ms: v.inner_ms, wall_ms: v.wall_ms, factors: v.factors, error: v.error, counters: v.counters ?? null }
-        : { status: null, inner_ms: null, wall_ms: null, factors: null, error: null, counters: null };
+        ? {
+            status: v.status,
+            inner_ms: v.inner_ms,
+            wall_ms: v.wall_ms,
+            factors: v.factors,
+            error: v.error,
+            counters: v.counters ?? null,
+          }
+        : {
+            status: null,
+            inner_ms: null,
+            wall_ms: null,
+            factors: null,
+            error: null,
+            counters: null,
+          };
     }
     return { id, n: base.n, digits: base.digits, kind: base.kind, tier: base.tier, cells };
   });

@@ -1,56 +1,86 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
-import type { Run, SweepDoc } from "../metrics";
-import { COUNTER_KEYS, fmtMs, fmtRatio } from "../metrics";
-import { sweepAsRun } from "../sweepData";
-import type { MergedRow } from "../tableData";
-import { mergeVectors } from "../tableData";
-import { langLabel } from "../runtimes";
-import { timeUnit } from "../units";
+import { computed, ref, watch } from 'vue';
+import type { Run, SweepDoc } from '../metrics';
+import { COUNTER_KEYS, fmtMs, fmtRatio } from '../metrics';
+import { langLabel } from '../runtimes';
+import { sweepAsRun } from '../sweepData';
+import type { MergedRow } from '../tableData';
+import { mergeVectors } from '../tableData';
+import { timeUnit } from '../units';
 
-const props = defineProps<{ run: Run; sweep: SweepDoc | null; langs: string[]; initialSource?: "conf" | "sweep" }>();
+const props = defineProps<{
+  run: Run;
+  sweep: SweepDoc | null;
+  langs: string[];
+  initialSource?: 'conf' | 'sweep';
+}>();
 
-const source = ref<"conf" | "sweep">(props.initialSource === "sweep" && props.sweep ? "sweep" : "conf");
+const source = ref<'conf' | 'sweep'>(
+  props.initialSource === 'sweep' && props.sweep ? 'sweep' : 'conf',
+);
 // Follow the page-level Full sweep / Quick bench / Conformance switch.
-watch(() => props.initialSource, (v) => { source.value = v === "sweep" && props.sweep ? "sweep" : "conf"; });
-watch(() => props.sweep, (sw) => { if (!sw) source.value = "conf"; });
-const active = computed<Run>(() => (source.value === "sweep" && props.sweep ? sweepAsRun(props.sweep) : props.run));
+watch(
+  () => props.initialSource,
+  (v) => {
+    source.value = v === 'sweep' && props.sweep ? 'sweep' : 'conf';
+  },
+);
+watch(
+  () => props.sweep,
+  (sw) => {
+    if (!sw) source.value = 'conf';
+  },
+);
+const active = computed<Run>(() =>
+  source.value === 'sweep' && props.sweep ? sweepAsRun(props.sweep) : props.run,
+);
 const rows = computed(() => mergeVectors(active.value, props.langs).map(decorate));
 
 interface Decorated extends MergedRow {
   lead: string | null;
   ratio: number | null;
-  parity: "match" | "diff" | "none";
+  parity: 'match' | 'diff' | 'none';
   parityText: string;
 }
 
 // Speedup = slowest / fastest inner time on the vector; parity compares the four algorithmic counters.
 function decorate(r: MergedRow): Decorated {
-  const timed = props.langs.filter((l) => r.cells[l].inner_ms != null && r.cells[l].inner_ms! > 0).sort((a, b) => r.cells[a].inner_ms! - r.cells[b].inner_ms!);
+  const timed = props.langs
+    .filter((l) => r.cells[l].inner_ms != null && r.cells[l].inner_ms! > 0)
+    .sort((a, b) => r.cells[a].inner_ms! - r.cells[b].inner_ms!);
   const lead = timed.length > 1 ? timed[0] : null;
   const ratio = lead ? r.cells[timed[timed.length - 1]].inner_ms! / r.cells[lead].inner_ms! : null;
   const withC = props.langs.filter((l) => r.cells[l].counters);
-  let parity: Decorated["parity"] = "none";
-  let parityText = "no counters recorded (guard-only or older run)";
+  let parity: Decorated['parity'] = 'none';
+  let parityText = 'no counters recorded (guard-only or older run)';
   if (withC.length > 1) {
     const base = r.cells[withC[0]].counters!;
-    const diffs = withC.slice(1).flatMap((l) => COUNTER_KEYS.filter((k) => r.cells[l].counters![k] !== base[k]).map((k) => `${k}: ${base[k]} (${langLabel(withC[0])}) vs ${r.cells[l].counters![k]} (${langLabel(l)})`));
-    parity = diffs.length ? "diff" : "match";
-    parityText = diffs.length ? diffs.join("; ") : "B, |FB|, M and deps identical in every language";
+    const diffs = withC
+      .slice(1)
+      .flatMap((l) =>
+        COUNTER_KEYS.filter((k) => r.cells[l].counters![k] !== base[k]).map(
+          (k) =>
+            `${k}: ${base[k]} (${langLabel(withC[0])}) vs ${r.cells[l].counters![k]} (${langLabel(l)})`,
+        ),
+      );
+    parity = diffs.length ? 'diff' : 'match';
+    parityText = diffs.length
+      ? diffs.join('; ')
+      : 'B, |FB|, M and deps identical in every language';
   }
   return { ...r, lead, ratio, parity, parityText };
 }
 
-const search = ref("");
-const tier = ref<string>("all");
-const kind = ref<string>("all");
-const statusFilter = ref<string>("all");
+const search = ref('');
+const tier = ref<string>('all');
+const kind = ref<string>('all');
+const statusFilter = ref<string>('all');
 
-const kinds = computed(() => ["all", ...Array.from(new Set(rows.value.map((r) => r.kind)))]);
-const tiers = computed(() => ["all", ...Array.from(new Set(rows.value.map((r) => r.tier)))]);
+const kinds = computed(() => ['all', ...Array.from(new Set(rows.value.map((r) => r.kind)))]);
+const tiers = computed(() => ['all', ...Array.from(new Set(rows.value.map((r) => r.tier)))]);
 
-type SortKey = "id" | "digits" | "kind" | "tier" | "ratio" | string; // or `ms:<lang>`
-const sortKey = ref<SortKey>("digits");
+type SortKey = 'id' | 'digits' | 'kind' | 'tier' | 'ratio' | string; // or `ms:<lang>`
+const sortKey = ref<SortKey>('digits');
 const sortDir = ref<1 | -1>(1);
 
 function setSort(key: SortKey) {
@@ -64,9 +94,13 @@ function setSort(key: SortKey) {
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase();
   return rows.value.filter((r) => {
-    if (tier.value !== "all" && r.tier !== tier.value) return false;
-    if (kind.value !== "all" && r.kind !== kind.value) return false;
-    if (statusFilter.value !== "all" && !props.langs.some((l) => r.cells[l].status === statusFilter.value)) return false;
+    if (tier.value !== 'all' && r.tier !== tier.value) return false;
+    if (kind.value !== 'all' && r.kind !== kind.value) return false;
+    if (
+      statusFilter.value !== 'all' &&
+      !props.langs.some((l) => r.cells[l].status === statusFilter.value)
+    )
+      return false;
     if (q && !(r.id.toLowerCase().includes(q) || r.n.toLowerCase().includes(q))) return false;
     return true;
   });
@@ -78,20 +112,25 @@ const sorted = computed(() => {
   list.sort((a, b) => {
     let av: number | string;
     let bv: number | string;
-    if (k.startsWith("ms:")) {
+    if (k.startsWith('ms:')) {
       const lang = k.slice(3);
       av = a.cells[lang]?.inner_ms ?? Number.POSITIVE_INFINITY;
       bv = b.cells[lang]?.inner_ms ?? Number.POSITIVE_INFINITY;
-    } else if (k === "ratio") {
-      av = a.ratio ?? -1; bv = b.ratio ?? -1;
-    } else if (k === "digits") {
-      av = a.digits ?? -1; bv = b.digits ?? -1;
-    } else if (k === "id") {
-      av = a.id; bv = b.id;
-    } else if (k === "kind") {
-      av = a.kind; bv = b.kind;
+    } else if (k === 'ratio') {
+      av = a.ratio ?? -1;
+      bv = b.ratio ?? -1;
+    } else if (k === 'digits') {
+      av = a.digits ?? -1;
+      bv = b.digits ?? -1;
+    } else if (k === 'id') {
+      av = a.id;
+      bv = b.id;
+    } else if (k === 'kind') {
+      av = a.kind;
+      bv = b.kind;
     } else {
-      av = a.tier; bv = b.tier;
+      av = a.tier;
+      bv = b.tier;
     }
     if (av < bv) return -1 * sortDir.value;
     if (av > bv) return 1 * sortDir.value;
@@ -100,10 +139,16 @@ const sorted = computed(() => {
   return list;
 });
 
-const statusClass: Record<string, string> = { PASS: "PASS", XPASS: "PASS", XFAIL: "XFAIL", FAIL: "FAIL", TIMEOUT: "TIMEOUT" };
+const statusClass: Record<string, string> = {
+  PASS: 'PASS',
+  XPASS: 'PASS',
+  XFAIL: 'XFAIL',
+  FAIL: 'FAIL',
+  TIMEOUT: 'TIMEOUT',
+};
 
 function arrow(k: SortKey) {
-  return sortKey.value === k ? (sortDir.value === 1 ? " ▲" : " ▼") : "";
+  return sortKey.value === k ? (sortDir.value === 1 ? ' ▲' : ' ▼') : '';
 }
 </script>
 
@@ -112,17 +157,35 @@ function arrow(k: SortKey) {
     <div class="row" style="margin-bottom: 14px">
       <div>
         <div class="card-title">Vector comparison</div>
-        <div class="card-sub" style="margin: 0">{{ sorted.length }} of {{ rows.length }} vectors · {{ langs.length }} language(s)</div>
+        <div class="card-sub" style="margin: 0">
+          {{ sorted.length }} of {{ rows.length }} vectors · {{ langs.length }} language(s)
+        </div>
       </div>
       <div class="spacer"></div>
       <div class="controls">
         <div class="control-group">
-          <button :class="{ active: source === 'conf' }" @click="source = 'conf'">Conformance</button>
-          <button :class="{ active: source === 'sweep' }" :disabled="!sweep" @click="source = 'sweep'">{{ sweep?.mode === "quick" ? "Quick bench" : "Full sweep" }}</button>
+          <button :class="{ active: source === 'conf' }" @click="source = 'conf'">
+            Conformance
+          </button>
+          <button
+            :class="{ active: source === 'sweep' }"
+            :disabled="!sweep"
+            @click="source = 'sweep'"
+          >
+            {{ sweep?.mode === 'quick' ? 'Quick bench' : 'Full sweep' }}
+          </button>
         </div>
         <input v-model="search" type="search" placeholder="Search id / N…" style="width: 180px" />
-        <select v-model="tier"><option v-for="t in tiers" :key="t" :value="t">{{ t === "all" ? "All tiers" : t }}</option></select>
-        <select v-model="kind"><option v-for="k in kinds" :key="k" :value="k">{{ k === "all" ? "All kinds" : k }}</option></select>
+        <select v-model="tier">
+          <option v-for="t in tiers" :key="t" :value="t">
+            {{ t === 'all' ? 'All tiers' : t }}
+          </option>
+        </select>
+        <select v-model="kind">
+          <option v-for="k in kinds" :key="k" :value="k">
+            {{ k === 'all' ? 'All kinds' : k }}
+          </option>
+        </select>
         <select v-model="statusFilter">
           <option value="all">Any status</option>
           <option value="PASS">PASS</option>
@@ -137,24 +200,39 @@ function arrow(k: SortKey) {
       <table>
         <thead>
           <tr>
-            <th class="sortable" @click="setSort('id')">Vector{{ arrow("id") }}</th>
+            <th class="sortable" @click="setSort('id')">Vector{{ arrow('id') }}</th>
             <th>N</th>
-            <th class="sortable num" @click="setSort('digits')">Digits{{ arrow("digits") }}</th>
-            <th class="sortable" @click="setSort('kind')">Kind{{ arrow("kind") }}</th>
-            <th class="sortable" @click="setSort('tier')">Tier{{ arrow("tier") }}</th>
+            <th class="sortable num" @click="setSort('digits')">Digits{{ arrow('digits') }}</th>
+            <th class="sortable" @click="setSort('kind')">Kind{{ arrow('kind') }}</th>
+            <th class="sortable" @click="setSort('tier')">Tier{{ arrow('tier') }}</th>
             <template v-for="l in langs" :key="l">
               <th>{{ langLabel(l) }}</th>
-              <th class="sortable num" @click="setSort('ms:' + l)">{{ langLabel(l) }} {{ timeUnit }}{{ arrow("ms:" + l) }}</th>
+              <th class="sortable num" @click="setSort('ms:' + l)">
+                {{ langLabel(l) }} {{ timeUnit }}{{ arrow('ms:' + l) }}
+              </th>
             </template>
-            <th class="sortable num" title="slowest ÷ fastest inner time" @click="setSort('ratio')">Speedup{{ arrow("ratio") }}</th>
+            <th class="sortable num" title="slowest ÷ fastest inner time" @click="setSort('ratio')">
+              Speedup{{ arrow('ratio') }}
+            </th>
             <th title="B, |FB|, M, deps identical across languages?">Parity</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="r in sorted" :key="r.id">
             <td class="mono">{{ r.id }}</td>
-            <td class="mono" :title="r.n" style="max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ r.n || "(empty)" }}</td>
-            <td class="num">{{ r.digits ?? "—" }}</td>
+            <td
+              class="mono"
+              :title="r.n"
+              style="
+                max-width: 160px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+              "
+            >
+              {{ r.n || '(empty)' }}
+            </td>
+            <td class="num">{{ r.digits ?? '—' }}</td>
             <td>{{ r.kind }}</td>
             <td>{{ r.tier }}</td>
             <template v-for="l in langs" :key="l">
@@ -163,18 +241,48 @@ function arrow(k: SortKey) {
                   v-if="r.cells[l].status"
                   class="badge"
                   :class="statusClass[r.cells[l].status!]"
-                  :title="r.cells[l].factors ? 'factors: ' + r.cells[l].factors!.join(' × ') : (r.cells[l].error ?? '')"
-                >{{ r.cells[l].status }}</span>
+                  :title="
+                    r.cells[l].factors
+                      ? 'factors: ' + r.cells[l].factors!.join(' × ')
+                      : (r.cells[l].error ?? '')
+                  "
+                  >{{ r.cells[l].status }}</span
+                >
                 <span v-else class="badge none">—</span>
               </td>
-              <td class="num time" :title="r.cells[l].inner_ms != null ? 'inner ' + fmtMs(r.cells[l].inner_ms) + ' · wall ' + fmtMs(r.cells[l].wall_ms) + (r.cells[l].factors ? ' · ' + r.cells[l].factors!.join(' × ') : '') : ''">{{ fmtMs(r.cells[l].inner_ms) }}</td>
+              <td
+                class="num time"
+                :title="
+                  r.cells[l].inner_ms != null
+                    ? 'inner ' +
+                      fmtMs(r.cells[l].inner_ms) +
+                      ' · wall ' +
+                      fmtMs(r.cells[l].wall_ms) +
+                      (r.cells[l].factors ? ' · ' + r.cells[l].factors!.join(' × ') : '')
+                    : ''
+                "
+              >
+                {{ fmtMs(r.cells[l].inner_ms) }}
+              </td>
             </template>
             <td class="num time" :title="r.lead ? langLabel(r.lead) + ' is fastest' : ''">
-              <template v-if="r.ratio != null"><span class="lead">{{ langLabel(r.lead!) }}</span> {{ fmtRatio(r.ratio) }}</template><template v-else>—</template>
+              <template v-if="r.ratio != null"
+                ><span class="lead">{{ langLabel(r.lead!) }}</span>
+                {{ fmtRatio(r.ratio) }}</template
+              ><template v-else>—</template>
             </td>
-            <td><span class="badge" :class="r.parity === 'match' ? 'PASS' : r.parity === 'diff' ? 'XFAIL' : 'none'" :title="r.parityText">{{ r.parity === "match" ? "=" : r.parity === "diff" ? "≠ diff" : "—" }}</span></td>
+            <td>
+              <span
+                class="badge"
+                :class="r.parity === 'match' ? 'PASS' : r.parity === 'diff' ? 'XFAIL' : 'none'"
+                :title="r.parityText"
+                >{{ r.parity === 'match' ? '=' : r.parity === 'diff' ? '≠ diff' : '—' }}</span
+              >
+            </td>
           </tr>
-          <tr v-if="!sorted.length"><td :colspan="7 + langs.length * 2" class="empty">No vectors match the filters.</td></tr>
+          <tr v-if="!sorted.length">
+            <td :colspan="7 + langs.length * 2" class="empty">No vectors match the filters.</td>
+          </tr>
         </tbody>
       </table>
     </div>
@@ -182,6 +290,12 @@ function arrow(k: SortKey) {
 </template>
 
 <style scoped>
-.lead { color: var(--text-dim); font-size: 11px; margin-right: 4px; }
-td.time { white-space: nowrap; }
+.lead {
+  color: var(--text-dim);
+  font-size: 11px;
+  margin-right: 4px;
+}
+td.time {
+  white-space: nowrap;
+}
 </style>

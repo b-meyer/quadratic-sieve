@@ -1,0 +1,139 @@
+:root {
+  --font-sans:
+    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial,
+    sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace;
+}
+
+/* ---- Dark theme (default) ---- */
+:root,
+[data-theme='dark'] {
+  --bg: #0b0e14;
+  --bg-elev: #121722;
+  --bg-elev-2: #1a2130;
+  --panel: #10151f;
+  --border: #232c3d;
+  --border-soft: #1b2232;
+  --text: #e6ebf5;
+  --text-dim: #9aa6bd;
+  --text-faint: #6b7892;
+  --accent: #5b8cff;
+  --accent-soft: rgba(91, 140, 255, 0.14);
+  --grid: #1e2636;
+
+  --pass: #3fcaa0;
+  --pass-bg: rgba(63, 202, 160, 0.14);
+  --fail: #ff6b7d;
+  --fail-bg: rgba(255, 107, 125, 0.14);
+  --xfail: #e0a44a;
+  --xfail-bg: rgba(224, 164, 74, 0.14);
+  --timeout: #b57bff;
+  --timeout-bg: rgba(181, 123, 255, 0.14);
+
+  --c1: #5b8cff;
+  --c2: #3fcaa0;
+  --c3: #e0a44a;
+  --c4: #ff6b7d;
+  --c5: #b57bff;
+  --c6: #4ecde6;
+  --c7: #f08fd0;
+  --c8: #9ad55a;
+  /* language families: one hue per family; variants are shades on the family's lightness ramp
+     (--fam-<f>-l-lo .. --fam-<f>-l-hi, chroma --fam-<f>-c-lo .. --fam-<f>-c-hi). The headline target
+     uses the signature shade (--fam-l-mid / --fam-c-mid). Resolved in src/runtimes.ts (colorFor). */
+  --fam-l-mid: 0.75;
+  --fam-c-mid: 0.15;
+  --fam-c-l-lo: 0.52;
+  --fam-c-l-hi: 0.9;
+  --fam-c-c-lo: 0.15;
+  --fam-c-c-hi: 0.1;
+  --fam-rust-l-lo: 0.55;
+  --fam-rust-l-hi: 0.88;
+  --fam-rust-c-lo: 0.16;
+  --fam-rust-c-hi: 0.11;
+  --fam-csharp-l-lo: 0.55;
+  --fam-csharp-l-hi: 0.9;
+  --fam-csharp-c-lo: 0.19;
+  --fam-csharp-c-hi: 0.1;
+  --fam-go-l-lo: 0.54;
+  --fam-go-l-hi: 0.92;
+  --fam-go-c-lo: 0.12;
+  --fam-go-c-hi: 0.08;
+  --fam-js-l-lo: 0.58;
+  --fam-js-l-hi: 0.94;
+  --fam-js-c-lo: 0.15;
+  --fam-js-c-hi: 0.12;
+  --fam-python-l-lo: 0.52;
+  --fam-python-l-hi: 0.92;
+  --fam-python-c-lo: 0.16;
+  --fam-python-c-hi: 0.11;
+  --fam-x-l-lo: 0.6;
+  --fam-x-l-hi: 0.88;
+  --fam-x-c-lo: 0.14;
+  --fam-x-c-hi: 0.09;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+[data-theme='light'] {
+  --bg: #f5f7fb;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #eef2f8;
+  --panel: #ffffff;
+  --border: #dde3ec;
+  --border-soft: #e7ecf3;
+  --text: #1a2233;
+  --text-dim: #566178;
+  --text-faint: #8893a6;
+  --accent: #3366ff;
+  --accent-soft: rgba(51, 102, 255, 0.1);
+  --grid: #e7ecf3;
+
+  --pass: #1a9e78;
+  --pass-bg: rgba(26, 158, 120, 0.12);
+  --fail: #d83a52;
+  --fail-bg: rgba(216, 58, 82, 0.1);
+  --xfail: #b7791a;
+  --xfail-bg: rgba(183, 121, 26, 0.12);
+  --timeout: #8a4bd6;
+  --timeout-bg: rgba(138, 75, 214, 0.12);
+
+  --c1: #3366ff;
+  --c2: #1a9e78;
+  --c3: #c98415;
+  --c4: #d83a52;
+  --c5: #8a4bd6;
+  --c6: #1296b0;
+  --c7: #cf4aa6;
+  --c8: #5f9e2a;
+  --fam-l-mid: 0.52;
+  --fam-c-mid: 0.16;
+  --fam-c-l-lo: 0.32;
+  --fam-c-l-hi: 0.64;
+  --fam-c-c-lo: 0.14;
+  --fam-c-c-hi: 0.15;
+  --fam-rust-l-lo: 0.34;
+  --fam-rust-l-hi: 0.62;
+  --fam-rust-c-lo: 0.14;
+  --fam-rust-c-hi: 0.16;
+  --fam-csharp-l-lo: 0.3;
+  --fam-csharp-l-hi: 0.64;
+  --fam-csharp-c-lo: 0.17;
+  --fam-csharp-c-hi: 0.17;
+  --fam-go-l-lo: 0.34;
+  --fam-go-l-hi: 0.6;
+  --fam-go-c-lo: 0.09;
+  --fam-go-c-hi: 0.11;
+  --fam-js-l-lo: 0.38;
+  --fam-js-l-hi: 0.62;
+  --fam-js-c-lo: 0.1;
+  --fam-js-c-hi: 0.14;
+  --fam-python-l-lo: 0.32;
+  --fam-python-l-hi: 0.6;
+  --fam-python-c-lo: 0.11;
+  --fam-python-c-hi: 0.15;
+  --fam-x-l-lo: 0.36;
+  --fam-x-l-hi: 0.62;
+  --fam-x-c-lo: 0.13;
+  --fam-x-c-hi: 0.15;
+  --shadow: 0 1px 2px rgba(20, 30, 50, 0.06), 0 8px 24px rgba(20, 30, 50, 0.08);
+}

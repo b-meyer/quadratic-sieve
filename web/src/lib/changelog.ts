@@ -1,8 +1,8 @@
 // Types + loader for metrics/changelog.json (schema_version 1), maintained with core/log_entry.py.
-import { ref, shallowRef } from "vue";
+import { ref, shallowRef } from 'vue';
 
-export type LogCategory = "algorithm" | "language" | "tooling";
-export type LogKind = "spec" | "tuning" | "added" | "updated" | "fix" | "tooling";
+export type LogCategory = 'algorithm' | 'language' | 'tooling';
+export type LogKind = 'spec' | 'tuning' | 'added' | 'updated' | 'fix' | 'tooling';
 
 export interface LogEntry {
   id: string;
@@ -32,9 +32,9 @@ export async function loadChangelog(): Promise<void> {
   loading.value = true;
   error.value = null;
   try {
-    const url = import.meta.env.BASE_URL + "data/changelog.json";
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) throw new Error("HTTP " + res.status + " loading " + url);
+    const url = import.meta.env.BASE_URL + 'data/changelog.json';
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' loading ' + url);
     const data = (await res.json()) as ChangelogDoc;
     data.entries = [...(data.entries ?? [])].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
     doc.value = data;
@@ -50,5 +50,15 @@ export function useChangelog() {
   return { doc, loading, error, loadChangelog };
 }
 
-const LANG_LABELS: Record<string, string> = { csharp: "C#", python: "Python", "python-numpy": "Python (NumPy)", rust: "Rust", c: "C", go: "Go", cpp: "C++", js: "JavaScript", ts: "TypeScript" };
-export const langLabel = (id: string | null): string => (id ? (LANG_LABELS[id] ?? id) : "");
+const LANG_LABELS: Record<string, string> = {
+  csharp: 'C#',
+  python: 'Python',
+  'python-numpy': 'Python (NumPy)',
+  rust: 'Rust',
+  c: 'C',
+  go: 'Go',
+  cpp: 'C++',
+  js: 'JavaScript',
+  ts: 'TypeScript',
+};
+export const langLabel = (id: string | null): string => (id ? (LANG_LABELS[id] ?? id) : '');
