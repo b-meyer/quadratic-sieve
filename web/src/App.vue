@@ -8,7 +8,6 @@ const PAGES = [
   { path: '/', label: 'Home' },
   { path: '/variants', label: 'Variants' },
   { path: '/algorithm', label: 'Algorithm' },
-  { path: '/log', label: 'Logs' },
   { path: '/white-paper', label: 'White Paper' },
 ] as const;
 type PagePath = (typeof PAGES)[number]['path'];

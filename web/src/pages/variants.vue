@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useHead } from '@unhead/vue';
 import { computed, onMounted, reactive, ref, watch, watchEffect } from 'vue';
+import LogsPanel from '@/components/LogsPanel.vue';
 import VariantNodeView, { type TreeCtx } from '@/components/VariantNode.vue';
 import { colorFor, registerMeta } from '@/runtimes';
 import { SITE } from '@/site';
@@ -73,11 +74,12 @@ const stats = computed(() => computeStats(targetKeys.value, latestRun.value, swe
 
 const filter = ref<string>('all');
 const open = reactive(new Set<string>());
-type Mode = 'impl' | 'all' | 'none';
+type Mode = 'impl' | 'all' | 'logs';
 const mode = ref<Mode>('impl');
 /**
- * Toolbar highlight: the preset the tree currently matches ('impl' = Types, 'all' = Langs), or null
- * when individual chevrons have left it in a custom state.
+ * Toolbar highlight: the preset the tree currently matches ('impl' = Types, 'all' = Langs), 'logs'
+ * while the nested Logs panel is shown, or null when individual chevrons have left it in a custom
+ * state.
  */
 const activePreset = ref<Mode | null>('impl');
 const inspected = ref<string | null>(null);
@@ -178,8 +180,17 @@ function applyMode(m: Mode, remember = true) {
  * watcher then re-applies the Types layout to the unfiltered tree.
  */
 function choosePreset(m: Mode) {
-  applyMode(m);
+  if (m === 'logs') {
+    // Show the nested changelog; the tree underneath keeps its layout for when Types or Langs returns.
+    mode.value = 'logs';
+    activePreset.value = 'logs';
+    return;
+  }
+  const fromLogs = mode.value === 'logs';
+  mode.value = m;
   if (m === 'impl') filter.value = 'all';
+  // Coming back from Logs, always restore the chosen preset (the watcher only fires if the filter changed).
+  if (fromLogs || m === 'all' || filter.value === 'all') applyMode(m, false);
 }
 
 /**
@@ -252,7 +263,7 @@ const totalTargets = computed(() => targetKeys.value.length);
     </section>
 
     <div class="toolbar">
-      <!-- Language filters only apply in Langs mode; hidden (not removed) in Types so the toolbar keeps its size. -->
+      <!-- Language filters only apply in Langs mode; hidden (not removed) in Types and Logs so the toolbar keeps its size. -->
       <div
         class="chips"
         :class="{ 'chips-hidden': mode !== 'all' }"
@@ -288,10 +299,19 @@ const totalTargets = computed(() => targetKeys.value.length);
         >
           Langs
         </button>
+        <button
+          :class="{ active: activePreset === 'logs' }"
+          :aria-pressed="activePreset === 'logs'"
+          title="Show the algorithm and language changelog"
+          @click="choosePreset('logs')"
+        >
+          Logs
+        </button>
       </div>
     </div>
 
-    <ul class="root-tree">
+    <LogsPanel v-if="mode === 'logs'" embedded />
+    <ul v-else class="root-tree">
       <VariantNodeView :node="ROOT" :ctx="ctx" />
     </ul>
   </main>
