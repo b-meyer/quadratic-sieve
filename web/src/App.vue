@@ -168,6 +168,45 @@ function go(path: PagePath) {
   background: var(--accent-soft);
   color: var(--accent);
 }
+/* Five nav items no longer fit on one row beside the brand and theme button on phones: on narrow
+   screens the nav moves to its own second row, and the fixed top-bar height grows to match. */
+@media (max-width: 600px) {
+  :global(:root) {
+    --nav-h: 96px;
+  }
+  .topbar {
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 6px;
+  }
+  .pages {
+    order: 10;
+    flex: 1 0 100%;
+    justify-content: space-between;
+    gap: 2px;
+    margin-left: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pages button {
+    padding: 5px 8px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 340px) {
+  /* Use part of the shell's side padding so all five nav items fit. */
+  .pages {
+    margin-left: -12px;
+    margin-right: -12px;
+  }
+}
+@media (max-width: 380px) {
+  .pages button {
+    padding: 5px 4px;
+    font-size: 12px;
+  }
+}
 .foot {
   color: var(--text-faint);
   font-size: 12px;

@@ -72,7 +72,7 @@ export const FAMILIES: FamilyDef[] = [
       'Reference implementation (QSP.Core): UInt64Factorizer for N ≤ ulong.MaxValue, BigIntegerFactorizer above; identical QSP.Cli/Program.cs and src/QSP.Core.',
     badges: ['Reference implementation', '.NET BigInteger', 'ulong fast path'],
     sourcePath: 'langs/csharp/src/QSP.Core',
-    build: 'dotnet publish -c Release',
+    build: 'dotnet build QSP.Cli/QSP.Cli.csproj -c Release -f netN.0',
   },
   {
     key: 'go',
@@ -212,7 +212,7 @@ const TARGETS: VariantNode[] = [
             ? '.NET 8.0.34, framework-dependent, CoreCLR JIT (tiered compilation + dynamic PGO).'
             : `.NET ${ver} JIT instead of .NET 8.`,
           detail: `.NET ${ver}`,
-          build: 'dotnet publish -c Release',
+          build: 'dotnet build QSP.Cli/QSP.Cli.csproj -c Release -f netN.0',
         },
         {
           id: `csharp-net${n}-aot`,
@@ -224,7 +224,7 @@ const TARGETS: VariantNode[] = [
             ? 'NativeAOT: compiled ahead of time into a self-contained native linux-x64 executable.'
             : 'NativeAOT build of the same sources.',
           detail: `.NET ${ver} NativeAOT`,
-          build: 'dotnet publish -c Release -p:PublishAot=true -r linux-x64',
+          build: './build.sh netN-aot (NativeAOT publish, linux-x64)',
         },
       ];
     }),
