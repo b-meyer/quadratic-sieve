@@ -45,6 +45,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/diagnostics': RouteRecordInfo<
+      '/diagnostics',
+      '/diagnostics',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/log': RouteRecordInfo<
       '/log',
       '/log',
@@ -76,6 +83,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/algorithm.vue': {
       routes:
         | '/algorithm'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/diagnostics.vue': {
+      routes:
+        | '/diagnostics'
       views:
         | never
       pathParamNames:

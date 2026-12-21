@@ -1,865 +1,545 @@
 <script setup lang="ts">
 import { useHead } from '@unhead/vue';
-import { computed, nextTick, onMounted, ref, watch, watchEffect } from 'vue';
-import HistoryChart from '@/components/charts/HistoryChart.vue';
-import ScalingChart from '@/components/charts/ScalingChart.vue';
-import SpeedupRatioChart from '@/components/charts/SpeedupRatioChart.vue';
-import ConformanceMatrix from '@/components/ConformanceMatrix.vue';
-import LeaderboardChart from '@/components/LeaderboardChart.vue';
-import RunSelector from '@/components/RunSelector.vue';
-import StageBreakdownCard from '@/components/StageBreakdownCard.vue';
-import VectorTable from '@/components/VectorTable.vue';
-import { fmtDate, langNames, shortCommit } from '@/metrics';
-import type { RuntimeView } from '@/runtimes';
+import { computed, onMounted, watchEffect } from 'vue';
+import { fmtRatio, langNames } from '@/metrics';
 import {
   allFamilies,
+  colorFor,
   familyLabel,
   familyMembers,
   familyRepresentative,
   langLabel,
   registerMeta,
-  runtimeView,
-  setRuntimeView,
-  underlyingLangs,
-  visibleLangs,
 } from '@/runtimes';
-import { SITE } from '@/site';
-import type { Metric, Source } from '@/sweepData';
-import { countedFromRun, countedFromSweep, parity } from '@/sweepData';
-import { geomean, samplesFor } from '@/sweepData';
+import type { Sample } from '@/sweepData';
+import { countedFromRun, countedFromSweep, geomean, parity, samplesFor } from '@/sweepData';
 import { useMetrics } from '@/useData';
 
-const {
-  runs,
-  loading,
-  error,
-  loadMetrics,
-  sweep,
-  sweepError,
-  loadSweep,
-  quickSweep,
-  loadQuickSweep,
-} = useMetrics();
+const { runs, loading, error, loadMetrics, sweep, loadSweep, quickSweep, loadQuickSweep } =
+  useMetrics();
 
 useHead({
-  title: `Metrics · ${SITE.name}`,
+  title: 'QSP — Quadratic Sieve Portable',
   meta: [
     {
       name: 'description',
       content:
-        'QSP metrics dashboard: conformance, parity and warm-sweep timings for every language runtime.',
+        'QSP factors large numbers with one Quadratic Sieve algorithm ported identically across 6 programming languages and dozens of runtimes, so their speed can be compared apples-to-apples.',
     },
   ],
 });
 
-// Shared by the three sweep charts: Full sweep / Quick bench (both warm batch sweeps) vs cold Conformance run,
-// in-process vs wall time. Defaults to Full sweep, falling back to Quick bench, then Conformance, when missing.
-type SourcePick = 'full' | 'quick' | 'cold';
-const picked = ref<SourcePick | null>(null);
-const source = computed<SourcePick>(() => {
-  const p = picked.value;
-  if ((p === 'full' && sweep.value) || (p === 'quick' && quickSweep.value) || p === 'cold')
-    return p;
-  return sweep.value ? 'full' : quickSweep.value ? 'quick' : 'cold';
-});
+const current = computed(() => (runs.value.length ? runs.value[runs.value.length - 1] : null));
 /**
- * The warm sweep behind every sweep widget: Quick bench file for "quick", metrics/sweep.json
- * otherwise.
+ * Warm full sweep when recorded, else the quick bench.
  */
-const activeSweep = computed(() => (source.value === 'quick' ? quickSweep.value : sweep.value));
-/**
- * Charts only distinguish warm sweep vs cold conformance.
- */
-const chartSource = computed<Source>(() => (source.value === 'cold' ? 'cold' : 'warm'));
-const metric = ref<Metric>('inner');
+const activeSweep = computed(() => sweep.value ?? quickSweep.value);
 
-const selectedId = ref<string | null>(null);
-
-const current = computed(() => runs.value.find((r) => r.id === selectedId.value) ?? null);
-// Every runtime target: registration order in the run, extended by sweep-only targets.
 const allLangs = computed(() => {
   const names = langNames(current.value);
   for (const sw of [sweep.value, quickSweep.value])
     for (const n of Object.keys(sw?.languages ?? {})) if (!names.includes(n)) names.push(n);
   return names;
 });
-// family / label / runtime / headline from the recorded data (inferred for legacy "python" / "csharp" runs).
-watchEffect(() => registerMeta(runs.value, sweep.value ?? quickSweep.value));
+watchEffect(() => registerMeta(runs.value, activeSweep.value));
 
-// Runtime view switch: Best / Avg / All / one pill per language family (every registered family, single-runtime ones included).
 const families = computed(() => allFamilies(allLangs.value));
-const view = computed<RuntimeView>(() => {
-  const v = runtimeView.value;
-  return v.startsWith('family:') && !families.value.includes(v.slice(7)) ? 'best' : v;
-});
+const hasData = computed(() => allLangs.value.length > 0 && !!activeSweep.value);
 
 /**
- * Best: the fastest runtime of each family on the active source (selected Inner/Wall metric),
- * scored by the geometric mean time per vector over the >= 12-digit vectors every candidate solved.
- * Families without timings fall back to headline.
+ * Inner-time samples per runtime from the warm sweep (the same timings the operator leaderboard
+ * ranks by).
  */
-const bestByFamily = computed<Record<string, string>>(() => {
-  const out: Record<string, string> = {};
-  const data = samplesFor(chartSource.value, allLangs.value, current.value, activeSweep.value);
-  const score = (names: string[]) => {
-    const sets = names.map(
-      (n) => new Set((data[n] ?? []).filter((s) => s.digits >= 12).map((s) => s.id)),
-    );
-    const common = sets.length
-      ? sets.reduce((a, b) => new Set([...a].filter((x) => b.has(x))))
-      : new Set<string>();
-    return names.map((n) => {
-      const own = (data[n] ?? []).filter((s) => s.digits >= 12);
-      const used = common.size
-        ? own.filter((s) => common.has(s.id))
-        : own.length
-          ? own
-          : (data[n] ?? []);
-      return {
-        n,
-        g: used.length
-          ? geomean(used.map((s) => (metric.value === 'inner' ? s.inner : s.wall)))
-          : NaN,
-      };
-    });
-  };
-  for (const f of families.value) {
-    const members = familyMembers(allLangs.value, f);
-    const scored = score(members)
-      .filter((s) => Number.isFinite(s.g))
-      .sort((a, b) => a.g - b.g);
-    const pick = scored[0]?.n ?? familyRepresentative(allLangs.value, f);
-    if (pick) out[f] = pick;
-  }
-  return out;
-});
-const bestOf = (f: string) => bestByFamily.value[f] ?? null;
-/**
- * Series for the charts (Avg: one synthetic avg:<family> key per family).
- */
-const langs = computed(() => visibleLangs(allLangs.value, view.value, bestOf));
-/**
- * Real runtime targets behind the view (Avg: every target) for Band 3 tables, conformance and
- * health pills.
- */
-const detailLangs = computed(() => underlyingLangs(allLangs.value, view.value, bestOf));
-const viewTitle = computed(() => {
-  if (view.value === 'all') return 'Every registered runtime target';
-  if (view.value === 'best')
-    return 'The fastest runtime of each language family on the active source';
-  if (view.value === 'avg')
-    return "One series per language family, averaged across that family's runtimes";
-  return familyLabel(view.value.slice(7)) + ' runtime(s) only';
-});
-function familyPillTitle(f: string): string {
-  const m = familyMembers(allLangs.value, f);
-  return m.length > 1
-    ? familyLabel(f) +
-        ' only: its ' +
-        m.length +
-        ' runtimes side by side (' +
-        m.map(langLabel).join(', ') +
-        ')'
-    : familyLabel(f) + ' only: ' + m.map(langLabel).join(', ');
-}
-
-function pickLatest() {
-  selectedId.value = runs.value.length ? runs.value[runs.value.length - 1].id : null;
-}
-
-// The header's Refresh button reloads the shared data; keep a selection once it lands.
-watch(runs, () => {
-  if (!current.value) pickLatest();
-});
-
-// --- Band 1: health & context strip -------------------------------------------------------------
-const stripLangs = computed(() =>
-  detailLangs.value.filter((n) => current.value?.languages[n] || activeSweep.value?.languages[n]),
+const samples = computed<Record<string, Sample[]>>(() =>
+  activeSweep.value ? samplesFor('warm', allLangs.value, current.value, activeSweep.value) : {},
 );
-const targetsTotal = computed(() => allLangs.value.length);
+
+interface Scored {
+  name: string;
+  g: number;
+}
 
 /**
- * Solved / attempted vectors of the active source, worst visible runtime first so a shortfall is
- * visible.
+ * Geometric-mean inner time per runtime over the 12-digit-and-up test numbers that every timed
+ * runtime solved, so every runtime is scored on exactly the same numbers.
  */
-const contextPill = computed(() => {
-  const ls = stripLangs.value;
-  if (source.value === 'cold') {
-    const run = current.value;
-    const tot = Math.max(0, ...ls.map((n) => run?.languages[n]?.total ?? 0));
-    return {
-      text: 'Conformance run · cold, fresh process per vector · ' + tot + ' vectors',
-      title: 'Conformance run ' + (run?.id ?? ''),
-    };
-  }
-  const sw = activeSweep.value;
-  const quick = source.value === 'quick';
-  const name = quick ? 'Quick bench' : 'Full sweep';
-  if (!sw) return { text: name + ' · not recorded', title: '' };
-  const per = ls
-    .filter((n) => sw.languages[n])
+const scored = computed<Scored[]>(() => {
+  const data = samples.value;
+  const timed = allLangs.value.filter((n) => (data[n] ?? []).some((s) => s.digits >= 12));
+  const sets = timed.map((n) => new Set(data[n].filter((s) => s.digits >= 12).map((s) => s.id)));
+  const common = sets.length
+    ? sets.reduce((a, b) => new Set([...a].filter((x) => b.has(x))))
+    : new Set<string>();
+  return timed
     .map((n) => {
-      const vs = sw.languages[n].vectors.filter((v) => v.status !== 'skipped');
-      return {
-        ok: vs.filter((v) => v.status === 'ok').length,
-        total: vs.length,
-        top: sw.languages[n].max_digits_solved,
-      };
-    });
-  if (!per.length) return { text: name, title: '' };
-  const worst = [...per].sort(
-    (a, b) => a.ok / Math.max(a.total, 1) - b.ok / Math.max(b.total, 1),
-  )[0];
-  const tops = per.map((p) => p.top).filter((d): d is number => d != null);
-  const top = tops.length ? Math.max(...tops) : sw.max_digits;
-  const allSame = per.every((p) => p.ok === worst.ok && p.total === worst.total);
-  const solved = worst.ok + '/' + worst.total + (allSame ? '' : ' (lowest)');
-  if (quick) {
-    const anchors = sw.anchor_digits?.length
-      ? sw.anchor_digits
-      : [
-          ...new Set(Object.values(sw.languages).flatMap((l) => l.vectors.map((v) => v.digits))),
-        ].sort((a, b) => a - b);
-    const seeds = sw.seeds?.length ?? (sw.seed != null ? 1 : null);
-    const span = anchors.length
-      ? ' (' +
-        anchors[0] +
-        '–' +
-        anchors[anchors.length - 1] +
-        'd' +
-        (seeds ? ' ×' + seeds + ' seeds' : '') +
-        ')'
-      : '';
-    const stamp =
-      (sw.recorded_at ? ' · ' + fmtDate(sw.recorded_at) : '') +
-      ' · ' +
-      shortCommit(sw.git_commit ?? null);
+      const own = data[n].filter((s) => s.digits >= 12);
+      const used = common.size ? own.filter((s) => common.has(s.id)) : own;
+      return { name: n, g: geomean(used.map((s) => s.inner)) };
+    })
+    .filter((s) => Number.isFinite(s.g))
+    .sort((a, b) => a.g - b.g);
+});
+const scoreOf = (n: string) => scored.value.find((s) => s.name === n)?.g ?? NaN;
+
+/**
+ * Plain duration, always in ms / s regardless of the operator unit toggle.
+ */
+function fmtDur(ms: number): string {
+  if (!Number.isFinite(ms)) return '—';
+  if (ms >= 1000) return (ms / 1000).toFixed(2) + ' s';
+  if (ms >= 100) return ms.toFixed(0) + ' ms';
+  if (ms >= 10) return ms.toFixed(1) + ' ms';
+  return ms.toFixed(2) + ' ms';
+}
+
+const fastest = computed(() => scored.value[0] ?? null);
+
+interface FamilyRow {
+  family: string;
+  label: string;
+  color: string;
+  count: number;
+  best: string | null;
+  bestLabel: string;
+  bestMs: number;
+  typicalMs: number;
+  ratio: number;
+}
+
+/**
+ * One row per language family: its fastest runtime, typical runtime, and speed vs the overall
+ * fastest.
+ */
+const familyRows = computed<FamilyRow[]>(() => {
+  const base = fastest.value?.g ?? NaN;
+  const rows = families.value.map((f) => {
+    const members = familyMembers(allLangs.value, f);
+    const ranked = members
+      .map((n) => ({ n, g: scoreOf(n) }))
+      .filter((m) => Number.isFinite(m.g))
+      .sort((a, b) => a.g - b.g);
+    const best = ranked[0]?.n ?? null;
+    const bestMs = ranked[0]?.g ?? NaN;
+    const rep = best ?? familyRepresentative(allLangs.value, f);
     return {
-      text:
-        'Quick bench · ' +
-        solved +
-        ' solved · ' +
-        anchors.length +
-        ' anchor' +
-        (anchors.length === 1 ? '' : 's') +
-        span +
-        stamp,
-      title:
-        'metrics/sweep-quick.json · anchors ' +
-        anchors.join(', ') +
-        'd · ' +
-        (sw.timeout_s ?? '?') +
-        ' s cutoff' +
-        (sw.seeds?.length ? ' · seeds ' + sw.seeds.join(', ') : ''),
+      family: f,
+      label: familyLabel(f),
+      color: rep ? colorFor(allLangs.value, rep) : 'var(--accent)',
+      count: members.length,
+      best,
+      bestLabel: best ? langLabel(best) : '—',
+      bestMs,
+      typicalMs: ranked.length ? geomean(ranked.map((m) => m.g)) : NaN,
+      ratio: Number.isFinite(bestMs) && Number.isFinite(base) ? bestMs / base : NaN,
     };
-  }
-  return {
-    text: name + ' · ' + solved + (top != null ? ' up to ' + top + 'd' : ''),
-    title:
-      (sw.seeds?.length ? sw.seeds.length + ' seeds · ' : '') +
-      (sw.timeout_s ?? '?') +
-      ' s cutoff · ' +
-      (sw.recorded_at ? fmtDate(sw.recorded_at) : '') +
-      ' · ' +
-      shortCommit(sw.git_commit ?? null),
-  };
+  });
+  return rows.sort((a, b) => (a.bestMs || Infinity) - (b.bestMs || Infinity));
 });
-
-const conformance = computed(() => {
-  const run = current.value;
-  const ls = detailLangs.value.filter((n) => run?.languages[n]);
-  let pass = 0,
-    total = 0,
-    bad = 0;
-  for (const n of ls) {
-    const l = run!.languages[n];
-    pass += l.pass + l.xpass;
-    total += l.total;
-    bad += l.fail + l.timeout + l.xfail;
-  }
-  const perTarget = ls.length ? Math.max(...ls.map((n) => run!.languages[n].total)) : 0;
-  const perPass = ls.length
-    ? Math.min(
-        ...ls.map((n) => {
-          const l = run!.languages[n];
-          return l.pass + l.xpass;
-        }),
-      )
-    : 0;
-  const ok = total > 0 && pass === total && bad === 0;
-  return {
-    ok,
-    targets: ls.length,
-    text: (ok ? perPass + '/' + perTarget : pass + '/' + total) + ' Conformance',
-    title: ok
-      ? 'every visible target passes all ' +
-        perTarget +
-        ' conformance vectors · spec v' +
-        (run?.spec_version ?? '?')
-      : total -
-        pass +
-        ' failing vector results across ' +
-        ls.length +
-        ' targets — open the Conformance tab',
-  };
-});
-
-const parityPill = computed(() => {
-  const ls = stripLangs.value;
-  const a = parity(countedFromSweep(activeSweep.value, ls), ls);
-  const b = parity(countedFromRun(current.value, ls), ls);
-  const diffs = a.diffs.length + b.diffs.length;
-  return {
-    diffs,
-    compared: a.compared + b.compared,
-    text: diffs + ' Parity ' + (diffs === 1 ? 'Diff' : 'Diffs'),
-    title:
-      'B, |FB|, M, deps compared on ' +
-      (a.compared + b.compared) +
-      ' vectors (' +
-      a.compared +
-      ' sweep + ' +
-      b.compared +
-      ' conformance), visible targets vs the first',
-  };
-});
-
-// --- Band 2: scaling toggle -----------------------------------------------------------------------
-const scalingMode = ref<'scaling' | 'speedup' | 'timings'>('scaling');
-
-// --- Band 3: tabbed deep dive ---------------------------------------------------------------------
-type DeepTab = 'vectors' | 'conformance' | 'history';
-const deepTab = ref<DeepTab>('vectors');
-const deepOpen = ref(false);
-const deepInit = ref(false);
-const healthy = computed(() => conformance.value.ok && parityPill.value.diffs === 0);
-watch(
-  [current, () => sweep.value],
-  () => {
-    if (deepInit.value || !current.value) return;
-    deepInit.value = true;
-    // Collapsed while everything is green; open on Conformance when a target fails.
-    if (!conformance.value.ok) {
-      deepTab.value = 'conformance';
-      deepOpen.value = true;
-    } else if (parityPill.value.diffs > 0) {
-      deepTab.value = 'vectors';
-      deepOpen.value = true;
-    }
-  },
-  { immediate: true },
+const maxFamilyMs = computed(() =>
+  Math.max(0, ...familyRows.value.map((r) => (Number.isFinite(r.bestMs) ? r.bestMs : 0))),
 );
 
-function openDeep(tab: DeepTab) {
-  deepTab.value = tab;
-  deepOpen.value = true;
-  nextTick(() =>
-    document.getElementById('deep-dive')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-  );
-}
-function pickTab(tab: DeepTab) {
-  if (deepOpen.value && deepTab.value === tab) {
-    deepOpen.value = false;
-    return;
+/**
+ * Slowest of the per-family fastest runtimes: the family-to-family spread a visitor compares.
+ */
+const slowestFamilyBest = computed(() => {
+  const rows = familyRows.value.filter((r) => Number.isFinite(r.bestMs));
+  return rows.length ? rows[rows.length - 1] : null;
+});
+
+const largest = computed(() => {
+  const sw = activeSweep.value;
+  if (!sw) return null;
+  const tops = Object.values(sw.languages)
+    .map((l) => l.max_digits_solved)
+    .filter((d): d is number => d != null);
+  const digits = tops.length ? Math.max(...tops) : sw.max_digits;
+  return {
+    digits,
+    vectors: Math.max(0, ...Object.values(sw.languages).map((l) => l.vectors.length)),
+  };
+});
+
+const agreement = computed(() => {
+  const run = current.value;
+  const ls = allLangs.value;
+  let perTarget = 0,
+    perPass = 0,
+    allOk = false;
+  if (run) {
+    const present = ls.filter((n) => run.languages[n]);
+    perTarget = present.length ? Math.max(...present.map((n) => run.languages[n].total)) : 0;
+    perPass = present.length
+      ? Math.min(...present.map((n) => run.languages[n].pass + run.languages[n].xpass))
+      : 0;
+    allOk =
+      present.length > 0 &&
+      present.every((n) => {
+        const l = run.languages[n];
+        return l.pass + l.xpass === l.total && l.fail + l.timeout + l.xfail === 0;
+      });
   }
-  deepTab.value = tab;
-  deepOpen.value = true;
-}
+  const a = parity(countedFromSweep(activeSweep.value, ls), ls);
+  const b = parity(countedFromRun(run, ls), ls);
+  const diffs = a.diffs.length + b.diffs.length;
+  const pct = perTarget ? Math.round((perPass / perTarget) * 100) : 0;
+  return { perTarget, perPass, allOk, diffs, pct, compared: a.compared + b.compared };
+});
 
 onMounted(async () => {
   await Promise.all([loadMetrics(), loadSweep(), loadQuickSweep()]);
-  pickLatest();
 });
 </script>
 
 <template>
-  <div v-if="loading" class="card empty">Loading metrics…</div>
-
-  <template v-else>
-    <div v-if="error" class="card" style="border-color: var(--fail); margin-bottom: 16px">
-      <div class="card-title" style="color: var(--fail)">Could not load metrics/runs.json</div>
-      <div class="card-sub mono" style="margin: 6px 0 0">{{ error }}</div>
-      <div class="card-sub" style="margin-top: 6px">
-        Record a run first: <code>python3 core/verify.py --tier all --record</code>
+  <div class="home">
+    <section class="hero">
+      <p class="eyebrow">Multi-language factoring benchmark</p>
+      <h1>QSP — Quadratic Sieve Portable</h1>
+      <p class="lede">
+        QSP splits large numbers into the two prime numbers that multiply to make them — the same
+        math that protects RSA encryption. It runs the exact same Quadratic Sieve algorithm, ported
+        identically to
+        <template v-if="hasData"
+          >{{ families.length }} programming languages and {{ allLangs.length }} runtimes</template
+        ><template v-else>many programming languages and runtimes</template>, so you can compare
+        pure language and runtime speed apples-to-apples.
+      </p>
+      <div class="ctas">
+        <RouterLink to="/algorithm" class="btn primary">See how the algorithm works →</RouterLink>
+        <RouterLink to="/diagnostics" class="btn">Open operator diagnostics →</RouterLink>
       </div>
-    </div>
+    </section>
 
-    <div v-if="!runs.length" class="card empty">
-      No runs recorded yet. Run
-      <code>python3 core/verify.py --tier all --record --note "…"</code> to populate the dashboard.
+    <div v-if="loading" class="card empty">Loading the latest results…</div>
+    <div v-else-if="!hasData" class="card empty">
+      Results are not available right now{{ error ? ' (' + error + ')' : '' }}.
     </div>
 
     <template v-else>
-      <div v-if="current" class="stack metrics">
-        <!-- Band 1: status strip + controls + leaderboard -->
-        <div class="status-strip card">
-          <span
-            class="pill mono ctx"
-            :class="{ quick: source === 'quick' }"
-            :title="contextPill.title"
-            >{{ contextPill.text }}</span
-          >
-          <span class="pill mono">Spec v{{ current.spec_version ?? '?' }}</span>
-          <button
-            class="pill mono"
-            :class="conformance.ok ? 'ok' : 'bad'"
-            :title="conformance.title"
-            @click="openDeep('conformance')"
-          >
-            {{ conformance.ok ? '✓' : '✗' }} {{ conformance.text }}
-          </button>
-          <button
-            class="pill mono"
-            :class="parityPill.diffs ? 'warn' : 'ok'"
-            :title="parityPill.title"
-            @click="openDeep('vectors')"
-          >
-            {{ parityPill.diffs ? '≠' : '✓' }} {{ parityPill.text }}
-          </button>
-          <span
-            class="pill mono"
-            :title="
-              stripLangs.length +
-              ' of ' +
-              targetsTotal +
-              ' registered runtime targets are visible in this view'
-            "
-            ><template v-if="view === 'avg'"
-              >{{ langs.length }} famil{{ langs.length === 1 ? 'y' : 'ies' }} · avg of
-              {{ detailLangs.length }} targets</template
-            ><template v-else
-              >{{ langs.length }} target{{ langs.length === 1 ? '' : 's'
-              }}<template v-if="langs.length !== targetsTotal">
-                of {{ targetsTotal }}</template
-              ></template
-            ></span
-          >
-          <span class="spacer"></span>
-          <span class="mono run-meta" :title="current.git_subject ?? ''"
-            >run {{ shortCommit(current.git_commit) }} · {{ fmtDate(current.recorded_at) }}</span
-          >
+      <section class="kpis" aria-label="Headline results">
+        <div class="card kpi">
+          <div class="kpi-label">Languages &amp; Runtimes</div>
+          <div class="kpi-value">
+            {{ families.length }} families · {{ allLangs.length }} runtimes
+          </div>
+          <div class="kpi-note">Same algorithm, zero shortcuts</div>
         </div>
-
-        <div class="view-bar">
-          <div class="controls">
-            <span class="label">View</span>
-            <div class="control-group" :title="viewTitle">
-              <button
-                :class="{ active: view === 'best' }"
-                :title="
-                  'Best: the single fastest runtime of each language family on the active source (' +
-                  Object.values(bestByFamily).map(langLabel).join(', ') +
-                  ')'
-                "
-                @click="setRuntimeView('best')"
-              >
-                Best
-              </button>
-              <button
-                :class="{ active: view === 'avg' }"
-                title="Avg: one series per language family, averaged across all runtimes of that family (single-runtime families show that runtime)"
-                @click="setRuntimeView('avg')"
-              >
-                Avg
-              </button>
-              <button
-                :class="{ active: view === 'all' }"
-                title="All: every registered runtime target"
-                @click="setRuntimeView('all')"
-              >
-                All
-              </button>
-              <button
-                v-for="f in families"
-                :key="f"
-                :class="{ active: view === 'family:' + f }"
-                :title="familyPillTitle(f)"
-                @click="setRuntimeView(('family:' + f) as RuntimeView)"
-              >
-                {{ familyLabel(f) }}
-              </button>
-            </div>
-            <div class="spacer"></div>
-            <span class="label">Source</span>
-            <div
-              class="control-group source-switch"
-              title="Full sweep: warm 3-48d ladder (ceilings). Quick bench: 7 anchor digits x 3 seeds, ~1 minute (day-to-day performance checks). Conformance: cold run, a fresh process per vector. Both sweeps keep one warm batch process per language (no start-up / JIT in the timings)."
+        <div class="card kpi">
+          <div class="kpi-label">Fastest Runtime</div>
+          <div class="kpi-value">{{ fastest ? langLabel(fastest.name) : '—' }}</div>
+          <div class="kpi-note" v-if="fastest">
+            {{ fmtDur(fastest.g) }} typical time per number<template
+              v-if="slowestFamilyBest && slowestFamilyBest.best !== fastest.name"
             >
-              <button
-                :class="{ active: source === 'full' }"
-                :disabled="!sweep"
-                title="Warm 3-48d ladder with rotated seeds (metrics/sweep.json)"
-                @click="picked = 'full'"
-              >
-                Full sweep
-              </button>
-              <button
-                :class="{ active: source === 'quick' }"
-                :disabled="!quickSweep"
-                title="Fast analog: sparse anchor digits x 3 rotated seeds, short cutoff (metrics/sweep-quick.json)"
-                @click="picked = 'quick'"
-              >
-                Quick bench
-              </button>
-              <button
-                :class="{ active: source === 'cold' }"
-                title="Conformance run: a fresh process per vector (metrics/runs.json)"
-                @click="picked = 'cold'"
-              >
-                Conformance
-              </button>
-            </div>
-            <div class="spacer"></div>
-            <div
-              class="control-group"
-              title="Inner: timed inside the process around parse + factor. Wall: seen by the caller (batch round trip / whole process)."
+              · {{ fmtRatio(slowestFamilyBest.bestMs / fastest.g) }} faster than
+              {{ slowestFamilyBest.bestLabel }}</template
             >
-              <button :class="{ active: metric === 'inner' }" @click="metric = 'inner'">
-                Inner
-              </button>
-              <button :class="{ active: metric === 'wall' }" @click="metric = 'wall'">Wall</button>
-            </div>
           </div>
         </div>
-
-        <div
-          v-if="
-            (source === 'quick' && !quickSweep) ||
-            (source !== 'quick' && source !== 'cold' && !sweep)
-          "
-          class="card-sub mono"
-          style="margin: 0"
-        >
-          <template v-if="source === 'quick'"
-            >no quick bench recorded: <code>python3 core/sweep.py --quick --record</code></template
-          >
-          <template v-else
-            >no sweep recorded: <code>python3 core/sweep.py --record</code>
-            <template v-if="sweepError">({{ sweepError }})</template></template
-          >
-        </div>
-
-        <LeaderboardChart
-          :run="current"
-          :sweep="activeSweep"
-          :langs="langs"
-          :source="chartSource"
-          :metric="metric"
-        />
-
-        <!-- Band 2: one full-width card with Scaling / Performance / Timings tabs -->
-        <div class="card scaling-card">
-          <div class="sc-head">
-            <div class="card-title">
-              {{
-                scalingMode === 'scaling'
-                  ? 'Scaling analysis'
-                  : scalingMode === 'speedup'
-                    ? 'Relative speed'
-                    : 'Timings · where time goes'
-              }}
-            </div>
-            <div class="spacer"></div>
-            <div
-              class="control-group"
-              role="tablist"
-              aria-label="Middle chart"
-              title="Scaling: median time per digit count. Performance: time relative to a baseline runtime. Timings: share of stage time per runtime."
-            >
-              <button
-                role="tab"
-                :aria-selected="scalingMode === 'scaling'"
-                :class="{ active: scalingMode === 'scaling' }"
-                title="Median time per digit count, with theory and best-fit reference curves"
-                @click="scalingMode = 'scaling'"
-              >
-                Scaling
-              </button>
-              <button
-                role="tab"
-                :aria-selected="scalingMode === 'speedup'"
-                :class="{ active: scalingMode === 'speedup' }"
-                title="Time relative to a baseline runtime, per digit count"
-                @click="scalingMode = 'speedup'"
-              >
-                Performance
-              </button>
-              <button
-                role="tab"
-                :aria-selected="scalingMode === 'timings'"
-                :class="{ active: scalingMode === 'timings' }"
-                title="Share of stage time (Guards, Factor Base, Sieve, GF(2), Extract) per runtime"
-                @click="scalingMode = 'timings'"
-              >
-                Timings
-              </button>
-            </div>
+        <div class="card kpi">
+          <div class="kpi-label">Largest Numbers Factored</div>
+          <div class="kpi-value">
+            <template v-if="largest">Up to {{ largest.digits }} digits</template
+            ><template v-else>—</template>
           </div>
-          <div class="embedded">
-            <ScalingChart
-              v-if="scalingMode === 'scaling'"
-              :run="current"
-              :sweep="activeSweep"
-              :langs="langs"
-              :source="chartSource"
-              :metric="metric"
-            />
-            <SpeedupRatioChart
-              v-else-if="scalingMode === 'speedup'"
-              :run="current"
-              :sweep="activeSweep"
-              :langs="langs"
-              :source="chartSource"
-              :metric="metric"
-            />
-            <StageBreakdownCard
-              v-else
-              :run="current"
-              :sweep="activeSweep"
-              :langs="langs"
-              :source="chartSource"
-            />
+          <div class="kpi-note" v-if="largest">Across {{ largest.vectors }} test numbers</div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">Exact Agreement</div>
+          <div class="kpi-value" :class="{ good: agreement.allOk && agreement.diffs === 0 }">
+            {{ agreement.perTarget ? agreement.pct + '%' : '—' }}
+          </div>
+          <div class="kpi-note">
+            <template v-if="agreement.perTarget"
+              >{{ agreement.perPass }}/{{ agreement.perTarget }} verified tests ·
+              {{ agreement.diffs }} difference{{ agreement.diffs === 1 ? '' : 's' }}<br /></template
+            >Every language takes the exact same mathematical steps
           </div>
         </div>
+      </section>
 
-        <!-- Band 3: tabbed deep dive -->
-        <div id="deep-dive" class="card deep">
-          <div class="deep-head">
-            <span class="label">Deep dive</span>
-            <div class="tabs" role="tablist">
-              <button
-                role="tab"
-                :aria-selected="deepOpen && deepTab === 'vectors'"
-                :class="{ active: deepOpen && deepTab === 'vectors' }"
-                @click="pickTab('vectors')"
+      <section class="card board" aria-labelledby="board-title">
+        <h2 id="board-title" class="card-title">How the languages compare</h2>
+        <p class="card-sub">
+          Each language's fastest runtime, ranked by typical time to factor one test number (12+
+          digits). Shorter time is faster; the bar shows time relative to the slowest language.
+        </p>
+        <ol class="rows">
+          <li v-for="(r, i) in familyRows" :key="r.family" class="row-item">
+            <span class="rank">{{ i + 1 }}</span>
+            <span class="swatch" :style="{ background: r.color }"></span>
+            <span class="fam">
+              <span class="fam-name">{{ r.label }}</span>
+              <span class="fam-sub"
+                >Fastest: {{ r.bestLabel }} · {{ r.count }} runtime{{
+                  r.count === 1 ? '' : 's'
+                }}
+                tested</span
               >
-                Vectors
-              </button>
-              <button
-                role="tab"
-                :aria-selected="deepOpen && deepTab === 'conformance'"
-                :class="{ active: deepOpen && deepTab === 'conformance' }"
-                :style="conformance.ok ? {} : { color: 'var(--fail)' }"
-                @click="pickTab('conformance')"
-              >
-                Conformance <span class="mono">({{ conformance.text.split(' ')[0] }})</span>
-              </button>
-              <button
-                role="tab"
-                :aria-selected="deepOpen && deepTab === 'history'"
-                :class="{ active: deepOpen && deepTab === 'history' }"
-                @click="pickTab('history')"
-              >
-                History
-              </button>
-            </div>
-            <span class="spacer"></span>
-            <span v-if="!deepOpen" class="mono deep-hint"
-              >{{ healthy ? 'all green · ' : '' }}vectors, conformance matrix, run history</span
-            >
-            <button class="deep-toggle" :aria-expanded="deepOpen" @click="deepOpen = !deepOpen">
-              {{ deepOpen ? 'Collapse ▴' : 'Expand ▾' }}
-            </button>
-          </div>
-
-          <div v-if="deepOpen" class="deep-body embedded">
-            <div v-if="deepTab === 'vectors' && view === 'avg'" class="card-sub mono avg-note">
-              Avg view: the tables list every runtime target behind the family averages.
-            </div>
-            <VectorTable
-              v-if="deepTab === 'vectors'"
-              :run="current"
-              :sweep="activeSweep"
-              :langs="detailLangs"
-              :initial-source="source === 'cold' ? 'conf' : 'sweep'"
-            />
-            <template v-else-if="deepTab === 'conformance'">
-              <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
-              <div v-if="view === 'avg'" class="card-sub mono avg-note">
-                Avg view: the matrix lists every runtime target behind the family averages.
-              </div>
-              <ConformanceMatrix :run="current" :langs="detailLangs" />
-            </template>
-            <template v-else>
-              <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
-              <HistoryChart :runs="runs" />
-            </template>
-          </div>
-        </div>
-      </div>
+            </span>
+            <span class="bar-wrap" aria-hidden="true">
+              <span
+                class="bar"
+                :style="{
+                  width:
+                    (maxFamilyMs && Number.isFinite(r.bestMs)
+                      ? Math.max(2, (r.bestMs / maxFamilyMs) * 100)
+                      : 0) + '%',
+                  background: r.color,
+                }"
+              ></span>
+            </span>
+            <span class="nums">
+              <span class="time">{{ fmtDur(r.bestMs) }}</span>
+              <span class="mult" :class="{ lead: i === 0 }">{{
+                Number.isFinite(r.ratio) ? fmtRatio(r.ratio) : '—'
+              }}</span>
+              <span class="typical">typical {{ fmtDur(r.typicalMs) }}</span>
+            </span>
+          </li>
+        </ol>
+      </section>
     </template>
-  </template>
+
+    <section class="explore" aria-labelledby="explore-title">
+      <h2 id="explore-title" class="card-title">Explore the rest of QSP</h2>
+      <div class="explore-grid">
+        <RouterLink to="/algorithm" class="card xcard">
+          <span class="x-title">Algorithm →</span>
+          <span class="x-text"
+            >An interactive visual walkthrough of how factoring without dividing works.</span
+          >
+        </RouterLink>
+        <RouterLink to="/diagnostics" class="card xcard">
+          <span class="x-title">Diagnostics →</span>
+          <span class="x-text"
+            >The full operator dashboard: scaling curves, stage timings, the conformance matrix and
+            run history.</span
+          >
+        </RouterLink>
+        <RouterLink to="/log" class="card xcard">
+          <span class="x-title">Logs →</span>
+          <span class="x-text">A milestone timeline of algorithm upgrades and language ports.</span>
+        </RouterLink>
+      </div>
+    </section>
+  </div>
 </template>
 
 <style scoped>
-.view-bar {
-  position: sticky;
-  top: var(--nav-h, 0px);
-  z-index: 30;
-  padding: 8px 0;
-  margin: -8px 0 -4px;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--border-soft);
-}
-.view-bar .controls {
-  justify-content: flex-start;
-}
-.view-bar .label {
-  margin-right: 2px;
-}
-
-/* Band 1: status strip */
-.status-strip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 10px 14px;
-}
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 11px;
-  border-radius: 999px;
-  font-size: 12px;
-  border: 1px solid var(--border);
-  background: var(--bg-elev);
-  color: var(--text-dim);
-}
-button.pill {
-  cursor: pointer;
-}
-.pill.ctx {
-  color: var(--text);
-  font-weight: 600;
-}
-.pill.ctx.quick {
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-color: transparent;
-}
-.source-switch {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-}
-.source-switch button {
-  padding: 6px 16px;
-  font-weight: 650;
-}
-.pill.ok {
-  color: var(--pass);
-  background: var(--pass-bg);
-  border-color: transparent;
-}
-.pill.bad {
-  color: var(--fail);
-  background: var(--fail-bg);
-  border-color: transparent;
-}
-.pill.warn {
-  color: var(--xfail);
-  background: var(--xfail-bg);
-  border-color: transparent;
-}
-.run-meta {
-  font-size: 11.5px;
-  color: var(--text-faint);
-}
-
-/* Band 2 */
-.scaling-card {
-  min-width: 0;
-}
-.sc-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 6px;
-}
-.scaling-card .embedded :deep(.chart-svg) {
-  max-height: 560px;
-}
-
-/* Nested components keep their own controls but lose the outer card chrome. */
-.embedded {
+.home {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 22px;
 }
-.embedded :deep(> .card),
-.embedded :deep(> * > .card) {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  padding: 0;
-  border-radius: 0;
+.hero {
+  padding: 28px 4px 6px;
+  max-width: 820px;
 }
-.scaling-card .embedded :deep(.card-title) {
-  display: none;
+.eyebrow {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
 }
-/* Timings: the stage card's own title is replaced by the tab; keep its slice pills right-aligned. */
-.scaling-card .embedded :deep(.st-head) {
-  justify-content: flex-end;
-  margin-bottom: 10px;
+.hero h1 {
+  margin: 0 0 12px;
+  font-size: clamp(28px, 4.2vw, 42px);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
 }
-.scaling-card .embedded :deep(.st-head > div:first-child) {
-  display: none;
+.lede {
+  margin: 0 0 20px;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--text-dim);
 }
-@media (max-width: 640px) {
-  .sc-head .control-group {
-    width: 100%;
-  }
-  .sc-head .control-group button {
-    flex: 1;
-  }
-}
-
-/* Band 3 */
-.deep {
-  padding: 12px 16px;
-  scroll-margin-top: calc(var(--nav-h, 0px) + 60px);
-}
-.deep-head {
+.ctas {
   display: flex;
-  align-items: center;
-  gap: 12px;
   flex-wrap: wrap;
+  gap: 10px;
 }
-.tabs {
+.btn {
   display: inline-flex;
-  gap: 4px;
-  padding: 3px;
+  align-items: center;
+  padding: 9px 16px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--bg-elev);
-}
-.tabs button {
-  border: none;
-  background: transparent;
-  padding: 4px 14px;
+  color: var(--text);
   font-weight: 600;
+  text-decoration: none;
 }
-.tabs button.active {
-  background: var(--accent-soft);
-  color: var(--accent);
+.btn:hover {
+  border-color: var(--accent);
 }
-.deep-hint {
-  font-size: 11.5px;
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kpi-label {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--text-faint);
 }
-.deep-toggle {
-  padding: 4px 10px;
+.kpi-value {
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.kpi-value.good {
+  color: var(--pass);
+}
+.kpi-note {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.board h2,
+.explore h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.board .card-sub {
+  margin-top: 4px;
+}
+.rows {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.row-item {
+  display: grid;
+  grid-template-columns: 22px 12px minmax(170px, 240px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.rank {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+  font-size: 13px;
+}
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+.fam {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.fam-name {
+  font-weight: 700;
+}
+.fam-sub {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+.bar-wrap {
+  height: 14px;
+  border-radius: 7px;
+  background: var(--bg-elev);
+  overflow: hidden;
+}
+.bar {
+  display: block;
+  height: 100%;
+  border-radius: 7px;
+}
+.nums {
+  display: grid;
+  grid-template-columns: 72px 52px 110px;
+  gap: 8px;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.time {
+  font-weight: 650;
+}
+.mult {
+  color: var(--text-dim);
+}
+.mult.lead {
+  color: var(--accent);
+  font-weight: 700;
+}
+.typical {
   font-size: 12px;
+  color: var(--text-faint);
 }
-.deep-body {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border-soft);
+
+.explore-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 12px;
 }
-.deep-body :deep(h1) {
-  display: none;
+.xcard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-decoration: none;
+  color: var(--text);
+  transition: border-color 0.15s;
+}
+.xcard:hover {
+  border-color: var(--accent);
+}
+.x-title {
+  font-weight: 700;
+  color: var(--accent);
+}
+.x-text {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+@media (max-width: 900px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .row-item {
+    grid-template-columns: 22px 12px minmax(0, 1fr) auto;
+  }
+  .bar-wrap {
+    grid-column: 3 / -1;
+  }
+}
+@media (max-width: 640px) {
+  .kpis,
+  .explore-grid {
+    grid-template-columns: 1fr;
+  }
+  .nums {
+    grid-template-columns: auto auto;
+  }
+  .typical {
+    grid-column: 1 / -1;
+  }
 }
 </style>

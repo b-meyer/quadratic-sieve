@@ -8,7 +8,7 @@ export const SITE = {
    */
   name: 'QSP',
   /**
-   * Production origin: scheme + host, no trailing slash. CHANGEME: the real Static Web App URL.
+   * Production origin: scheme + host, no trailing slash (the Static Web App default hostname).
    */
-  url: 'https://qsp.example.com',
+  url: 'https://purple-dune-055a73910.5.azurestaticapps.net',
 } as const;

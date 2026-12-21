@@ -4,9 +4,10 @@ import { useMetrics } from '@/useData';
 import { useTheme } from '@/useTheme';
 
 const PAGES = [
-  { path: '/', label: 'Metrics' },
+  { path: '/', label: 'Home' },
   { path: '/algorithm', label: 'Algorithm' },
-  { path: '/log', label: 'Log' },
+  { path: '/diagnostics', label: 'Diagnostics' },
+  { path: '/log', label: 'Logs' },
 ] as const;
 type PagePath = (typeof PAGES)[number]['path'];
 
@@ -16,7 +17,7 @@ const { theme, toggle } = useTheme();
 const { loadMetrics, loadSweep, loadQuickSweep } = useMetrics();
 
 /**
- * Re-reads runs, sweep and quick-bench data (the Metrics page picks the latest run if none is
+ * Re-reads runs, sweep and quick-bench data (the Diagnostics page picks the latest run if none is
  * selected).
  */
 async function refresh() {
@@ -50,7 +51,7 @@ function go(path: PagePath) {
       </nav>
       <div class="spacer"></div>
       <button
-        v-if="route.name === '/'"
+        v-if="route.name === '/diagnostics'"
         title="Reload metrics/runs.json, metrics/sweep.json and metrics/sweep-quick.json"
         @click="refresh"
       >
@@ -66,11 +67,15 @@ function go(path: PagePath) {
 
     <RouterView />
 
-    <footer v-if="route.name === '/'" class="foot">
+    <footer v-if="route.name === '/diagnostics'" class="foot">
       Data: <code>metrics/runs.json</code> (<code>core/verify.py --record</code>) ·
       <code>metrics/sweep.json</code> (<code>core/sweep.py --record</code>) ·
       <code>metrics/sweep-quick.json</code> (<code>core/sweep.py --quick --record</code>) · built
       with Vite+ &amp; Vue 3
+    </footer>
+    <footer v-else-if="route.name === '/'" class="foot">
+      QSP — Quadratic Sieve Portable · one Quadratic Sieve algorithm, ported across many language
+      runtimes · built with Vite+ &amp; Vue 3
     </footer>
     <footer v-else-if="route.name === '/algorithm'" class="foot">
       Data: <code>metrics/traces.json</code> · regenerate with <code>core/trace.py</code> (real
