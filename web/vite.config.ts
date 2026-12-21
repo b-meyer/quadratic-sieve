@@ -164,7 +164,8 @@ export default defineConfig({
   // minify, nested dirStyle are its defaults) and emits dist/sitemap.xml. The sitemap hostname is
   // SITE.url from src/site.ts; a PUBLIC_SITE_URL env var, if set, wins over it in CI.
   plugins: [
-    VueRouter({ dts: 'src/route-map.d.ts' }),
+    // caseSensitive: false is the current default; stated so the next major's default flip changes nothing.
+    VueRouter({ dts: 'src/route-map.d.ts', caseSensitive: false }),
     vue(),
     tailwindcss(),
     qspMetrics(),

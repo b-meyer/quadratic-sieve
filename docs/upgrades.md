@@ -70,13 +70,13 @@ Phases 1–3 shipped in Python and C# first (so major spec changes were only imp
 - **Native compiled baselines:** ✅ **Rust** (`langs/rust`, PR #5) and **C** (`langs/c`, PR #6) establish the native ceiling alongside `.NET` and `PyPy`.
 - **Library-accelerated variants:** ✅ **NumPy / vectorized Python** (`langs/python-numpy`, PR #7), a separate target from stdlib `langs/python`.
 - **Managed & scripting runtimes:** ✅ **Go** (`langs/go`, pure standard library) and ✅ **JavaScript** (`langs/js`, Node.js / V8, native `BigInt`), both zero-dependency Spec v3 ports.
-- **Full sweep refresh:** Re-run the 5-seed `Full sweep` after major spec milestones so the dashboard's headline ceilings and parity cards stay current. A refresh that includes Go and JavaScript is pending.
+- **Full sweep refresh:** Re-run the 5-seed `Full sweep` after major spec milestones so the dashboard's headline results stay current. A refresh that includes Go and JavaScript is pending.
 
 ### Phase 5 — 60+ Digit Scaling (Defer Until Needed) — ⏳ Not built yet
 **Priority:** Low (only worthwhile past ~60–65 digits) · **Disruption:** High
 
 - **Two Large Primes (`2LP`) + Pollard-rho / SQUFOF / ECM cofactoring:** Requires a graph/cycle-finding pass over partial-partial relations and fast cofactor splitting. High code and parity complexity; wait until `SIQS + 1LP` ceilings demand it.
-- **Sparse matrix filtering + Block Lanczos / Block Wiedemann:** Our bit-packed online GF(2) is still a tiny fraction of runtime at 45–55 digits. Only needed once `|FB|` grows past ~10,000–50,000 primes (like the 80-digit `msieve` example) and GF(2) starts dominating the stage-share chart.
+- **Sparse matrix filtering + Block Lanczos / Block Wiedemann:** Our bit-packed online GF(2) is still a tiny fraction of runtime at 45–55 digits. Only needed once `|FB|` grows past ~10,000–50,000 primes (like the 80-digit `msieve` example) and GF(2) starts dominating the dashboard's stage breakdown.
 - **Multi-threaded polynomial sieving:** Add once single-threaded SIQS parity is locked in.
 - **SIMD sieve kernels:** Optional native-language speed-up; not built yet.
 

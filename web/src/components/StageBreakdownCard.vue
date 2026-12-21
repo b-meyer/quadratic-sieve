@@ -18,7 +18,7 @@ const props = defineProps<{
   hideControls?: boolean;
 }>();
 
-// Same stage palette as the previous stage-share chart.
+// One colour per spec stage, from the shared chart palette.
 const STAGE_COLOR: Record<Stage, string> = {
   guards: 'var(--c6)',
   factor_base: 'var(--c3)',
