@@ -12,16 +12,6 @@ function initial(): TimeUnit {
   }
 }
 export const timeUnit = ref<TimeUnit>(initial());
-export function setTimeUnit(u: TimeUnit): void {
-  timeUnit.value = u;
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(KEY, u);
-  } catch {
-    /* no storage */
-  }
-}
-
 /**
  * Fixed decimals that keep `sig` significant digits for |v| < 1, without exponent notation.
  */
@@ -76,10 +66,6 @@ export function fmtTimeTick(ms: number): string {
   const s = ms / 1000;
   if (Math.abs(s) >= 1) return s.toLocaleString('en-US', { maximumFractionDigits: 1 });
   return smallFixed(s, 1);
-}
-
-export function unitLabel(): string {
-  return timeUnit.value;
 }
 
 /**

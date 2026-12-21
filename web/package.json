@@ -7,8 +7,7 @@
     "dev": "vp dev",
     "preview": "vp preview",
     "data:build": "node scripts/build-data-bundles.mjs",
-    "data:test": "node scripts/test-ui-bundle.mjs",
-    "data:publish": "node scripts/publish-data.mjs"
+    "data:test": "node scripts/test-ui-bundle.mjs"
   },
   "dependencies": {
     "@quickwire/qssg": "file:./vendor/quickwire-qssg-0.2.0.tgz",
@@ -20,7 +19,6 @@
     "@tailwindcss/vite": "^4.3.2",
     "@types/node": "^22.20.0",
     "@vitejs/plugin-vue": "^6.0.7",
-    "@vue/tsconfig": "^0.9.1",
     "oxc-parser": "catalog:",
     "tailwindcss": "^4.3.2",
     "typescript": "~6.0.3",

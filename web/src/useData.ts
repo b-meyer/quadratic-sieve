@@ -11,11 +11,9 @@ import type { UiBundle } from './lib/uiBundle';
 import type { MetricsDoc, Run, SweepDoc } from './metrics';
 
 /**
- * Where the data blobs live: `VITE_DATA_BASE_URL` (Azure Blob container) or the site's own /data.
+ * Where the data files live: the site's own /data (emitted into dist/data/ at build time).
  */
-export const DATA_BASE_URL = (
-  import.meta.env.VITE_DATA_BASE_URL || `${import.meta.env.BASE_URL}data`
-).replace(/\/+$/, '');
+export const DATA_BASE_URL = `${import.meta.env.BASE_URL}data`.replace(/\/+$/, '');
 const BUNDLE_URL = `${DATA_BASE_URL}/qsp-ui-bundle.json`;
 /**
  * The downloadable complete dataset; only ever linked to, never fetched or cached by the app.
@@ -214,16 +212,6 @@ export function loadMetrics(force = false): Promise<void> {
   return inflight;
 }
 
-/**
- * Sweep data ships in the same bundle as the runs; kept so callers keep working.
- */
-export const loadSweep = loadMetrics;
-
-/**
- * Quick-bench data ships in the same bundle as the runs; kept so callers keep working.
- */
-export const loadQuickSweep = loadMetrics;
-
 export function useMetrics() {
   return {
     doc,
@@ -234,8 +222,6 @@ export function useMetrics() {
     loadMetrics,
     sweep,
     sweepError,
-    loadSweep,
     quickSweep,
-    loadQuickSweep,
   };
 }

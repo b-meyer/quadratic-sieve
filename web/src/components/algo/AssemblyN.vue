@@ -1557,7 +1557,6 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
   font-style: normal;
   font-weight: 800;
 }
-.kmooth,
 .ksmooth {
   color: var(--accent);
 }

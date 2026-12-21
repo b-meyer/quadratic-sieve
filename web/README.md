@@ -93,30 +93,14 @@ Three classes of data (issue #39):
 3. **`qsp-dataset-full.json`, a download only.** Every `metrics/*.json` intact in one file, linked from the Home
    footer. It is never fetched while rendering and never stored in `localStorage`.
 
-Where the two blobs come from: with `VITE_DATA_BASE_URL` set at build time the app reads them from that URL
-(the public blob container); otherwise from the site's own `/data/`. `vite.config.ts` generates both from the
-current `../metrics/*.json` and serves them at `/data/*` in `vp dev` (with `ETag` and `304`, regenerated when a
-metrics file changes), and emits them into `dist/data/` at build time as the fallback.
+Both files are built into the SWA and served from `/data/`. `vite.config.ts` generates them from the current
+`../metrics/*.json` and serves them at `/data/*` in `vp dev` (with `ETag` and `304`, regenerated when a metrics
+file changes), and emits them into `dist/data/` at build time.
 
 ```bash
-vp run data:build # write both blobs to web/.data-out/ and print minified/gzip/brotli sizes
+vp run data:build # write both files to web/.data-out/ and print minified/gzip/brotli sizes
 vp run data:test # round-trip test: decode the slim bundle and compare to metrics/*.json
-vp run data:publish -- --dry-run   # build and show what would be uploaded (no Azure calls)
-QSP_DATA_STORAGE_ACCOUNT=<account> vp run data:publish   # upload changed blobs (az login first)
 ```
-
-`scripts/publish-data.mjs` uses the Azure CLI (`az storage blob upload --auth-mode login`), skips a blob whose
-stored SHA-256 (blob metadata) and `Cache-Control` already match, and sets
-`Cache-Control: public, max-age=60` and `Content-Type: application/json`. Options: `--account`, `--container`
-(default `data`, or `QSP_DATA_CONTAINER`), `--force`, `--dry-run`. Publishing new results needs no site rebuild.
-
-One-time storage setup (not provisioned yet):
-
-- A storage account with a container (e.g. `data`) set to blob-level public read.
-- CORS on the Blob service: allowed origin the site, methods `GET, HEAD`, allowed request header
-  `If-None-Match`, exposed response header `ETag` (the client revalidates on it).
-- Build the site with `VITE_DATA_BASE_URL=https://<account>.blob.core.windows.net/<container>`. The CSP
-  `connect-src` in `public/staticwebapp.config.json` already allows `https://*.blob.core.windows.net`.
 
 The source switch `Full sweep | Quick bench | Conformance` picks which sweep drives the KPI strip, heat-map,
 sweep charts and vector table.

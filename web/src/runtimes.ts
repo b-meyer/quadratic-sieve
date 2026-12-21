@@ -1,7 +1,7 @@
 // Language-family / runtime metadata (core/langs.json -> metrics/runs.json + metrics/sweep.json).
 // A "target" is one registered CLI (e.g. "csharp-net11"); several targets of one language share a family.
 // Older recorded runs are keyed "python" / "csharp" (mostly without metadata), so everything is inferred from the key.
-import { computed, ref, shallowRef } from 'vue';
+import { ref, shallowRef } from 'vue';
 import type { Run, SweepDoc } from './metrics';
 
 export interface LangMeta {
@@ -312,16 +312,6 @@ function initialView(): RuntimeView {
   return 'best';
 }
 export const runtimeView = ref<RuntimeView>(initialView());
-export function setRuntimeView(v: RuntimeView): void {
-  runtimeView.value = v;
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(VIEW_KEY, v);
-  } catch {
-    /* no storage */
-  }
-}
-
 /**
  * Every language family present among `names`, in first-seen order (single-runtime families
  * included).
@@ -399,5 +389,3 @@ export function preferredBaseline(names: string[], view: RuntimeView): string | 
   if (!view.startsWith('family:') || names.length < 2) return null;
   return [...names].sort(compareRuntimes)[0] ?? null;
 }
-
-export const isDrillDown = computed(() => runtimeView.value.startsWith('family:'));

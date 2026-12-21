@@ -27,13 +27,6 @@ export interface Counters {
   deps_tried: number;
 }
 export const COUNTER_KEYS: (keyof Counters)[] = ['B', 'fb_size', 'relations', 'deps_tried'];
-export const COUNTER_LABELS: Record<keyof Counters, string> = {
-  B: 'B',
-  fb_size: '|FB|',
-  relations: 'M',
-  deps_tried: 'deps',
-};
-
 export interface VectorResult {
   id: string;
   n: string;
@@ -212,14 +205,4 @@ export function fmtDate(iso: string): string {
     hour: '2-digit',
     minute: '2-digit',
   });
-}
-
-export function nLabel(n: string): string {
-  return n.length <= 22 ? n : n.slice(0, 19) + '…';
-}
-
-// Vectors that have a measured timing worth charting (a real factoring, not an
-// invalid/edge vector with no inner_ms).
-export function timedVectors(lang: LangSummary): VectorResult[] {
-  return lang.vectors.filter((v) => v.inner_ms != null && v.digits != null);
 }

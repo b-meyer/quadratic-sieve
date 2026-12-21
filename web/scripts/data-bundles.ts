@@ -1,4 +1,4 @@
-// Shared by build-data-bundles.mjs, publish-data.mjs, test-ui-bundle.mjs and the Vite plugin:
+// Shared by build-data-bundles.mjs, test-ui-bundle.mjs and the Vite plugin:
 // reads metrics/*.json and renders the two published blobs as minified, deterministic JSON.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';

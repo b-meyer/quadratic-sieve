@@ -2471,11 +2471,6 @@ const freeCols = computed(() => el.value.free_columns);
 .pc.wide {
   grid-column: 1 / -1;
 }
-.pw2 {
-  font-size: 16px;
-  color: var(--accent);
-  font-weight: 700;
-}
 .plist {
   display: flex;
   flex-wrap: wrap;
