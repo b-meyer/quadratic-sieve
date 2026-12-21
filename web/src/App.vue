@@ -72,7 +72,8 @@ function go(path: PagePath) {
         title="Detailed mode: show the extra filters, engineering notes and testing detail on Home and Variants"
         @click="setDetailedMode(!detailed)"
       >
-        {{ detailed ? '◉' : '○' }} Detailed
+        <span class="detailed-dot" aria-hidden="true">{{ detailed ? '◉' : '○' }}</span>
+        Detailed
       </button>
       <button
         :title="'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' theme'"
@@ -116,6 +117,12 @@ function go(path: PagePath) {
 .refresh-btn.hidden {
   visibility: hidden;
   pointer-events: none;
+}
+/* Same width for ○ and ◉ so the toggle does not shift when Detailed is switched. */
+.detailed-dot {
+  display: inline-block;
+  width: 1.1em;
+  text-align: center;
 }
 .detailed-toggle.active {
   background: var(--accent-soft);

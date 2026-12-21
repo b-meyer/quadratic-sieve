@@ -189,16 +189,10 @@ const totalTargets = computed(() => targetKeys.value.length);
   <main class="variants">
     <header class="vhero">
       <h1>Variants</h1>
-      <p v-if="detailed" class="lead">
-        One algorithm, {{ FAMILIES.length }} languages, {{ totalTargets }} runtime targets. The tree
-        starts at <strong>Spec v3</strong>; languages whose implementations are virtually identical
-        share a branch, and it forks only where the implementation really differs. Runtime and
-        compiler builds of the same source hang below as collapsible leaves; the
-        <span class="chip accent">Separate implementation</span> badge marks a different codebase.
-      </p>
-      <p v-else class="lead">
-        How {{ FAMILIES.length }} languages and {{ totalTargets }} runtimes inherit and adapt the
-        Spec v3 algorithm.
+      <p class="lead">
+        How {{ FAMILIES.length }} languages and {{ totalTargets }} runtimes inherit
+        <strong>Spec v3</strong>, sharing a branch when implementations match and forking only on
+        real differences.
       </p>
     </header>
 
@@ -265,7 +259,7 @@ const totalTargets = computed(() => targetKeys.value.length);
 .lead {
   margin: 8px 0 0;
   color: var(--text-dim);
-  max-width: 80ch;
+  max-width: 110ch;
 }
 .lead strong {
   color: var(--text);
