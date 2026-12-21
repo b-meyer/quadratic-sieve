@@ -13,11 +13,20 @@ const props = defineProps<{
   langs: string[];
   source: Source;
   metric: Metric;
+  /**
+   * Hide the digit-slice and Log/Linear toggles (Home): the leaderboard is fixed to the geomean
+   * slice and `initialScale`.
+   */
+  hideControls?: boolean;
+  /**
+   * Initial bar scale (default log).
+   */
+  initialScale?: 'log' | 'linear';
 }>();
 
 type Slice = 'geo' | number;
 const picked = ref<Slice | null>(null);
-const scale = ref<'log' | 'linear'>('log');
+const scale = ref<'log' | 'linear'>(props.initialScale ?? 'log');
 
 const data = computed(() => samplesFor(props.source, props.langs, props.run, props.sweep));
 const val = (s: Sample) => (props.metric === 'inner' ? s.inner : s.wall);
@@ -88,6 +97,7 @@ const slices = computed<{ id: Slice; label: string; title: string }[]>(() => {
   return out;
 });
 const slice = computed<Slice>(() => {
+  if (props.hideControls && geoRange.value) return 'geo';
   const ids = slices.value.map((s) => s.id);
   if (picked.value != null && ids.includes(picked.value)) return picked.value;
   return ids.includes('geo') ? 'geo' : (ids[ids.length - 1] ?? 'geo');
@@ -250,7 +260,7 @@ function tip(r: Row): string {
         </div>
       </div>
       <div class="spacer"></div>
-      <div class="controls">
+      <div v-if="!hideControls" class="controls">
         <div class="control-group" title="Which slice of the active data to rank by">
           <button
             v-for="s in slices"

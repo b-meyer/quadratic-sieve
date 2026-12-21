@@ -360,6 +360,8 @@ onMounted(async () => {
             :langs="chartLangs"
             source="warm"
             metric="inner"
+            hide-controls
+            initial-scale="linear"
           />
         </div>
       </section>
