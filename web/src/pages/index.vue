@@ -313,73 +313,6 @@ const chartCaption = computed(() => chartTabs.find((t) => t.id === chartTab.valu
 const stripLangs = computed(() =>
   detailLangs.value.filter((n) => current.value?.languages[n] || activeSweep.value?.languages[n]),
 );
-const targetsTotal = computed(() => allLangs.value.length);
-
-/**
- * Solved / attempted vectors of the active source, worst visible runtime first so a shortfall is
- * visible.
- */
-const contextPill = computed(() => {
-  const ls = stripLangs.value;
-  if (source.value === 'cold') {
-    const run = current.value;
-    const tot = Math.max(0, ...ls.map((n) => run?.languages[n]?.total ?? 0));
-    return {
-      text: 'Conformance run · cold, fresh process per vector · ' + tot + ' vectors',
-      title: 'Conformance run ' + (run?.id ?? ''),
-    };
-  }
-  const sw = activeSweep.value;
-  const quick = source.value === 'quick';
-  const name = quick ? 'Quick bench' : 'Full sweep';
-  if (!sw) return { text: name + ' · not recorded', title: '' };
-  const per = ls
-    .filter((n) => sw.languages[n])
-    .map((n) => {
-      const vs = sw.languages[n].vectors.filter((v) => v.status !== 'skipped');
-      return {
-        ok: vs.filter((v) => v.status === 'ok').length,
-        total: vs.length,
-        top: sw.languages[n].max_digits_solved,
-      };
-    });
-  if (!per.length) return { text: name, title: '' };
-  const worst = [...per].sort(
-    (a, b) => a.ok / Math.max(a.total, 1) - b.ok / Math.max(b.total, 1),
-  )[0];
-  const tops = per.map((p) => p.top).filter((d): d is number => d != null);
-  const top = tops.length ? Math.max(...tops) : sw.max_digits;
-  const allSame = per.every((p) => p.ok === worst.ok && p.total === worst.total);
-  const solved = worst.ok + '/' + worst.total + (allSame ? '' : ' (lowest)');
-  if (quick) {
-    const anchors = sw.anchor_digits?.length
-      ? sw.anchor_digits
-      : [
-          ...new Set(Object.values(sw.languages).flatMap((l) => l.vectors.map((v) => v.digits))),
-        ].sort((a, b) => a - b);
-    const span = anchors.length ? ' (' + anchors[0] + '–' + anchors[anchors.length - 1] + 'd)' : '';
-    return {
-      text:
-        'Quick bench · ' +
-        solved +
-        ' solved · ' +
-        anchors.length +
-        ' anchor' +
-        (anchors.length === 1 ? '' : 's') +
-        span,
-      title: 'anchors ' + anchors.join(', ') + 'd · ' + (sw.timeout_s ?? '?') + ' s cutoff',
-    };
-  }
-  return {
-    text: name + ' · ' + solved + (top != null ? ' up to ' + top + 'd' : ''),
-    title:
-      (sw.seeds?.length ? sw.seeds.length + ' seeds · ' : '') +
-      (sw.timeout_s ?? '?') +
-      ' s cutoff · ' +
-      (sw.recorded_at ? fmtDate(sw.recorded_at) : ''),
-  };
-});
-
 const conformance = computed(() => {
   const run = current.value;
   const ls = detailLangs.value.filter((n) => run?.languages[n]);
@@ -482,10 +415,12 @@ onMounted(async () => {
         <RouterLink to="/algorithm" class="btn primary"
           >Read the algorithm walkthrough →</RouterLink
         >
-        <button v-if="!detailed" class="btn" @click="setDetailedMode(true)">
-          Enable detailed mode
+        <button class="btn detail-cta" :aria-pressed="detailed" @click="setDetailedMode(!detailed)">
+          <span class="cta-stack">
+            <span :class="{ ghost: detailed }">Enable detailed mode</span>
+            <span :class="{ ghost: !detailed }">Exit detailed mode</span>
+          </span>
         </button>
-        <RouterLink v-else to="/log" class="btn">View milestone logs →</RouterLink>
       </div>
     </section>
 
@@ -495,57 +430,14 @@ onMounted(async () => {
     </div>
 
     <template v-else>
-      <div v-if="detailed && current" class="status-strip card">
-        <span
-          class="pill mono ctx"
-          :class="{ quick: source === 'quick' }"
-          :title="contextPill.title"
-          >{{ contextPill.text }}</span
-        >
-        <span class="pill mono">Spec v{{ current.spec_version ?? '?' }}</span>
-        <button
-          class="pill mono"
-          :class="conformance.ok ? 'ok' : 'bad'"
-          :title="conformance.title"
-          @click="scrollToSection('conformance-matrix')"
-        >
-          {{ conformance.ok ? '✓' : '✗' }} {{ conformance.text }}
-        </button>
-        <button
-          class="pill mono"
-          :class="parityPill.diffs ? 'warn' : 'ok'"
-          :title="parityPill.title"
-          @click="scrollToSection('test-vectors')"
-        >
-          {{ parityPill.diffs ? '≠' : '✓' }} {{ parityPill.text }}
-        </button>
-        <span
-          class="pill mono"
-          :title="
-            stripLangs.length +
-            ' of ' +
-            targetsTotal +
-            ' registered runtimes are visible in this view'
-          "
-          ><template v-if="view === 'avg'"
-            >{{ chartLangs.length }} famil{{ chartLangs.length === 1 ? 'y' : 'ies' }} · avg of
-            {{ detailLangs.length }} runtimes</template
-          ><template v-else
-            >{{ chartLangs.length }} runtime{{ chartLangs.length === 1 ? '' : 's'
-            }}<template v-if="chartLangs.length !== targetsTotal">
-              of {{ targetsTotal }}</template
-            ></template
-          ></span
-        >
-        <span class="spacer"></span>
-        <span class="mono run-meta" :title="current.git_subject ?? ''"
-          >run {{ shortCommit(current.git_commit) }} · {{ fmtDate(current.recorded_at) }}</span
-        >
-      </div>
-
       <section class="kpis" aria-label="Headline results">
         <div class="card kpi">
-          <div class="kpi-label">Languages &amp; Runtimes</div>
+          <div class="kpi-label">
+            Languages &amp; Runtimes
+            <span v-if="detailed && current" class="kpi-meta mono"
+              >Spec v{{ current.spec_version ?? '?' }}</span
+            >
+          </div>
           <div class="kpi-value">
             {{ families.length }} families · {{ allLangs.length }} runtimes
           </div>
@@ -564,15 +456,34 @@ onMounted(async () => {
           </div>
         </div>
         <div class="card kpi">
-          <div class="kpi-label">Largest Numbers Factored</div>
+          <div class="kpi-label">
+            Largest Numbers Factored
+            <span
+              v-if="detailed && current"
+              class="kpi-meta mono"
+              :title="(current.git_subject ?? '') + ' · ' + fmtDate(current.recorded_at)"
+              >run {{ shortCommit(current.git_commit) }}</span
+            >
+          </div>
           <div class="kpi-value">
             <template v-if="largest">Up to {{ largest.digits }} digits</template
             ><template v-else>—</template>
           </div>
           <div class="kpi-note" v-if="largest">Across {{ largest.vectors }} test numbers</div>
         </div>
-        <div class="card kpi">
-          <div class="kpi-label">Exact Agreement</div>
+        <div
+          class="card kpi"
+          :class="{ linked: detailed }"
+          :role="detailed ? 'link' : undefined"
+          :tabindex="detailed ? 0 : undefined"
+          :title="detailed ? 'Open the conformance matrix and test vectors below' : undefined"
+          @click="detailed && scrollToSection('conformance-matrix')"
+          @keydown.enter="detailed && scrollToSection('conformance-matrix')"
+        >
+          <div class="kpi-label">
+            Exact Agreement
+            <span v-if="detailed" class="kpi-meta">matrix &amp; vectors ↓</span>
+          </div>
           <div class="kpi-value" :class="{ good: agreement.allOk && agreement.diffs === 0 }">
             {{ agreement.perTarget ? agreement.pct + '%' : '—' }}
           </div>
@@ -587,8 +498,44 @@ onMounted(async () => {
       </section>
 
       <section class="card board" aria-labelledby="board-title">
-        <div class="charts-head">
+        <div class="charts-head title-row">
           <h2 id="board-title" class="card-title">Leaderboard</h2>
+          <div class="spacer"></div>
+          <div v-if="detailed" class="inline-controls">
+            <span class="label">Source</span>
+            <div
+              class="control-group source-switch"
+              title="Full sweep: warm ladder of test numbers. Quick bench: a few anchor sizes, about a minute. Conformance: a fresh process per test case."
+            >
+              <button
+                :class="{ active: source === 'full' }"
+                :disabled="!sweep"
+                @click="picked = 'full'"
+              >
+                Full sweep
+              </button>
+              <button
+                :class="{ active: source === 'quick' }"
+                :disabled="!quickSweep"
+                @click="picked = 'quick'"
+              >
+                Quick bench
+              </button>
+              <button :class="{ active: source === 'cold' }" @click="picked = 'cold'">
+                Conformance
+              </button>
+            </div>
+            <span class="label">Timing</span>
+            <div
+              class="control-group"
+              title="Inner: timed inside the process around parsing and factoring. Wall: the time seen by the caller, including process start-up."
+            >
+              <button :class="{ active: metric === 'inner' }" @click="metric = 'inner'">
+                Inner
+              </button>
+              <button :class="{ active: metric === 'wall' }" @click="metric = 'wall'">Wall</button>
+            </div>
+          </div>
         </div>
         <div class="view-row">
           <span class="label">View</span>
@@ -606,39 +553,6 @@ onMounted(async () => {
             </button>
           </div>
           <span class="view-caption">{{ viewCaption }}</span>
-        </div>
-        <div v-if="detailed" class="view-row detail-controls">
-          <span class="label">Source</span>
-          <div
-            class="control-group source-switch"
-            title="Full sweep: warm ladder of test numbers. Quick bench: a few anchor sizes, about a minute. Conformance: a fresh process per test case."
-          >
-            <button
-              :class="{ active: source === 'full' }"
-              :disabled="!sweep"
-              @click="picked = 'full'"
-            >
-              Full sweep
-            </button>
-            <button
-              :class="{ active: source === 'quick' }"
-              :disabled="!quickSweep"
-              @click="picked = 'quick'"
-            >
-              Quick bench
-            </button>
-            <button :class="{ active: source === 'cold' }" @click="picked = 'cold'">
-              Conformance
-            </button>
-          </div>
-          <span class="label">Timing</span>
-          <div
-            class="control-group"
-            title="Inner: timed inside the process around parsing and factoring. Wall: the time seen by the caller, including process start-up."
-          >
-            <button :class="{ active: metric === 'inner' }" @click="metric = 'inner'">Inner</button>
-            <button :class="{ active: metric === 'wall' }" @click="metric = 'wall'">Wall</button>
-          </div>
         </div>
         <p class="card-sub chart-caption">
           Runtimes ranked from fastest to slowest by typical time to factor one test number (12+
@@ -789,13 +703,6 @@ onMounted(async () => {
   cursor: pointer;
   font: inherit;
 }
-.status-strip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 10px 14px;
-}
 .pill {
   display: inline-flex;
   align-items: center;
@@ -838,8 +745,65 @@ button.pill {
   font-size: 11.5px;
   color: var(--text-faint);
 }
-.detail-controls .source-switch {
+/* Detailed-mode controls slotted into existing header rows: never change row height. */
+.title-row {
+  min-height: 32px;
+  flex-wrap: nowrap;
+}
+.inline-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.inline-controls .label {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--text-dim);
+}
+.inline-controls .control-group button {
+  padding: 3px 10px;
+  font-size: 12.5px;
+}
+.inline-controls .source-switch {
   border-color: var(--accent);
+}
+.detail-cta {
+  white-space: nowrap;
+}
+.cta-stack {
+  display: inline-grid;
+}
+.cta-stack > span {
+  grid-area: 1 / 1;
+}
+.cta-stack > span.ghost {
+  visibility: hidden;
+}
+.kpi-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.kpi-meta {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.kpi.linked {
+  cursor: pointer;
+}
+.kpi.linked:hover {
+  border-color: var(--accent);
+}
+@media (max-width: 900px) {
+  .title-row {
+    flex-wrap: wrap;
+  }
 }
 .detail {
   scroll-margin-top: calc(var(--nav-h, 0px) + 80px);

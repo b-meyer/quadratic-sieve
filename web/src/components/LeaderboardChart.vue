@@ -269,7 +269,11 @@ function tip(r: Row): string {
         </div>
       </div>
       <div class="spacer"></div>
-      <div v-if="!hideControls" class="controls">
+      <div
+        class="controls"
+        :class="{ hidden: hideControls }"
+        :aria-hidden="hideControls || undefined"
+      >
         <div class="control-group" title="Which slice of the active data to rank by">
           <button
             v-for="s in slices"
@@ -335,6 +339,34 @@ function tip(r: Row): string {
   gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 14px;
+}
+/* Controls stay in the layout (invisible) while hidden so toggling them never changes the header
+   height; compact padding keeps them no taller than the title + subtitle block. */
+.lb-head {
+  align-items: center;
+}
+.lb-head .controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.lb-head .controls.hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+.lb-head .controls button {
+  padding-top: 3px;
+  padding-bottom: 3px;
+  font-size: 12.5px;
+}
+@media (max-width: 900px) {
+  .lb-head .controls {
+    flex-wrap: wrap;
+  }
+  .lb-head .controls.hidden {
+    display: none;
+  }
 }
 .lb-rows {
   display: flex;

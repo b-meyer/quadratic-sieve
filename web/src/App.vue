@@ -52,7 +52,11 @@ function go(path: PagePath) {
       </nav>
       <div class="spacer"></div>
       <button
-        v-if="route.name === '/' && detailed"
+        v-if="route.name === '/'"
+        class="refresh-btn"
+        :class="{ hidden: !detailed }"
+        :aria-hidden="!detailed || undefined"
+        :tabindex="detailed ? 0 : -1"
         title="Reload metrics/runs.json, metrics/sweep.json and metrics/sweep-quick.json"
         @click="refresh"
       >
@@ -104,6 +108,10 @@ function go(path: PagePath) {
 </template>
 
 <style scoped>
+.refresh-btn.hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
 .detailed-toggle.active {
   background: var(--accent-soft);
   border-color: var(--accent);
