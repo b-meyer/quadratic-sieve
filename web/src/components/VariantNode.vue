@@ -34,6 +34,31 @@ const st = computed(() =>
 const inspecting = computed(() => detailed.value && props.ctx.inspected === props.node.id);
 const count = computed(() => props.ctx.rollups.get(props.node.id)?.count ?? 0);
 const summary = computed(() => props.ctx.summary(props.node.id));
+
+/**
+ * Detailed-mode notes as bullet points: split the prose on semicolons and sentence ends, ignoring
+ * separators inside parentheses.
+ */
+const diffItems = computed(() => {
+  const text = props.node.differs.trim();
+  const parts: string[] = [];
+  let depth = 0;
+  let cur = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch === '(') depth++;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    const sentenceEnd = ch === '.' && (i + 1 === text.length || text[i + 1] === ' ');
+    if (depth === 0 && (ch === ';' || sentenceEnd)) {
+      if (cur.trim()) parts.push(cur.trim());
+      cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  if (cur.trim()) parts.push(cur.trim().replace(/\.$/, ''));
+  return parts.length ? parts : [text];
+});
 const hasDetails = computed(() => props.node.kind === 'target' || props.node.kind === 'impl');
 const showInspect = computed(() => detailed.value && hasDetails.value);
 const kicker = computed(() =>
@@ -123,16 +148,18 @@ const confOk = computed(() => !!st.value && st.value.total > 0 && st.value.pass 
         >
       </div>
 
-      <p v-if="detailed" class="vdiff">
-        <strong>{{
+      <div v-if="detailed" class="vdiff">
+        <strong class="vdiff-label">{{
           node.kind === 'spec'
-            ? 'Baseline.'
+            ? 'Baseline'
             : node.kind === 'group'
-              ? 'Shared.'
-              : 'Differs from parent.'
+              ? 'Shared'
+              : 'Differs from parent'
         }}</strong>
-        {{ node.differs }}
-      </p>
+        <ul class="vdiff-list">
+          <li v-for="(item, i) in diffItems" :key="i">{{ item }}</li>
+        </ul>
+      </div>
 
       <p v-if="kids.length && !isOpen && summary" class="vsummary">{{ summary }}</p>
 
@@ -331,9 +358,21 @@ const confOk = computed(() => !!st.value && st.value.total > 0 && st.value.pass 
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.vdiff strong {
+.vdiff-label {
+  display: block;
   color: var(--text);
   font-weight: 600;
+}
+.vdiff-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+.vdiff-list li {
+  margin: 2px 0;
+}
+.vdiff-list li::marker {
+  color: var(--hue);
 }
 .vdetail {
   margin: 10px 0 0;

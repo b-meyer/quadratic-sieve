@@ -73,7 +73,13 @@ const stats = computed(() => computeStats(targetKeys.value, latestRun.value, swe
 
 const filter = ref<string>('all');
 const open = reactive(new Set<string>());
-const mode = ref<'impl' | 'all' | 'none'>('impl');
+type Mode = 'impl' | 'all' | 'none';
+const mode = ref<Mode>('impl');
+/**
+ * Toolbar highlight: the preset the tree currently matches ('impl' = Types, 'all' = All), or null
+ * when individual chevrons have left it in a custom state.
+ */
+const activePreset = ref<Mode | null>('impl');
 const inspected = ref<string | null>(null);
 
 const visible = computed(() =>
@@ -138,22 +144,46 @@ const ctx = computed<TreeCtx>(() => ({
   toggle: (id) => {
     if (open.has(id)) open.delete(id);
     else open.add(id);
+    syncMode();
   },
   inspect: (id) => {
     inspected.value = inspected.value === id ? null : id;
   },
 }));
 
-function applyMode(m: 'impl' | 'all' | 'none', remember = true) {
-  if (remember) mode.value = m;
-  open.clear();
-  open.add(ROOT_ID);
+/**
+ * Ids applyMode(m) would leave open, for the nodes currently visible.
+ */
+function presetOpen(m: Mode): Set<string> {
+  const want = new Set<string>([ROOT_ID]);
   if (m === 'all') {
-    for (const id of expandable.value) open.add(id);
+    for (const id of expandable.value) want.add(id);
   } else if (m === 'impl') {
     // Shared branches open; implementation nodes show their summaries, runtime lists stay closed.
-    for (const n of nodes.value) if (n.kind === 'group') open.add(n.id);
+    for (const n of visible.value) if (n.kind === 'group') want.add(n.id);
   }
+  return want;
+}
+
+function applyMode(m: Mode, remember = true) {
+  if (remember) mode.value = m;
+  const want = presetOpen(m);
+  open.clear();
+  for (const id of want) open.add(id);
+  activePreset.value = m;
+}
+
+/**
+ * After a chevron click, highlight whichever preset the tree now matches, if any.
+ */
+function syncMode() {
+  const expandableIds = new Set(expandable.value);
+  const current = [...open]
+    .filter((id) => expandableIds.has(id))
+    .sort()
+    .join('|');
+  const matches = (m: Mode) => [...presetOpen(m)].sort().join('|') === current;
+  activePreset.value = matches('all') ? 'all' : matches('impl') ? 'impl' : null;
 }
 applyMode('impl');
 
@@ -225,21 +255,24 @@ const totalTargets = computed(() => targetKeys.value.length);
         </button>
       </div>
       <div class="actions">
-        <button :class="{ active: mode === 'impl' }" @click="applyMode('impl')">
-          Implementations
+        <button
+          :class="{ active: activePreset === 'impl' }"
+          :aria-pressed="activePreset === 'impl'"
+          title="Show the implementation types, with runtime lists collapsed"
+          @click="applyMode('impl')"
+        >
+          Types
         </button>
-        <button :class="{ active: mode === 'all' }" @click="applyMode('all')">Expand all</button>
-        <button :class="{ active: mode === 'none' }" @click="applyMode('none')">
-          Collapse all
+        <button
+          :class="{ active: activePreset === 'all' }"
+          :aria-pressed="activePreset === 'all'"
+          title="Expand every branch and runtime"
+          @click="applyMode('all')"
+        >
+          All
         </button>
       </div>
     </div>
-
-    <p v-if="detailed" class="legend">
-      Badges per target: conformance (pass/total, latest run) · counter parity (7 counters vs the
-      reference) · geomean inner time over Full-sweep vectors of 12+ digits, with the multiplier vs
-      the fastest target.
-    </p>
 
     <ul class="root-tree">
       <VariantNodeView :node="ROOT" :ctx="ctx" />
@@ -302,11 +335,6 @@ const totalTargets = computed(() => targetKeys.value.length);
 }
 .chips button {
   border-radius: 999px;
-}
-.legend {
-  margin: 0;
-  color: var(--text-faint);
-  font-size: 12.5px;
 }
 .root-tree {
   margin: 0;
