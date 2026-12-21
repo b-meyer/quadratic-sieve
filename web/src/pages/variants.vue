@@ -76,8 +76,8 @@ const open = reactive(new Set<string>());
 type Mode = 'impl' | 'all' | 'none';
 const mode = ref<Mode>('impl');
 /**
- * Toolbar highlight: the preset the tree currently matches ('impl' = Types, 'all' = All), or null
- * when individual chevrons have left it in a custom state.
+ * Toolbar highlight: the preset the tree currently matches ('impl' = Types/Langs, 'all' = All), or
+ * null when individual chevrons have left it in a custom state.
  */
 const activePreset = ref<Mode | null>('impl');
 const inspected = ref<string | null>(null);
@@ -174,6 +174,15 @@ function applyMode(m: Mode, remember = true) {
 }
 
 /**
+ * Toolbar presets. Types/Langs always shows every language, so it clears any family filter; the
+ * filter watcher then re-applies the Types/Langs layout to the unfiltered tree.
+ */
+function choosePreset(m: Mode) {
+  applyMode(m);
+  if (m === 'impl') filter.value = 'all';
+}
+
+/**
  * After a chevron click, highlight whichever preset the tree now matches, if any.
  */
 function syncMode() {
@@ -243,7 +252,15 @@ const totalTargets = computed(() => targetKeys.value.length);
     </section>
 
     <div class="toolbar">
-      <div class="chips" role="group" aria-label="Filter by language family">
+      <!-- Language filters only apply in All mode; hidden (not removed) in Types/Langs so the toolbar keeps its size. -->
+      <div
+        class="chips"
+        :class="{ 'chips-hidden': mode !== 'all' }"
+        :inert="mode !== 'all'"
+        :aria-hidden="mode !== 'all'"
+        role="group"
+        aria-label="Filter by language family"
+      >
         <button
           v-for="c in chips"
           :key="c.key"
@@ -258,16 +275,16 @@ const totalTargets = computed(() => targetKeys.value.length);
         <button
           :class="{ active: activePreset === 'impl' }"
           :aria-pressed="activePreset === 'impl'"
-          title="Show the implementation types, with runtime lists collapsed"
-          @click="applyMode('impl')"
+          title="Show the implementation types and languages, with runtime lists collapsed"
+          @click="choosePreset('impl')"
         >
-          Types
+          Types/Langs
         </button>
         <button
           :class="{ active: activePreset === 'all' }"
           :aria-pressed="activePreset === 'all'"
           title="Expand every branch and runtime"
-          @click="applyMode('all')"
+          @click="choosePreset('all')"
         >
           All
         </button>
@@ -335,6 +352,12 @@ const totalTargets = computed(() => targetKeys.value.length);
 }
 .chips button {
   border-radius: 999px;
+}
+.chips-hidden {
+  visibility: hidden;
+}
+.actions {
+  margin-left: auto;
 }
 .root-tree {
   margin: 0;
