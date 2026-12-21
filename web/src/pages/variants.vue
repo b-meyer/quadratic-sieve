@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { useHead } from '@unhead/vue';
-import { computed, onMounted, reactive, ref, watchEffect } from 'vue';
+import { computed, onMounted, reactive, ref, watch, watchEffect } from 'vue';
 import VariantNodeView, { type TreeCtx } from '@/components/VariantNode.vue';
 import { colorFor, registerMeta } from '@/runtimes';
 import { SITE } from '@/site';
 import { fmtTime } from '@/units';
 import { useMetrics } from '@/useData';
 import { FAMILIES, ROOT, ROOT_ID, STATIC_NODES, type VariantNode } from '@/variants';
-import { computeStats } from '@/variantStats';
+import { computeStats, rollup, rollupText } from '@/variantStats';
 
 useHead({
   title: `Variants · ${SITE.name}`,
@@ -15,7 +15,7 @@ useHead({
     {
       name: 'description',
       content:
-        'Inheritance tree of the QSP language families and runtime targets, rooted at Spec v3: what each variant does differently from its parent, with live conformance, counter parity and speed.',
+        'Implementation-first inheritance tree of the QSP solvers, rooted at Spec v3: languages that are virtually identical share a branch, with live conformance, counter parity and speed.',
     },
   ],
 });
@@ -24,10 +24,6 @@ const { runs, sweep, loadMetrics, loadSweep } = useMetrics();
 
 onMounted(() => {
   void Promise.all([loadMetrics(), loadSweep()]);
-  if (window.matchMedia('(max-width: 640px)').matches) {
-    // Narrow screens: keep family branches open but collapse their targets.
-    for (const n of nodes.value) if (n.kind === 'target') open.delete(n.id);
-  }
 });
 
 watchEffect(() => registerMeta(runs.value, sweep.value));
@@ -54,6 +50,7 @@ const extraNodes = computed<VariantNode[]>(() => {
       label: k,
       parent: family,
       family,
+      families: [family],
       target: k,
       source: 'shared',
       badges: ['New variant'],
@@ -68,12 +65,13 @@ const targetKeys = computed(() => nodes.value.flatMap((n) => (n.target ? [n.targ
 const stats = computed(() => computeStats(targetKeys.value, latestRun.value, sweep.value));
 
 const filter = ref<string>('all');
-const open = reactive(new Set<string>(STATIC_NODES.map((n) => n.id)));
+const open = reactive(new Set<string>());
+const mode = ref<'impl' | 'all' | 'none'>('impl');
 const inspected = ref<string | null>(null);
 
 const visible = computed(() =>
   nodes.value.filter(
-    (n) => filter.value === 'all' || n.id === ROOT_ID || n.family === filter.value,
+    (n) => filter.value === 'all' || n.id === ROOT_ID || n.families.includes(filter.value),
   ),
 );
 const children = computed(() => {
@@ -86,9 +84,28 @@ const children = computed(() => {
 });
 const expandable = computed(() => [...children.value.keys()]);
 
+/**
+ * Descendant target keys per node, for collapsed summaries and counts.
+ */
+const rollups = computed(() => {
+  const out = new Map<string, ReturnType<typeof rollup>>();
+  const walk = (id: string): string[] => {
+    const keys: string[] = [];
+    for (const c of children.value.get(id) ?? []) {
+      if (c.kind === 'target') keys.push(c.target!);
+      keys.push(...walk(c.id));
+    }
+    out.set(id, rollup(keys, stats.value));
+    return keys;
+  };
+  walk(ROOT_ID);
+  return out;
+});
+
 function colorOf(n: VariantNode): string {
   if (n.kind === 'spec') return 'var(--accent)';
-  if (n.kind === 'family') {
+  if (n.kind === 'group') return 'var(--accent)';
+  if (n.kind === 'impl') {
     const rep = nodes.value.find((t) => t.family === n.family && t.headline)?.target;
     return rep ? colorFor(targetKeys.value, rep) : 'var(--accent)';
   }
@@ -97,6 +114,16 @@ function colorOf(n: VariantNode): string {
 
 const ctx = computed<TreeCtx>(() => ({
   children: children.value,
+  rollups: rollups.value,
+  summary: (id) => {
+    const r = rollups.value.get(id);
+    return r ? rollupText(r) : '';
+  },
+  familyColor: (f) => {
+    const rep = nodes.value.find((t) => t.family === f && t.headline)?.target;
+    return rep ? colorFor(targetKeys.value, rep) : 'var(--accent)';
+  },
+  familyLabel: (f) => FAMILIES.find((x) => x.key === f)?.label ?? f,
   open,
   inspected: inspected.value,
   stats: stats.value,
@@ -110,13 +137,21 @@ const ctx = computed<TreeCtx>(() => ({
   },
 }));
 
-function expandAll() {
-  for (const id of expandable.value) open.add(id);
-}
-function collapseAll() {
+function applyMode(m: 'impl' | 'all' | 'none', remember = true) {
+  if (remember) mode.value = m;
   open.clear();
   open.add(ROOT_ID);
+  if (m === 'all') {
+    for (const id of expandable.value) open.add(id);
+  } else if (m === 'impl') {
+    // Shared branches open; implementation nodes show their summaries, runtime lists stay closed.
+    for (const n of nodes.value) if (n.kind === 'group') open.add(n.id);
+  }
 }
+applyMode('impl');
+
+// Filtering to one family opens everything under it; clearing the filter restores the chosen mode.
+watch(filter, (f) => (f === 'all' ? applyMode(mode.value) : applyMode('all', false)));
 
 const chips = computed(() => [
   { key: 'all', label: 'All' },
@@ -148,9 +183,10 @@ const totalTargets = computed(() => targetKeys.value.length);
     <header class="vhero">
       <h1>Variants</h1>
       <p class="lead">
-        One algorithm, {{ FAMILIES.length }} language families, {{ totalTargets }} runtime targets.
-        The tree starts at <strong>Spec v3</strong> and every fork says what it does differently
-        from its parent. Shared-source variants only change the toolchain, flags or runtime; the
+        One algorithm, {{ FAMILIES.length }} languages, {{ totalTargets }} runtime targets. The tree
+        starts at <strong>Spec v3</strong>; languages whose implementations are virtually identical
+        share a branch, and it forks only where the implementation really differs. Runtime and
+        compiler builds of the same source hang below as collapsible leaves; the
         <span class="chip accent">Separate implementation</span> badge marks a different codebase.
       </p>
     </header>
@@ -184,8 +220,13 @@ const totalTargets = computed(() => targetKeys.value.length);
         </button>
       </div>
       <div class="actions">
-        <button @click="expandAll">Expand all</button>
-        <button @click="collapseAll">Collapse all</button>
+        <button :class="{ active: mode === 'impl' }" @click="applyMode('impl')">
+          Implementations
+        </button>
+        <button :class="{ active: mode === 'all' }" @click="applyMode('all')">Expand all</button>
+        <button :class="{ active: mode === 'none' }" @click="applyMode('none')">
+          Collapse all
+        </button>
       </div>
     </div>
 

@@ -2,10 +2,14 @@
 import { computed } from 'vue';
 import { fmtTime } from '@/units';
 import type { VariantNode } from '@/variants';
-import type { TargetStats } from '@/variantStats';
+import type { Rollup, TargetStats } from '@/variantStats';
 
 export interface TreeCtx {
   children: Map<string, VariantNode[]>;
+  rollups: Map<string, Rollup>;
+  summary: (id: string) => string;
+  familyColor: (family: string) => string;
+  familyLabel: (family: string) => string;
   open: Set<string>;
   inspected: string | null;
   stats: Record<string, TargetStats>;
@@ -22,17 +26,18 @@ const st = computed(() =>
   props.node.target ? (props.ctx.stats[props.node.target] ?? null) : null,
 );
 const inspecting = computed(() => props.ctx.inspected === props.node.id);
-const count = computed(() => {
-  let n = 0;
-  const walk = (id: string) => {
-    for (const c of props.ctx.children.get(id) ?? []) {
-      if (c.kind === 'target') n++;
-      walk(c.id);
-    }
-  };
-  walk(props.node.id);
-  return n;
-});
+const count = computed(() => props.ctx.rollups.get(props.node.id)?.count ?? 0);
+const summary = computed(() => props.ctx.summary(props.node.id));
+const hasDetails = computed(() => props.node.kind === 'target' || props.node.kind === 'impl');
+const kicker = computed(() =>
+  props.node.kind === 'group'
+    ? 'Shared implementation'
+    : props.node.kind === 'impl'
+      ? 'Implementation'
+      : props.node.source === 'separate'
+        ? 'Separate implementation'
+        : null,
+);
 
 const parityText = computed(() => {
   const s = st.value;
@@ -58,15 +63,25 @@ const confOk = computed(() => !!st.value && st.value.total > 0 && st.value.pass 
           <span aria-hidden="true">{{ isOpen ? '▾' : '▸' }}</span>
         </button>
         <span v-else class="vtoggle-spacer" aria-hidden="true"></span>
-        <span class="vdot" aria-hidden="true"></span>
+        <template v-if="node.kind === 'group'">
+          <span
+            v-for="f in node.families"
+            :key="f"
+            class="vdot"
+            :style="{ '--hue': ctx.familyColor(f) }"
+            aria-hidden="true"
+          ></span>
+        </template>
+        <span v-else class="vdot" aria-hidden="true"></span>
         <span class="vlabel" :class="{ mono: node.kind === 'target' }">{{ node.label }}</span>
         <code v-if="node.target" class="vkey">{{ node.target }}</code>
         <span v-if="node.headline" class="chip accent" title="Family headline target">
           headline
         </span>
+        <span v-if="kicker" class="vkicker">{{ kicker }}</span>
         <span v-if="node.kind !== 'target' && count" class="vcount"> {{ count }} targets </span>
         <button
-          v-if="node.kind === 'target'"
+          v-if="hasDetails"
           class="vinspect"
           :class="{ active: inspecting }"
           :aria-expanded="inspecting"
@@ -77,7 +92,21 @@ const confOk = computed(() => !!st.value && st.value.total > 0 && st.value.pass 
         </button>
       </div>
 
-      <div class="vbadges">
+      <div v-if="node.kind === 'group'" class="vpills" aria-label="Languages on this branch">
+        <span
+          v-for="f in node.families"
+          :key="f"
+          class="vpill"
+          :style="{ '--hue': ctx.familyColor(f) }"
+        >
+          <span class="vdot" aria-hidden="true"></span>{{ ctx.familyLabel(f) }}
+        </span>
+      </div>
+      <ul v-if="node.kind === 'group' && node.shared" class="vshared">
+        <li v-for="t in node.shared" :key="t" class="chip">{{ t }}</li>
+      </ul>
+
+      <div v-if="node.kind !== 'group'" class="vbadges">
         <span
           v-for="b in node.badges"
           :key="b"
@@ -88,9 +117,17 @@ const confOk = computed(() => !!st.value && st.value.total > 0 && st.value.pass 
       </div>
 
       <p class="vdiff">
-        <strong>{{ node.kind === 'spec' ? 'Baseline.' : 'Differs from parent.' }}</strong>
+        <strong>{{
+          node.kind === 'spec'
+            ? 'Baseline.'
+            : node.kind === 'group'
+              ? 'Shared.'
+              : 'Differs from parent.'
+        }}</strong>
         {{ node.differs }}
       </p>
+
+      <p v-if="kids.length && !isOpen && summary" class="vsummary">{{ summary }}</p>
 
       <div v-if="st" class="vstats">
         <span class="chip" :class="confOk ? 'pass' : 'fail'" title="Conformance (latest run)">
@@ -213,7 +250,8 @@ const confOk = computed(() => !!st.value && st.value.total > 0 && st.value.pass 
   font-size: 14px;
   overflow-wrap: anywhere;
 }
-.family > .vcard .vlabel,
+.group > .vcard .vlabel,
+.impl > .vcard .vlabel,
 .spec > .vcard .vlabel {
   font-size: 15px;
 }
@@ -225,6 +263,44 @@ const confOk = computed(() => !!st.value && st.value.total > 0 && st.value.pass 
 .vcount {
   color: var(--text-dim);
   font-size: 12px;
+}
+.vkicker {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+.vpills,
+.vshared {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.vpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.vshared .chip {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+}
+.vsummary {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+.group > .vcard {
+  background: var(--bg-elev);
 }
 .vinspect {
   margin-left: auto;

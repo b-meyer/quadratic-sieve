@@ -122,3 +122,40 @@ function intersect(a: { id: string }[] | undefined, b: { id: string }[] | undefi
   const ids = new Set(a.map((v) => v.id));
   return b.filter((v) => ids.has(v.id)).length;
 }
+
+export interface Rollup {
+  count: number;
+  pass: number;
+  total: number;
+  minMult: number | null;
+  maxMult: number | null;
+}
+
+/**
+ * Roll up the stats of a set of target keys (a node's descendants) for collapsed-node summaries.
+ */
+export function rollup(keys: string[], stats: Record<string, TargetStats>): Rollup {
+  const r: Rollup = { count: keys.length, pass: 0, total: 0, minMult: null, maxMult: null };
+  for (const k of keys) {
+    const s = stats[k];
+    if (!s) continue;
+    r.pass += s.pass;
+    r.total += s.total;
+    if (s.multiplier != null) {
+      r.minMult = r.minMult == null ? s.multiplier : Math.min(r.minMult, s.multiplier);
+      r.maxMult = r.maxMult == null ? s.multiplier : Math.max(r.maxMult, s.multiplier);
+    }
+  }
+  return r;
+}
+
+export function rollupText(r: Rollup): string {
+  const parts = [`${r.count} ${r.count === 1 ? 'runtime' : 'runtimes'}`];
+  if (r.total) parts.push(`${r.pass}/${r.total}`);
+  if (r.minMult != null && r.maxMult != null) {
+    const a = r.minMult.toFixed(2);
+    const b = r.maxMult.toFixed(2);
+    parts.push(a === b ? `${a}×` : `${a}–${b}×`);
+  }
+  return parts.join(' · ');
+}

@@ -1,6 +1,7 @@
-// Static inheritance tree for the Variants page: Spec v3 -> language families -> runtime targets.
+// Static implementation-first inheritance tree for the Variants page:
+// Spec v3 -> shared implementation branches -> language implementations -> runtime/compiler targets.
 // Only structure and prose live here; conformance, parity and speed come from metrics at runtime.
-export type NodeKind = 'spec' | 'family' | 'target';
+export type NodeKind = 'spec' | 'group' | 'impl' | 'target';
 /**
  * Shared = same source built / run differently; separate = its own implementation; port = a direct
  * Spec v3 port (family nodes).
@@ -16,6 +17,14 @@ export interface VariantNode {
    * Family key as used by runtimes.ts (c, rust, csharp, go, js, python); null for the root.
    */
   family: string | null;
+  /**
+   * Language families this node covers (colour dots and filtering); empty for the root.
+   */
+  families: string[];
+  /**
+   * Traits shared by every member of a group, or notable techniques of an implementation.
+   */
+  shared?: string[];
   /**
    * Registry key in metrics/runs.json + sweep.json (target nodes only).
    */
@@ -48,38 +57,20 @@ export interface FamilyDef {
 
 export const FAMILIES: FamilyDef[] = [
   {
-    key: 'c',
-    label: 'C',
+    key: 'python',
+    label: 'Python',
     differs:
-      'Direct Spec v3 port: zero-dependency C17 with a hand-written bigint; identical langs/c/src/*.c for every variant.',
-    badges: ['Direct port', 'C17', 'Hand-written bigint'],
-    sourcePath: 'langs/c/src/*.c',
-    build: 'gcc -std=c17 -O3 -flto',
-  },
-  {
-    key: 'rust',
-    label: 'Rust',
-    differs:
-      'Direct Spec v3 port using num-bigint; release profile opt-level 3, fat LTO, codegen-units=1, panic=abort; identical langs/rust/src/*.rs.',
-    badges: ['Direct port', 'num-bigint', 'Fat LTO'],
-    sourcePath: 'langs/rust/src/*.rs',
-    build: 'cargo build --release',
-  },
-  {
-    key: 'csharp',
-    label: 'C#',
-    differs:
-      'Reference implementation (QSP.Core): UInt64Factorizer for N ≤ ulong.MaxValue, BigIntegerFactorizer above; identical QSP.Cli/Program.cs and src/QSP.Core.',
-    badges: ['Reference implementation', '.NET BigInteger', 'ulong fast path'],
-    sourcePath: 'langs/csharp/src/QSP.Core',
-    build: 'dotnet build QSP.Cli/QSP.Cli.csproj -c Release -f netN.0',
+      'Reference port: stdlib int as the big integer, bytearray sieve; identical langs/python source on every Python runtime.',
+    badges: ['Stdlib int', 'bytearray sieve', 'Stdlib only'],
+    sourcePath: 'langs/python',
+    build: 'python -m qsp (no build step)',
   },
   {
     key: 'go',
     label: 'Go',
     differs:
-      'Direct Spec v3 port, stdlib only (math/big); identical langs/go/main.go built with -trimpath -ldflags="-s -w".',
-    badges: ['Direct port', 'math/big', 'Stdlib only'],
+      'Port of langs/python: math/big instead of Python int, []byte sieve; identical langs/go/main.go built with -trimpath -ldflags="-s -w".',
+    badges: ['math/big', '[]byte sieve', 'Stdlib only'],
     sourcePath: 'langs/go/main.go',
     build: 'go build -trimpath -ldflags="-s -w"',
   },
@@ -87,29 +78,48 @@ export const FAMILIES: FamilyDef[] = [
     key: 'js',
     label: 'JavaScript',
     differs:
-      'Direct Spec v3 port in pure JS with native BigInt and zero dependencies; identical langs/js/qsp.mjs on every engine.',
-    badges: ['Direct port', 'Native BigInt', 'Zero deps'],
+      'Port of langs/python: native BigInt, Uint8Array sieve, zero dependencies; identical langs/js/qsp.mjs on every engine.',
+    badges: ['Native BigInt', 'Uint8Array sieve', 'Zero deps'],
     sourcePath: 'langs/js/qsp.mjs',
     build: 'node qsp.mjs (no build step)',
   },
   {
-    key: 'python',
-    label: 'Python',
+    key: 'c',
+    label: 'C',
     differs:
-      'Stdlib-only port using arbitrary-precision int; identical langs/python source on every Python runtime.',
-    badges: ['Direct port', 'Arbitrary-precision int', 'Stdlib only'],
-    sourcePath: 'langs/python',
-    build: 'python -m qsp (no build step)',
+      'Hand-written BigUint (64-bit limbs, 8 inline limbs); Granlund–Montgomery exact divisibility; sparse (index, exp) pairs; blocked 64-byte threshold scan; identical langs/c/src/*.c.',
+    badges: ['Hand-written BigUint', 'Granlund–Montgomery', 'Sparse exponents', 'Blocked scan'],
+    sourcePath: 'langs/c/src/*.c',
+    build: 'gcc -std=c17 -O3 -flto',
+  },
+  {
+    key: 'rust',
+    label: 'Rust',
+    differs:
+      'num-bigint; sparse (u32, u16) exponent pairs; trailing_zeros for p = 2; release fat LTO, codegen-units=1; identical langs/rust/src/*.rs.',
+    badges: ['num-bigint', 'Sparse exponents', 'Fat LTO'],
+    sourcePath: 'langs/rust/src/*.rs',
+    build: 'cargo build --release',
+  },
+  {
+    key: 'csharp',
+    label: 'C#',
+    differs:
+      'System.Numerics.BigInteger; dense int[] exponents; ulong/UInt128 paths; UInt64Factorizer for N ≤ ulong.MaxValue, BigIntegerFactorizer above; identical QSP.Cli + QSP.Core.',
+    badges: ['BigInteger', 'Dense exponents', 'ulong fast path'],
+    sourcePath: 'langs/csharp/src/QSP.Core',
+    build: 'dotnet build QSP.Cli/QSP.Cli.csproj -c Release -f netN.0',
   },
 ];
 
-type T = Omit<VariantNode, 'kind' | 'family' | 'source'> & { source?: SourceKind };
+type T = Omit<VariantNode, 'kind' | 'family' | 'families' | 'source'> & { source?: SourceKind };
 
 function targets(family: string, list: T[]): VariantNode[] {
   return list.map((t) => ({
     ...t,
     kind: 'target' as const,
     family,
+    families: [family],
     source: t.source ?? 'shared',
   }));
 }
@@ -341,7 +351,7 @@ const TARGETS: VariantNode[] = [
         'Runtime: CPython 3.13',
       ],
       differs:
-        'Separate implementation (langs/python-numpy, qsp_numpy) on CPython 3.13.18 + NumPy 2.x: vectorized uint8 sieve (strided slice updates, batched np.add.at, np.flatnonzero threshold scan), vectorized Contini Gray-code root updates, vectorized A-polynomial init and a NumPy prime sieve.',
+        'Separate implementation langs/python-numpy on CPython 3.13.18 + NumPy 2.x: vectorized uint8 sieve (strided slice adds for small primes, np.bincount for large primes, np.flatnonzero scan), vectorized Gray-code root updates, vectorized A-polynomial init, chunked gcd factoring with sparse exponent maps, NumPy prime sieve. GF(2) identical to langs/python.',
       detail: 'cpython 3.13.18 + numpy 2.x',
       sourcePath: 'langs/python-numpy (qsp_numpy)',
     },
@@ -382,22 +392,77 @@ export const ROOT: VariantNode = {
   label: 'Spec v3',
   parent: null,
   family: null,
+  families: [],
   source: 'port',
   badges: ['SIQS', '1LP', 'uint8 byte sieve', 'Small-prime skipping'],
   differs: 'The common algorithm: SIQS + 1LP + uint8 byte sieve + small-prime skipping.',
 };
 
-export const FAMILY_NODES: VariantNode[] = FAMILIES.map((f) => ({
+const PYTHON_STYLE = ['python', 'go', 'js'];
+const PACKED = ['c', 'rust', 'csharp'];
+
+export const GROUP_NODES: VariantNode[] = [
+  {
+    id: 'grp-python-style',
+    kind: 'group',
+    label: 'Python-style ports',
+    parent: ROOT_ID,
+    family: null,
+    families: PYTHON_STYLE,
+    source: 'shared',
+    shared: [
+      'Scalar uint8 byte sieve + linear threshold scan',
+      'Language big integer as GF(2) bitmask (pivot → bigint map)',
+      'Primorial + gcd cofactor stripping',
+      'Dense exponent lists',
+      'dict/map 1LP hubs',
+    ],
+    badges: [],
+    differs:
+      'Go and JavaScript describe themselves as ports of langs/python; all three share the same sieve, GF(2) and factoring structure and differ in language and big-integer type.',
+  },
+  {
+    id: 'grp-packed',
+    kind: 'group',
+    label: 'Packed-word native implementations',
+    parent: ROOT_ID,
+    family: null,
+    families: PACKED,
+    source: 'shared',
+    shared: [
+      'Scalar uint8 byte sieve',
+      'Packed 64-bit-word GF(2) arrays',
+      'u64/u128 trial-division fast paths',
+      'Typed hash-table 1LP hubs',
+    ],
+    badges: [],
+    differs:
+      'Compiled implementations that pack the GF(2) basis into 64-bit words; they differ in big-integer representation and exponent storage (C and Rust sparse, C# dense).',
+  },
+];
+
+const GROUP_OF: Record<string, string> = {
+  python: 'grp-python-style',
+  go: 'grp-python-style',
+  js: 'grp-python-style',
+  c: 'grp-packed',
+  rust: 'grp-packed',
+  csharp: 'grp-packed',
+};
+
+export const IMPL_NODES: VariantNode[] = FAMILIES.map((f) => ({
   id: f.key,
-  kind: 'family' as const,
+  kind: 'impl' as const,
   label: f.label,
-  parent: ROOT_ID,
+  parent: GROUP_OF[f.key],
   family: f.key,
+  families: [f.key],
   source: 'port' as const,
   badges: f.badges,
+  shared: f.badges,
   differs: f.differs,
   sourcePath: f.sourcePath,
   build: f.build,
 }));
 
-export const STATIC_NODES: VariantNode[] = [ROOT, ...FAMILY_NODES, ...TARGETS];
+export const STATIC_NODES: VariantNode[] = [ROOT, ...GROUP_NODES, ...IMPL_NODES, ...TARGETS];
