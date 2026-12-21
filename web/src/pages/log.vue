@@ -105,7 +105,7 @@ const badge = (e: LogEntry) =>
 const kindClass = (k: string) =>
   k === 'fix' ? 'warn' : k === 'added' ? 'pass' : k === 'spec' || k === 'tuning' ? 'accent' : '';
 function openMetrics() {
-  router.push('/diagnostics');
+  router.push({ path: '/', query: { detailed: '1' }, hash: '#run-history' });
 }
 </script>
 

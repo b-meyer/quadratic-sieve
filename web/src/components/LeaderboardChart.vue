@@ -102,6 +102,15 @@ const slice = computed<Slice>(() => {
   if (picked.value != null && ids.includes(picked.value)) return picked.value;
   return ids.includes('geo') ? 'geo' : (ids[ids.length - 1] ?? 'geo');
 });
+// Simple preset (controls hidden) or an explicit reset: geomean slice + initial scale.
+watch(
+  () => props.hideControls,
+  (hidden) => {
+    if (!hidden) return;
+    picked.value = null;
+    scale.value = props.initialScale ?? 'log';
+  },
+);
 // Full sweep and Quick bench are both "warm": also reset when the sweep document itself changes.
 watch([() => props.source, () => props.sweep], () => {
   picked.value = null;

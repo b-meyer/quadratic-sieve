@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router';
 import { useMetrics } from '@/useData';
+import { setDetailedMode, useDetailedMode } from '@/useDetailedMode';
 import { useTheme } from '@/useTheme';
 
 const PAGES = [
   { path: '/', label: 'Home' },
   { path: '/algorithm', label: 'Algorithm' },
-  { path: '/diagnostics', label: 'Diagnostics' },
   { path: '/log', label: 'Logs' },
 ] as const;
 type PagePath = (typeof PAGES)[number]['path'];
@@ -15,9 +15,10 @@ const route = useRoute();
 const router = useRouter();
 const { theme, toggle } = useTheme();
 const { loadMetrics, loadSweep, loadQuickSweep } = useMetrics();
+const { detailed } = useDetailedMode();
 
 /**
- * Re-reads runs, sweep and quick-bench data (the Diagnostics page picks the latest run if none is
+ * Re-reads runs, sweep and quick-bench data (the Home page picks the latest run if none is
  * selected).
  */
 async function refresh() {
@@ -51,11 +52,25 @@ function go(path: PagePath) {
       </nav>
       <div class="spacer"></div>
       <button
-        v-if="route.name === '/diagnostics'"
+        v-if="route.name === '/' && detailed"
         title="Reload metrics/runs.json, metrics/sweep.json and metrics/sweep-quick.json"
         @click="refresh"
       >
         ↻ Refresh
+      </button>
+      <button
+        v-if="route.name === '/'"
+        class="detailed-toggle"
+        :class="{ active: detailed }"
+        :aria-pressed="detailed"
+        :title="
+          detailed
+            ? 'Detailed mode is on: hide the extra filters and testing sections'
+            : 'Detailed mode: show benchmark filters, leaderboard options and testing sections'
+        "
+        @click="setDetailedMode(!detailed)"
+      >
+        {{ detailed ? '◉' : '○' }} Detailed
       </button>
       <button
         :title="'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' theme'"
@@ -67,7 +82,7 @@ function go(path: PagePath) {
 
     <RouterView />
 
-    <footer v-if="route.name === '/diagnostics'" class="foot">
+    <footer v-if="route.name === '/' && detailed" class="foot">
       Data: <code>metrics/runs.json</code> (<code>core/verify.py --record</code>) ·
       <code>metrics/sweep.json</code> (<code>core/sweep.py --record</code>) ·
       <code>metrics/sweep-quick.json</code> (<code>core/sweep.py --quick --record</code>) · built
@@ -89,6 +104,11 @@ function go(path: PagePath) {
 </template>
 
 <style scoped>
+.detailed-toggle.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
 .topbar {
   display: flex;
   align-items: center;
