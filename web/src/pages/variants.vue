@@ -76,8 +76,8 @@ const open = reactive(new Set<string>());
 type Mode = 'impl' | 'all' | 'none';
 const mode = ref<Mode>('impl');
 /**
- * Toolbar highlight: the preset the tree currently matches ('impl' = Types/Langs, 'all' = All), or
- * null when individual chevrons have left it in a custom state.
+ * Toolbar highlight: the preset the tree currently matches ('impl' = Types, 'all' = Langs), or null
+ * when individual chevrons have left it in a custom state.
  */
 const activePreset = ref<Mode | null>('impl');
 const inspected = ref<string | null>(null);
@@ -174,8 +174,8 @@ function applyMode(m: Mode, remember = true) {
 }
 
 /**
- * Toolbar presets. Types/Langs always shows every language, so it clears any family filter; the
- * filter watcher then re-applies the Types/Langs layout to the unfiltered tree.
+ * Toolbar presets. Types always shows every language, so it clears any family filter; the filter
+ * watcher then re-applies the Types layout to the unfiltered tree.
  */
 function choosePreset(m: Mode) {
   applyMode(m);
@@ -252,7 +252,7 @@ const totalTargets = computed(() => targetKeys.value.length);
     </section>
 
     <div class="toolbar">
-      <!-- Language filters only apply in All mode; hidden (not removed) in Types/Langs so the toolbar keeps its size. -->
+      <!-- Language filters only apply in Langs mode; hidden (not removed) in Types so the toolbar keeps its size. -->
       <div
         class="chips"
         :class="{ 'chips-hidden': mode !== 'all' }"
@@ -278,7 +278,7 @@ const totalTargets = computed(() => targetKeys.value.length);
           title="Show the implementation types and languages, with runtime lists collapsed"
           @click="choosePreset('impl')"
         >
-          Types/Langs
+          Types
         </button>
         <button
           :class="{ active: activePreset === 'all' }"
@@ -286,7 +286,7 @@ const totalTargets = computed(() => targetKeys.value.length);
           title="Expand every branch and runtime"
           @click="choosePreset('all')"
         >
-          All
+          Langs
         </button>
       </div>
     </div>
