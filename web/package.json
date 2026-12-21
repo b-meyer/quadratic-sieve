@@ -1,33 +1,29 @@
 {
-  "name": "web",
+  "name": "qsp.web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vp dev",
-    "build": "vue-tsc -b && vp build",
     "preview": "vp preview"
   },
   "dependencies": {
-    "vue": "^3.5.47"
+    "@quickwire/qssg": "file:./vendor/quickwire-qssg-0.2.0.tgz",
+    "@unhead/vue": "^3.1.7",
+    "vue": "^3.5.39",
+    "vue-router": "^5.1.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12",
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@tailwindcss/vite": "^4.3.2",
+    "@types/node": "^22.20.0",
+    "@vitejs/plugin-vue": "^6.0.7",
     "@vue/tsconfig": "^0.9.1",
+    "oxc-parser": "catalog:",
+    "tailwindcss": "^4.3.2",
     "typescript": "~6.0.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000",
-    "vite-plus": "1.11.0",
-    "vue-tsc": "^3.4.1"
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vue-tsc": "^3.3.6"
   },
-  "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000"
-  },
-  "devEngines": {
-    "packageManager": {
-      "name": "npm",
-      "version": "11.21.1",
-      "onFail": "download"
-    }
-  }
+  "packageManager": "pnpm@12.3.4"
 }

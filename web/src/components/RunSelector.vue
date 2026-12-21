@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import type { Run } from "../metrics";
-import { fmtDate, langNames, shortCommit } from "../metrics";
-import { langLabel } from "../runtimes";
+import { computed } from 'vue';
+import type { Run } from '../metrics';
+import { fmtDate, langNames, shortCommit } from '../metrics';
+import { langLabel } from '../runtimes';
 
 const props = defineProps<{ runs: Run[]; selectedId: string | null }>();
-const emit = defineEmits<{ (e: "select", id: string): void }>();
+const emit = defineEmits<{ (e: 'select', id: string): void }>();
 
 // Newest first in the dropdown.
 const ordered = computed(() => [...props.runs].reverse());
@@ -13,7 +13,7 @@ const current = computed(() => props.runs.find((r) => r.id === props.selectedId)
 
 function label(r: Run): string {
   const when = fmtDate(r.recorded_at);
-  const note = r.note ? ` — ${r.note}` : "";
+  const note = r.note ? ` — ${r.note}` : '';
   return `${when} · ${shortCommit(r.git_commit)} · ${r.tier}${note}`;
 }
 </script>
@@ -45,11 +45,13 @@ function label(r: Run): string {
       </div>
       <div style="max-width: 360px">
         <div class="label">Subject</div>
-        <div class="mono" style="font-size: 12px; color: var(--text-dim)">{{ current.git_subject ?? "—" }}</div>
+        <div class="mono" style="font-size: 12px; color: var(--text-dim)">
+          {{ current.git_subject ?? '—' }}
+        </div>
       </div>
       <div>
         <div class="label">Spec</div>
-        <div class="mono">v{{ current.spec_version ?? "?" }}</div>
+        <div class="mono">v{{ current.spec_version ?? '?' }}</div>
       </div>
       <div>
         <div class="label">Tier</div>
@@ -57,7 +59,7 @@ function label(r: Run): string {
       </div>
       <div>
         <div class="label">Languages</div>
-        <div class="mono">{{ langNames(current).map(langLabel).join(", ") || "—" }}</div>
+        <div class="mono">{{ langNames(current).map(langLabel).join(', ') || '—' }}</div>
       </div>
       <div style="max-width: 320px">
         <div class="label">Machine</div>

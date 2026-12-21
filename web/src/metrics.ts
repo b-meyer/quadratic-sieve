@@ -1,26 +1,38 @@
-import { colorFor } from "./runtimes";
-import { fmtTime } from "./units";
+import { colorFor } from './runtimes';
+import { fmtTime } from './units';
 
 // Shared types and helpers for the QSP metrics schema (metrics/runs.json, schema_version 1).
 
-export type Status = "PASS" | "XPASS" | "XFAIL" | "FAIL" | "TIMEOUT";
+export type Status = 'PASS' | 'XPASS' | 'XFAIL' | 'FAIL' | 'TIMEOUT';
 
-export const STAGES = ["guards", "factor_base", "sieve", "gf2", "extract"] as const;
+export const STAGES = ['guards', 'factor_base', 'sieve', 'gf2', 'extract'] as const;
 export type Stage = (typeof STAGES)[number];
 export type StageMs = Record<Stage, number>;
 export const STAGE_LABELS: Record<Stage, string> = {
-  guards: "Guards", factor_base: "Factor Base", sieve: "Sieve", gf2: "GF(2)", extract: "Extract",
+  guards: 'Guards',
+  factor_base: 'Factor Base',
+  sieve: 'Sieve',
+  gf2: 'GF(2)',
+  extract: 'Extract',
 };
 
-/** Algorithmic counters (core/spec/cli.md `stats.counters`): identical across conforming implementations. */
+/**
+ * Algorithmic counters (core/spec/cli.md `stats.counters`): identical across conforming
+ * implementations.
+ */
 export interface Counters {
   B: number;
   fb_size: number;
   relations: number;
   deps_tried: number;
 }
-export const COUNTER_KEYS: (keyof Counters)[] = ["B", "fb_size", "relations", "deps_tried"];
-export const COUNTER_LABELS: Record<keyof Counters, string> = { B: "B", fb_size: "|FB|", relations: "M", deps_tried: "deps" };
+export const COUNTER_KEYS: (keyof Counters)[] = ['B', 'fb_size', 'relations', 'deps_tried'];
+export const COUNTER_LABELS: Record<keyof Counters, string> = {
+  B: 'B',
+  fb_size: '|FB|',
+  relations: 'M',
+  deps_tried: 'deps',
+};
 
 export interface VectorResult {
   id: string;
@@ -37,12 +49,14 @@ export interface VectorResult {
   counters?: Counters | null;
 }
 
-export type SweepStatus = "ok" | "failed" | "timeout" | "crash" | "skipped";
+export type SweepStatus = 'ok' | 'failed' | 'timeout' | 'crash' | 'skipped';
 
 export interface SweepVector {
   id: string;
   digits: number;
-  /** seed this vector was drawn from (multi-seed sweeps) */
+  /**
+   * Seed this vector was drawn from (multi-seed sweeps)
+   */
   seed?: number;
   n: string;
   status: SweepStatus;
@@ -55,7 +69,9 @@ export interface SweepVector {
 }
 
 export interface SweepLang {
-  /** core/langs.json metadata (absent on runs recorded before multi-runtime targets). */
+  /**
+   * Core/langs.json metadata (absent on runs recorded before multi-runtime targets).
+   */
   family?: string;
   label?: string;
   runtime?: string | null;
@@ -66,7 +82,10 @@ export interface SweepLang {
   vectors: SweepVector[];
 }
 
-/** One sweep tier: vectors per digit and how many fastest + slowest are trimmed from bucket statistics. */
+/**
+ * One sweep tier: vectors per digit and how many fastest + slowest are trimmed from bucket
+ * statistics.
+ */
 export interface Tier {
   from: number;
   to: number;
@@ -74,20 +93,31 @@ export interface Tier {
   trim: number;
 }
 
-/** metrics/sweep.json (core/sweep.py): warm batch sweep, same balanced semiprimes for every language.
- *  metrics/sweep-quick.json (core/sweep.py --quick) has the same shape with mode "quick" + sparse anchor_digits. */
+/**
+ * Metrics/sweep.json (core/sweep.py): warm batch sweep, same balanced semiprimes for every
+ * language. metrics/sweep-quick.json (core/sweep.py --quick) has the same shape with mode "quick" +
+ * sparse anchor_digits.
+ */
 export interface SweepDoc {
   schema_version: number;
-  /** "full" (default / absent on older files) or "quick" (Quick bench) */
-  mode?: "full" | "quick";
-  /** Quick bench only: the sparse digit counts that were timed (e.g. 12, 18, 24, 28, 32, 36, 39) */
+  /**
+   * "full" (default / absent on older files) or "quick" (Quick bench)
+   */
+  mode?: 'full' | 'quick';
+  /**
+   * Quick bench only: the sparse digit counts that were timed (e.g. 12, 18, 24, 28, 32, 36, 39)
+   */
   anchor_digits?: number[];
   id?: string;
   recorded_at?: string;
   git_commit?: string | null;
-  /** first seed (kept for older readers); see `seeds` for the full rotated list */
+  /**
+   * First seed (kept for older readers); see `seeds` for the full rotated list.
+   */
   seed?: number;
-  /** every seed of the run; vectors are drawn round-robin across them */
+  /**
+   * Every seed of the run; vectors are drawn round-robin across them.
+   */
   seeds?: number[];
   seed_mode?: string;
   timeout_s?: number;
@@ -101,7 +131,9 @@ export interface SweepDoc {
 }
 
 export interface LangSummary {
-  /** core/langs.json metadata (absent on runs recorded before multi-runtime targets). */
+  /**
+   * Core/langs.json metadata (absent on runs recorded before multi-runtime targets).
+   */
   family?: string;
   label?: string;
   runtime?: string | null;
@@ -141,7 +173,7 @@ export interface MetricsDoc {
   runs: Run[];
 }
 
-export const STATUSES: Status[] = ["PASS", "XPASS", "XFAIL", "FAIL", "TIMEOUT"];
+export const STATUSES: Status[] = ['PASS', 'XPASS', 'XFAIL', 'FAIL', 'TIMEOUT'];
 
 // Colour per runtime target (src/runtimes.ts): one hue family per language, shades per variant.
 export function langColors(langNames: string[]): Record<string, string> {
@@ -155,15 +187,17 @@ export function langNames(run: Run | null): string[] {
 }
 
 export function shortCommit(sha: string | null): string {
-  return sha ? sha.slice(0, 7) : "—";
+  return sha ? sha.slice(0, 7) : '—';
 }
 
 export function fmtRatio(r: number): string {
-  if (!Number.isFinite(r)) return "—";
-  return (r >= 100 ? r.toFixed(0) : r >= 10 ? r.toFixed(1) : r.toFixed(2)) + "×";
+  if (!Number.isFinite(r)) return '—';
+  return (r >= 100 ? r.toFixed(0) : r >= 10 ? r.toFixed(1) : r.toFixed(2)) + '×';
 }
 
-/** A duration in ms, rendered in the page's selected unit (ms / s, src/units.ts). */
+/**
+ * A duration in ms, rendered in the page's selected unit (ms / s, src/units.ts).
+ */
 export function fmtMs(ms: number | null | undefined): string {
   return fmtTime(ms);
 }
@@ -172,13 +206,16 @@ export function fmtDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString(undefined, {
-    year: "numeric", month: "short", day: "numeric",
-    hour: "2-digit", minute: "2-digit",
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
   });
 }
 
 export function nLabel(n: string): string {
-  return n.length <= 22 ? n : n.slice(0, 19) + "…";
+  return n.length <= 22 ? n : n.slice(0, 19) + '…';
 }
 
 // Vectors that have a measured timing worth charting (a real factoring, not an

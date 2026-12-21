@@ -38,14 +38,14 @@ export function logTicks(min: number, max: number): number[] {
 }
 
 export function fmtTick(v: number): string {
-  if (v === 0) return "0";
+  if (v === 0) return '0';
   const abs = Math.abs(v);
-  if (abs >= 1000) return (v / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) + "k";
+  if (abs >= 1000) return (v / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) + 'k';
   if (abs >= 1) return v.toLocaleString(undefined, { maximumFractionDigits: 1 });
   if (abs >= 0.001) return v.toFixed(abs < 0.01 ? 3 : 2);
   return v.toExponential(0);
 }
 
 export function polyline(pts: [number, number][]): string {
-  return pts.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+  return pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
 }

@@ -1,29 +1,39 @@
-import { onMounted, ref } from "vue";
+import { onMounted, ref } from 'vue';
 
-export type Theme = "dark" | "light";
+export type Theme = 'dark' | 'light';
 
-const KEY = "qsp-theme";
-const theme = ref<Theme>("dark");
+const KEY = 'qsp-theme';
+const theme = ref<Theme>('dark');
 
 function apply(t: Theme) {
-  document.documentElement.setAttribute("data-theme", t);
+  if (typeof document === 'undefined') return;
+  document.documentElement.setAttribute('data-theme', t);
 }
 
 export function useTheme() {
   onMounted(() => {
-    const saved = localStorage.getItem(KEY) as Theme | null;
-    if (saved === "dark" || saved === "light") {
+    let saved: Theme | null = null;
+    try {
+      saved = localStorage.getItem(KEY) as Theme | null;
+    } catch {
+      /* no storage */
+    }
+    if (saved === 'dark' || saved === 'light') {
       theme.value = saved;
-    } else if (window.matchMedia?.("(prefers-color-scheme: light)").matches) {
-      theme.value = "light";
+    } else if (window.matchMedia?.('(prefers-color-scheme: light)').matches) {
+      theme.value = 'light';
     }
     apply(theme.value);
   });
 
   function toggle() {
-    theme.value = theme.value === "dark" ? "light" : "dark";
+    theme.value = theme.value === 'dark' ? 'light' : 'dark';
     apply(theme.value);
-    localStorage.setItem(KEY, theme.value);
+    try {
+      localStorage.setItem(KEY, theme.value);
+    } catch {
+      /* no storage */
+    }
   }
 
   return { theme, toggle };

@@ -67,9 +67,9 @@ python3 core/verify.py --tier all --record --note "Baseline: Python spec v1"
 **Run the dashboard** (built with [Vite+](https://viteplus.dev) `vite-plus` + Vue 3):
 
 ```bash
-cd web && npm install      # first time only
-npm run dev                # or: npx vp dev   -> http://localhost:5173
-npm run build              # or: npx vp build -> web/dist (self-contained)
+cd web && vp install       # first time only
+vp dev                     # -> http://localhost:51460
+vp run build              # type-check + static prerender -> web/dist (self-contained)
 ```
 
 The app reads `metrics/runs.json` directly (served live at `/data/runs.json` in dev,

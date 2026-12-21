@@ -1,10 +1,12 @@
 // Types + loader for metrics/traces.json (written by core/trace.py from the real Python implementation).
 // The dashboard only replays this data — there is no Quadratic Sieve solver in the browser.
-import { ref, shallowRef } from "vue";
+import { ref, shallowRef } from 'vue';
 
 export interface FbPrime {
   p: number;
-  /** Legendre symbol (N/p): 1 = quadratic residue, −1 = never divides k² − N, 0 = p | N */
+  /**
+   * Legendre symbol (N/p): 1 = quadratic residue, −1 = never divides k² − N, 0 = p | N.
+   */
   legendre: number;
   qr: boolean;
   kept_by_qr_filter: boolean;
@@ -14,7 +16,9 @@ export interface FbPrime {
 export interface TraceRelation {
   index: number;
   x: string;
-  /** x − ⌊√N⌋: position inside the sieve window */
+  /**
+   * X − ⌊√N⌋: position inside the sieve window.
+   */
   offset: number;
   m: number;
   q: string;
@@ -84,7 +88,10 @@ export interface Trace {
     cols: number;
     parity_matrix: string[];
     steps: ElimStep[];
-    /** frame s+1 = frame s with these [row, "0/1 string"] replacements; frame 0 is parity_matrix (frame s = matrix after s columns were processed) */
+    /**
+     * Frame s+1 = frame s with these [row, "0/1 string"] replacements; frame 0 is parity_matrix
+     * (frame s = matrix after s columns were processed)
+     */
     frame_deltas: [number, string][][];
     rref: string[];
     rank: number;
@@ -116,9 +123,9 @@ export async function loadTraces(): Promise<void> {
   loading.value = true;
   error.value = null;
   try {
-    const url = import.meta.env.BASE_URL + "data/traces.json";
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) throw new Error("HTTP " + res.status + " loading " + url);
+    const url = import.meta.env.BASE_URL + 'data/traces.json';
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' loading ' + url);
     doc.value = (await res.json()) as TraceDoc;
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
@@ -132,12 +139,17 @@ export function useTraces() {
   return { doc, loading, error, loadTraces };
 }
 
-/** 0/1 vector over the relations for a list of relation indices (display helper only). */
+/**
+ * 0/1 vector over the relations for a list of relation indices (display helper only).
+ */
 export function bitsOf(indices: number[], len: number): number[] {
   const out = new Array<number>(len).fill(0);
   for (const i of indices) out[i] = 1;
   return out;
 }
 
-/** 15347 → "15,347" (works on decimal strings of any length). */
-export const fmtInt = (s: string | number): string => String(s).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+/**
+ * 15347 → "15,347" (works on decimal strings of any length).
+ */
+export const fmtInt = (s: string | number): string =>
+  String(s).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
