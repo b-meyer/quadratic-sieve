@@ -6,6 +6,7 @@ import { colorFor, registerMeta } from '@/runtimes';
 import { SITE } from '@/site';
 import { fmtTime } from '@/units';
 import { useMetrics } from '@/useData';
+import { useDetailedMode } from '@/useDetailedMode';
 import { FAMILIES, ROOT, ROOT_ID, STATIC_NODES, type VariantNode } from '@/variants';
 import { computeStats, rollup, rollupText } from '@/variantStats';
 
@@ -21,6 +22,12 @@ useHead({
 });
 
 const { runs, sweep, loadMetrics, loadSweep } = useMetrics();
+const { detailed } = useDetailedMode();
+
+// Details drawers only exist in Detailed mode; close an open one when it is turned off.
+watch(detailed, (d) => {
+  if (!d) inspected.value = null;
+});
 
 onMounted(() => {
   void Promise.all([loadMetrics(), loadSweep()]);
@@ -182,12 +189,16 @@ const totalTargets = computed(() => targetKeys.value.length);
   <main class="variants">
     <header class="vhero">
       <h1>Variants</h1>
-      <p class="lead">
+      <p v-if="detailed" class="lead">
         One algorithm, {{ FAMILIES.length }} languages, {{ totalTargets }} runtime targets. The tree
         starts at <strong>Spec v3</strong>; languages whose implementations are virtually identical
         share a branch, and it forks only where the implementation really differs. Runtime and
         compiler builds of the same source hang below as collapsible leaves; the
         <span class="chip accent">Separate implementation</span> badge marks a different codebase.
+      </p>
+      <p v-else class="lead">
+        How {{ FAMILIES.length }} languages and {{ totalTargets }} runtimes inherit and adapt the
+        Spec v3 algorithm.
       </p>
     </header>
 
@@ -230,7 +241,7 @@ const totalTargets = computed(() => targetKeys.value.length);
       </div>
     </div>
 
-    <p class="legend">
+    <p v-if="detailed" class="legend">
       Badges per target: conformance (pass/total, latest run) · counter parity (7 counters vs the
       reference) · geomean inner time over Full-sweep vectors of 12+ digits, with the multiplier vs
       the fastest target.

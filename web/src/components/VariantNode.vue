@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { fmtTime } from '@/units';
+import { useDetailedMode } from '@/useDetailedMode';
 import type { VariantNode } from '@/variants';
 import type { Rollup, TargetStats } from '@/variantStats';
 
@@ -20,15 +21,21 @@ export interface TreeCtx {
 
 const props = defineProps<{ node: VariantNode; ctx: TreeCtx }>();
 
+const { detailed } = useDetailedMode();
+
+const badges = computed(() =>
+  detailed.value ? props.node.badges : props.node.badges.filter((b) => b !== 'Shared source'),
+);
 const kids = computed(() => props.ctx.children.get(props.node.id) ?? []);
 const isOpen = computed(() => props.ctx.open.has(props.node.id));
 const st = computed(() =>
   props.node.target ? (props.ctx.stats[props.node.target] ?? null) : null,
 );
-const inspecting = computed(() => props.ctx.inspected === props.node.id);
+const inspecting = computed(() => detailed.value && props.ctx.inspected === props.node.id);
 const count = computed(() => props.ctx.rollups.get(props.node.id)?.count ?? 0);
 const summary = computed(() => props.ctx.summary(props.node.id));
 const hasDetails = computed(() => props.node.kind === 'target' || props.node.kind === 'impl');
+const showInspect = computed(() => detailed.value && hasDetails.value);
 const kicker = computed(() =>
   props.node.kind === 'group'
     ? 'Shared implementation'
@@ -81,7 +88,7 @@ const confOk = computed(() => !!st.value && st.value.total > 0 && st.value.pass 
         <span v-if="kicker" class="vkicker">{{ kicker }}</span>
         <span v-if="node.kind !== 'target' && count" class="vcount"> {{ count }} targets </span>
         <button
-          v-if="hasDetails"
+          v-if="showInspect"
           class="vinspect"
           :class="{ active: inspecting }"
           :aria-expanded="inspecting"
@@ -106,9 +113,9 @@ const confOk = computed(() => !!st.value && st.value.total > 0 && st.value.pass 
         <li v-for="t in node.shared" :key="t" class="chip">{{ t }}</li>
       </ul>
 
-      <div v-if="node.kind !== 'group'" class="vbadges">
+      <div v-if="node.kind !== 'group' && badges.length" class="vbadges">
         <span
-          v-for="b in node.badges"
+          v-for="b in badges"
           :key="b"
           class="chip"
           :class="{ accent: b === 'Separate implementation' || b === 'Vectorized sieve' }"
@@ -116,7 +123,7 @@ const confOk = computed(() => !!st.value && st.value.total > 0 && st.value.pass 
         >
       </div>
 
-      <p class="vdiff">
+      <p v-if="detailed" class="vdiff">
         <strong>{{
           node.kind === 'spec'
             ? 'Baseline.'
@@ -134,7 +141,7 @@ const confOk = computed(() => !!st.value && st.value.total > 0 && st.value.pass 
           {{ st.pass }}/{{ st.total }}
         </span>
         <span
-          v-if="parityText"
+          v-if="detailed && parityText"
           class="chip"
           :class="st.counterDiffs === 0 ? 'pass' : 'warn'"
           title="7 algorithmic counters vs the reference target"

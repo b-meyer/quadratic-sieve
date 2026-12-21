@@ -65,15 +65,11 @@ function go(path: PagePath) {
         ↻ Refresh
       </button>
       <button
-        v-if="route.name === '/'"
+        v-if="route.name === '/' || route.name === '/variants'"
         class="detailed-toggle"
         :class="{ active: detailed }"
         :aria-pressed="detailed"
-        :title="
-          detailed
-            ? 'Detailed mode is on: hide the extra filters and testing sections'
-            : 'Detailed mode: show benchmark filters, leaderboard options and testing sections'
-        "
+        title="Detailed mode: show the extra filters, engineering notes and testing detail on Home and Variants"
         @click="setDetailedMode(!detailed)"
       >
         {{ detailed ? '◉' : '○' }} Detailed
@@ -178,6 +174,9 @@ function go(path: PagePath) {
     flex-wrap: wrap;
     align-content: center;
     row-gap: 6px;
+  }
+  .refresh-btn.hidden {
+    display: none;
   }
   .pages {
     order: 10;
