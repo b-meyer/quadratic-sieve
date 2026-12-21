@@ -141,9 +141,6 @@ const familyRows = computed<FamilyRow[]>(() => {
   });
   return rows.sort((a, b) => (a.bestMs || Infinity) - (b.bestMs || Infinity));
 });
-const maxFamilyMs = computed(() =>
-  Math.max(0, ...familyRows.value.map((r) => (Number.isFinite(r.bestMs) ? r.bestMs : 0))),
-);
 
 /**
  * Slowest of the per-family fastest runtimes: the family-to-family spread a visitor compares.
@@ -227,15 +224,9 @@ const viewCaption = computed(() => {
   return 'Showing the fastest runtime of each language.';
 });
 
-type ChartTab = 'leaderboard' | 'scaling' | 'speedup' | 'timings';
-const chartTab = ref<ChartTab>('leaderboard');
+type ChartTab = 'scaling' | 'speedup' | 'timings';
+const chartTab = ref<ChartTab>('scaling');
 const chartTabs: { id: ChartTab; label: string; caption: string }[] = [
-  {
-    id: 'leaderboard',
-    label: 'Leaderboard',
-    caption:
-      'Ranks the selected runtimes from fastest to slowest by typical time to factor one test number. 1.00× is the fastest; 2.00× means twice as long.',
-  },
   {
     id: 'scaling',
     label: 'Scaling',
@@ -337,63 +328,8 @@ onMounted(async () => {
       </section>
 
       <section class="card board" aria-labelledby="board-title">
-        <h2 id="board-title" class="card-title">How the languages compare</h2>
-        <p class="card-sub">
-          Each language's fastest runtime, ranked by typical time to factor one test number (12+
-          digits). Shorter time is faster; the bar shows time relative to the slowest language.
-        </p>
-        <ol class="rows">
-          <li v-for="(r, i) in familyRows" :key="r.family" class="row-item">
-            <span class="rank">{{ i + 1 }}</span>
-            <span class="swatch" :style="{ background: r.color }"></span>
-            <span class="fam">
-              <span class="fam-name">{{ r.label }}</span>
-              <span class="fam-sub"
-                >Fastest: {{ r.bestLabel }} · {{ r.count }} runtime{{
-                  r.count === 1 ? '' : 's'
-                }}
-                tested</span
-              >
-            </span>
-            <span class="bar-wrap" aria-hidden="true">
-              <span
-                class="bar"
-                :style="{
-                  width:
-                    (maxFamilyMs && Number.isFinite(r.bestMs)
-                      ? Math.max(2, (r.bestMs / maxFamilyMs) * 100)
-                      : 0) + '%',
-                  background: r.color,
-                }"
-              ></span>
-            </span>
-            <span class="nums">
-              <span class="time">{{ fmtDur(r.bestMs) }}</span>
-              <span class="mult" :class="{ lead: i === 0 }">{{
-                Number.isFinite(r.ratio) ? fmtRatio(r.ratio) : '—'
-              }}</span>
-              <span class="typical">typical {{ fmtDur(r.typicalMs) }}</span>
-            </span>
-          </li>
-        </ol>
-      </section>
-
-      <section class="card charts" aria-labelledby="charts-title">
         <div class="charts-head">
-          <h2 id="charts-title" class="card-title">Leaderboard &amp; performance charts</h2>
-          <div class="spacer"></div>
-          <div class="control-group" role="tablist" aria-label="Chart">
-            <button
-              v-for="t in chartTabs"
-              :key="t.id"
-              role="tab"
-              :aria-selected="chartTab === t.id"
-              :class="{ active: chartTab === t.id }"
-              @click="chartTab = t.id"
-            >
-              {{ t.label }}
-            </button>
-          </div>
+          <h2 id="board-title" class="card-title">Leaderboard</h2>
         </div>
         <div class="view-row">
           <span class="label">View</span>
@@ -412,18 +348,43 @@ onMounted(async () => {
           </div>
           <span class="view-caption">{{ viewCaption }}</span>
         </div>
-        <p class="card-sub chart-caption">{{ chartCaption }}</p>
+        <p class="card-sub chart-caption">
+          Runtimes ranked from fastest to slowest by typical time to factor one test number (12+
+          digits). 1.00× is the fastest; 2.00× means twice as long. The View choice also applies to
+          the charts below.
+        </p>
         <div class="embedded">
           <LeaderboardChart
-            v-if="chartTab === 'leaderboard'"
             :run="current"
             :sweep="activeSweep"
             :langs="chartLangs"
             source="warm"
             metric="inner"
           />
+        </div>
+      </section>
+
+      <section class="card charts" aria-labelledby="charts-title">
+        <div class="charts-head">
+          <h2 id="charts-title" class="card-title">Performance charts</h2>
+          <div class="spacer"></div>
+          <div class="control-group" role="tablist" aria-label="Chart">
+            <button
+              v-for="t in chartTabs"
+              :key="t.id"
+              role="tab"
+              :aria-selected="chartTab === t.id"
+              :class="{ active: chartTab === t.id }"
+              @click="chartTab = t.id"
+            >
+              {{ t.label }}
+            </button>
+          </div>
+        </div>
+        <p class="card-sub chart-caption">{{ chartCaption }}</p>
+        <div class="embedded">
           <ScalingChart
-            v-else-if="chartTab === 'scaling'"
+            v-if="chartTab === 'scaling'"
             :run="current"
             :sweep="activeSweep"
             :langs="chartLangs"
