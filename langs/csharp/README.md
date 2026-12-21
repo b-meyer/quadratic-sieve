@@ -1,4 +1,4 @@
-# QSP — Quadratic Sieve Factorization
+# QSP — Quadratic Sieve Portable (C#)
 
 QSP implements the [Quadratic Sieve](https://en.wikipedia.org/wiki/Quadratic_sieve) algorithm in C# — a classical method for factoring large semiprimes (numbers that are the product of exactly two primes). It provides two implementations side by side:
 

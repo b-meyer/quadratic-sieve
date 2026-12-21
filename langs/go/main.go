@@ -1,4 +1,4 @@
-// QSP — Quadratic Sieve (Spec v3: SIQS + 1LP + Phase 3 byte sieve) in pure Go (standard library only).
+// QSP — Quadratic Sieve Portable (Spec v3: SIQS + 1LP + Phase 3 byte sieve) in pure Go (standard library only).
 // Port of langs/python/qsp. CLI: core/spec/cli.md.
 package main
 
