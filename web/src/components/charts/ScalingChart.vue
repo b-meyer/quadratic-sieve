@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { linearScale, logScale, logTicks, niceTicks, polyline } from '../../chart';
 import type { Run, SweepDoc } from '../../metrics';
 import { fmtMs, langColors } from '../../metrics';
@@ -21,6 +21,11 @@ const props = defineProps<{
   langs: string[];
   source: Source;
   metric: Metric;
+  /**
+   * Hide the Log/Linear, Min–max band, Theory and Best fit controls and lock them to the simple
+   * preset: Log scale, Theory on, Min–max band off, Best fit off (Home, non-Detailed mode).
+   */
+  hideControls?: boolean;
 }>();
 
 const W = 860,
@@ -32,7 +37,7 @@ const plotH = H - M.t - M.b;
 const yMode = ref<'log' | 'linear'>('log');
 const showBand = ref(false);
 const showTheory = ref(true);
-const showFit = ref(true);
+const showFit = ref(!props.hideControls);
 const colors = computed(() => langColors(props.langs));
 
 const data = computed(() => samplesFor(props.source, props.langs, props.run, props.sweep));
@@ -358,6 +363,17 @@ const ylabel = computed(() =>
       ? `wall ${timeUnit.value} (round trip)`
       : `wall ${timeUnit.value} (process)`,
 );
+// Leaving Detailed mode on Home: snap back to the simple preset.
+watch(
+  () => props.hideControls,
+  (hidden) => {
+    if (!hidden) return;
+    yMode.value = 'log';
+    showTheory.value = true;
+    showBand.value = false;
+    showFit.value = false;
+  },
+);
 </script>
 
 <template>
@@ -383,7 +399,12 @@ const ylabel = computed(() =>
         </div>
       </div>
       <div class="spacer"></div>
-      <div class="controls">
+      <div
+        class="controls"
+        :class="{ 'controls-hidden': hideControls }"
+        :aria-hidden="hideControls || undefined"
+        :inert="hideControls || undefined"
+      >
         <div class="control-group">
           <button :class="{ active: yMode === 'log' }" @click="yMode = 'log'">Log</button>
           <button :class="{ active: yMode === 'linear' }" @click="yMode = 'linear'">Linear</button>
@@ -621,3 +642,17 @@ const ylabel = computed(() =>
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Controls stay in the layout (invisible) while hidden so toggling them never changes the header
+   height on desktop. */
+.controls-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+@media (max-width: 900px) {
+  .controls-hidden {
+    display: none;
+  }
+}
+</style>
