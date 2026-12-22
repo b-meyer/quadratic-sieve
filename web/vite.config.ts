@@ -21,11 +21,11 @@ const IGNORE_PATTERNS = [
 const METRIC_NAMES = ['runs', 'sweep', 'sweep-quick', 'traces', 'changelog'];
 
 /**
- * Serves the two published data blobs (qsp-ui-bundle.json, qsp-dataset-full.json) at /data/* during
- * dev, generated from the current metrics/*.json (re-rendered when any file's mtime changes), with
- * an ETag and If-None-Match -> 304 so the client's stale-while-revalidate path can be tested
- * locally. At build time it emits them into dist/data/ as the fallback used when VITE_DATA_BASE_URL
- * is unset. traces.json and changelog.json are compiled into the site and need no serving.
+ * Serves the two published data bundles (qsp-ui-bundle.json, qsp-dataset-full.json) at /data/*
+ * during dev, generated from the current metrics/*.json (re-rendered when any file's mtime
+ * changes), with an ETag and If-None-Match -> 304 so the client's stale-while-revalidate path can
+ * be tested locally. At build time it emits them into dist/data/ so the SWA serves them.
+ * traces.json and changelog.json are compiled into the site and need no serving.
  *
  * The qssg build runs a client build (this plugin emits the files into dist/) followed by an SSR
  * build into a temp dir; prerendering only adds HTML next to the assets, so dist/data/ survives.
@@ -36,7 +36,7 @@ function qspMetrics(): Plugin {
   let cache: { stamp: string; ui: string; full: string } | null = null;
 
   /**
-   * Renders both blobs, reusing the last render while no metrics file changed.
+   * Renders both bundles, reusing the last render while no metrics file changed.
    */
   function render(): { ui: string; full: string } {
     const stamp = METRIC_NAMES.map((n) => {
@@ -164,7 +164,8 @@ export default defineConfig({
   // minify, nested dirStyle are its defaults) and emits dist/sitemap.xml. The sitemap hostname is
   // SITE.url from src/site.ts; a PUBLIC_SITE_URL env var, if set, wins over it in CI.
   plugins: [
-    VueRouter({ dts: 'src/route-map.d.ts' }),
+    // caseSensitive: false is the current default; stated so the next major's default flip changes nothing.
+    VueRouter({ dts: 'src/route-map.d.ts', caseSensitive: false }),
     vue(),
     tailwindcss(),
     qspMetrics(),

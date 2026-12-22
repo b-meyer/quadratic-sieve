@@ -142,15 +142,6 @@ export function useTraces() {
 }
 
 /**
- * 0/1 vector over the relations for a list of relation indices (display helper only).
- */
-export function bitsOf(indices: number[], len: number): number[] {
-  const out = new Array<number>(len).fill(0);
-  for (const i of indices) out[i] = 1;
-  return out;
-}
-
-/**
  * 15347 → "15,347" (works on decimal strings of any length).
  */
 export const fmtInt = (s: string | number): string =>

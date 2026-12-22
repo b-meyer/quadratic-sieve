@@ -1,9 +1,8 @@
-# QSP Metrics Dashboard
+# QSP Dashboard
 
-A [Vite+](https://viteplus.dev) (`vite-plus`) + Vue 3 dashboard for the QSP
-cross-language factoring metrics. It reads the shared, versioned metrics file
-[`../metrics/runs.json`](../metrics/runs.json) (schema_version 1) produced by
-`core/verify.py --record`.
+A [Vite+](https://viteplus.dev) (`vite-plus`) + Vue 3 site for QSP: the cross-language factoring
+results, a walkthrough of the algorithm, and the project log. It is built from the shared, versioned
+files in [`../metrics/`](../metrics/), which the runners under `../core/` record (see the root README).
 
 ## Stack
 
@@ -28,36 +27,43 @@ vp preview         # serve the built dist/ locally
 
 `vp build` only produces an SPA `dist/index.html`. The real build is the `vp run build` task
 (`run.tasks.build` in `vite.config.ts`): it depends on the `check` task (`vue-tsc --noEmit`), then `qssg`
-prerenders `/`, `/algorithm` and `/log` into `dist/<route>/index.html` and writes `dist/sitemap.xml`.
+prerenders every route into `dist/<route>/index.html` and writes `dist/sitemap.xml`.
 `dist/data/qsp-*.json` is emitted by the client build and is left alone by prerendering. There is no `build`
 npm script because vp does not allow a task and a script with the same name; CI runs
 `pnpm exec vp run build`.
 
 ## Routes
 
-Routes are path-based (one `.vue` file per page in `src/pages/`; `src/route-map.d.ts` is generated).
+Routes are path-based: one `.vue` file per page in `src/pages/` is one route, and the build prerenders all of
+them (`src/route-map.d.ts` is generated). What each page renders is described in its own file; the list below
+only says what it is for.
 
-| URL          | Page      | File                      |
-| ------------ | --------- | ------------------------- |
-| `/`          | Metrics   | `src/pages/index.vue`     |
-| `/algorithm` | Algorithm | `src/pages/algorithm.vue` |
-| `/log`       | Log       | `src/pages/log.vue`       |
+| URL            | File                        | Purpose                                                                                  |
+| -------------- | --------------------------- | ---------------------------------------------------------------------------------------- |
+| `/`            | `src/pages/index.vue`       | Home: headline results, leaderboard and charts; `?detailed=1` adds the test detail       |
+| `/variants`    | `src/pages/variants.vue`    | Language and runtime tree with live per-target numbers; its Logs pill embeds `LogsPanel` |
+| `/algorithm`   | `src/pages/algorithm.vue`   | Scrolling walkthrough of the spec's stages, replayed from recorded traces                |
+| `/white-paper` | `src/pages/white-paper.vue` | Draft white-paper outline (static text)                                                  |
+| `/log`         | `src/pages/log.vue`         | Standalone changelog timeline (a thin wrapper around `src/components/LogsPanel.vue`)     |
+
+**Detailed mode** is a header toggle (`src/useDetailedMode.ts`), shared by Home and Algorithm. Off shows the
+short view; on adds the filters, toggles and expanded sections. It is not persisted, but `/?detailed=1`
+turns it on, and `/diagnostics` and the old `#metrics` hash redirect there (`src/main.ts`).
 
 Page state lives in the query string, written with `router.replace` so it does not add history entries
-(page switches do push): `/algorithm?t=n-1000036000099&s=1`, `/log?cat=algorithm&lang=python&q=sieve`.
-The pages read the query once on load. The Metrics page has no URL state.
+(page switches do push), for example `/algorithm?t=n-1000036000099&s=1` and
+`/log?cat=algorithm&lang=python&q=sieve`. The pages read the query once on load.
 
-The dashboard used to be hash-routed. Old links still work: on the client, `#metrics`,
-`#metrics/<sub>`, `#algorithm?...` and `#log?...` are redirected to `/`, `/algorithm?...` and
-`/log?...` with the same parameters (`src/lib/legacyHash.ts`). The hosted URL shape changed from
-`/#algorithm` to `/algorithm`.
+The dashboard used to be hash-routed. Old links still work: `#metrics`, `#metrics/<sub>`, `#algorithm?...`
+and `#log?...` are redirected to the path routes with the same parameters (`public/legacy-hash.js` before
+hydration, `src/lib/legacyHash.ts` in-app).
 
 ## Static prerender
 
 Every route is rendered at build time, so anything that touches the browser (`fetch`, `window`,
 `document`, `localStorage`, `matchMedia`, `ResizeObserver`, `requestAnimationFrame`, canvas sizing) runs
 only from `onMounted`, event handlers, or behind a `typeof window` guard. The prerendered HTML is the
-loading state of each page; the data loads in the browser from the slim data bundle (see Data wiring).
+loading state of each data-driven page; the data loads in the browser from the slim data bundle (see Data wiring).
 
 ## Styling
 
@@ -76,13 +82,13 @@ Component-local styles stay in scoped `<style>` blocks.
 
 ## Data wiring
 
-Three classes of data (issue #39):
+Three classes of data:
 
 1. **Compiled into the site.** `../metrics/traces.json` (Algorithm) and `../metrics/changelog.json` (Log) are
    imported as lazy chunks (`src/lib/trace.ts`, `src/lib/changelog.ts`) and ship as content-hashed
    `/assets/*` files (immutable caching). No runtime fetch.
 2. **`qsp-ui-bundle.json`, the only runtime data fetch.** A slim columnar JSON built from
-   `runs.json`, `sweep.json` and `sweep-quick.json` (~1.5 MB minified, ~300 KB Brotli, versus ~7 MB).
+   `runs.json`, `sweep.json` and `sweep-quick.json` (a small fraction of the raw size).
    It keeps only what the UI reads: sweep `buckets`, the top-level `vectors` catalog, per-vector `seed` and
    unused run settings are dropped, shared test-vector metadata is stored once in a catalog, and each language's
    vectors are parallel arrays. All older runs are kept. The encoder is `src/lib/uiBundleEncode.ts`, the
@@ -93,69 +99,30 @@ Three classes of data (issue #39):
 3. **`qsp-dataset-full.json`, a download only.** Every `metrics/*.json` intact in one file, linked from the Home
    footer. It is never fetched while rendering and never stored in `localStorage`.
 
-Where the two blobs come from: with `VITE_DATA_BASE_URL` set at build time the app reads them from that URL
-(the public blob container); otherwise from the site's own `/data/`. `vite.config.ts` generates both from the
-current `../metrics/*.json` and serves them at `/data/*` in `vp dev` (with `ETag` and `304`, regenerated when a
-metrics file changes), and emits them into `dist/data/` at build time as the fallback.
+Both files are built into the SWA and served from `/data/`. `vite.config.ts` generates them from the current
+`../metrics/*.json` and serves them at `/data/*` in `vp dev` (with `ETag` and `304`, regenerated when a metrics
+file changes), and emits them into `dist/data/` at build time.
 
 ```bash
-vp run data:build # write both blobs to web/.data-out/ and print minified/gzip/brotli sizes
+vp run data:build # write both files to web/.data-out/ and print minified/gzip/brotli sizes
 vp run data:test # round-trip test: decode the slim bundle and compare to metrics/*.json
-vp run data:publish -- --dry-run   # build and show what would be uploaded (no Azure calls)
-QSP_DATA_STORAGE_ACCOUNT=<account> vp run data:publish   # upload changed blobs (az login first)
 ```
 
-`scripts/publish-data.mjs` uses the Azure CLI (`az storage blob upload --auth-mode login`), skips a blob whose
-stored SHA-256 (blob metadata) and `Cache-Control` already match, and sets
-`Cache-Control: public, max-age=60` and `Content-Type: application/json`. Options: `--account`, `--container`
-(default `data`, or `QSP_DATA_CONTAINER`), `--force`, `--dry-run`. Publishing new results needs no site rebuild.
+## Page data sources
 
-One-time storage setup (not provisioned yet):
-
-- A storage account with a container (e.g. `data`) set to blob-level public read.
-- CORS on the Blob service: allowed origin the site, methods `GET, HEAD`, allowed request header
-  `If-None-Match`, exposed response header `ETag` (the client revalidates on it).
-- Build the site with `VITE_DATA_BASE_URL=https://<account>.blob.core.windows.net/<container>`. The CSP
-  `connect-src` in `public/staticwebapp.config.json` already allows `https://*.blob.core.windows.net`.
-
-The source switch `Full sweep | Quick bench | Conformance` picks which sweep drives the KPI strip, heat-map,
-sweep charts and vector table.
-
-## Metrics page
-
-One scannable dashboard (no tabs): run selector, **KPI strip** (conformance per language, warm-sweep
-geometric-mean speedup + largest N solved under the cutoff, algorithmic parity), the **per-language pipeline
-heat-map** (share of runtime in each of the five Spec v2 stages on one shared heat scale, with a compact scope pill bar
-(`Sweep ≥ 12d`, `Max`, `Validation`) and inline `B / |FB| / M / deps` parity
-counters), the **N-digit sweep** charts (log scaling curves with min-max bands and an optional
-L<sub>N</sub>[½,1] shape; relative speed vs a selectable baseline language; stage share by digit count),
-then run history, the conformance matrix and a filterable vector table with speedup + parity columns.
-Warm/cold and inner/wall toggles apply to all three sweep charts.
-
-Everything scales automatically to N languages and N historical runs. Charts are
-hand-rolled SVG (no heavy chart dependency). Dark/light theme toggle included.
-
-## Algorithm page
-
-The top-level **Algorithm** page (`/algorithm`) is a read-only learning/tuning guide:
-the spec's seven stages, a formula-only **B(N)/M(N) scaling explorer** (knobs on the scaling functions, no solver),
-and a replay of real runs. The browser never factors anything: the replay data is
-[`../metrics/traces.json`](../metrics/traces.json), generated from `langs/python` by
-`python3 core/trace.py` (compiled into the site as a lazy chunk).
-Query state (`/algorithm?d=13&t=n-1000036000099&f=asym&qr=1`) survives a refresh.
-
-## Log page
-
-The top-level **Log** page (`/log`, optional `/log?cat=algorithm&lang=python`) is a read-only timeline of
-algorithm (spec/math) and language (`langs/`) milestones from [`../metrics/changelog.json`](../metrics/changelog.json)
-(schema_version 1), compiled into the site as a lazy chunk. Append entries with
-`python3 core/log_entry.py --category <algorithm|language|tooling> --kind <spec|tuning|added|updated|fix|tooling> --title … --summary … --highlight …`
-(commit hash and timestamp default to HEAD).
+- **Home, Variants:** the slim UI bundle (`useMetrics()` in `src/useData.ts`); Variants also reads the language tree in
+  `src/variants.ts`.
+- **Algorithm:** `../metrics/traces.json`, generated from `langs/python` by `python3 core/trace.py`. The browser never
+  factors anything; it replays recorded runs, plus a formula-only B(N)/M(N) scaling explorer.
+- **Log (`/log` and the Variants Logs pill):** `../metrics/changelog.json`, appended with `python3 core/log_entry.py`
+  (`--help` lists the categories and kinds).
+- **White paper:** static text in the page.
 
 ## Deploy
 
-[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs `pnpm exec vp check` and
-`pnpm exec vp run build` (in `web/`) on pull requests targeting `main` and on pushes to `main`/`release`.
+[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs `pnpm exec vp check`,
+`pnpm run data:test` and `pnpm exec vp run build` (all in `web/`) on pull requests targeting `main` and on pushes to
+`main`/`release`.
 It deploys the prebuilt `web/dist/` to `stapp-qsp-prod` (in `rg-qsp-prod`) on pushes to `release` or manual
 `workflow_dispatch` runs, using the repository secret `AZURE_STATIC_WEB_APPS_API_TOKEN`.
 `public/staticwebapp.config.json` sets the SPA fallback, caching, and a self-only CSP with
@@ -170,7 +137,7 @@ az deployment group create -g rg-qsp-prod -f infra/main.bicep -p infra/main.bice
 az staticwebapp secrets list -g rg-qsp-prod -n stapp-qsp-prod --query "properties.apiKey" -o tsv | gh secret set AZURE_STATIC_WEB_APPS_API_TOKEN
 ```
 
-Before the first deploy, set the real origin in `src/site.ts` (used for the sitemap).
+The production origin used for the sitemap is `SITE.url` in `src/site.ts`; update it if the hostname changes.
 
 `.vite-hooks/pre-commit` (`vp staged`) is carried over from the template but is not installed
 automatically: `web/` is a subfolder of the repo, and `vp config` would point the whole repository's

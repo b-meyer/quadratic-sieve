@@ -679,15 +679,6 @@ onMounted(() => {
 button.pill {
   cursor: pointer;
 }
-.pill.ctx {
-  color: var(--text);
-  font-weight: 600;
-}
-.pill.ctx.quick {
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-color: transparent;
-}
 .pill.ok {
   color: var(--pass);
   background: var(--pass-bg);
@@ -702,10 +693,6 @@ button.pill {
   color: var(--xfail);
   background: var(--xfail-bg);
   border-color: transparent;
-}
-.run-meta {
-  font-size: 11.5px;
-  color: var(--text-faint);
 }
 /* Detailed-mode controls slotted into existing header rows: never change row height. */
 .title-row {
@@ -870,75 +857,6 @@ button.pill {
 .board .card-sub {
   margin-top: 4px;
 }
-.rows {
-  list-style: none;
-  margin: 14px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.row-item {
-  display: grid;
-  grid-template-columns: 22px 12px minmax(170px, 240px) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-}
-.rank {
-  font-variant-numeric: tabular-nums;
-  color: var(--text-faint);
-  font-size: 13px;
-}
-.swatch {
-  width: 12px;
-  height: 12px;
-  border-radius: 4px;
-}
-.fam {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.fam-name {
-  font-weight: 700;
-}
-.fam-sub {
-  font-size: 12.5px;
-  color: var(--text-dim);
-}
-.bar-wrap {
-  height: 14px;
-  border-radius: 7px;
-  background: var(--bg-elev);
-  overflow: hidden;
-}
-.bar {
-  display: block;
-  height: 100%;
-  border-radius: 7px;
-}
-.nums {
-  display: grid;
-  grid-template-columns: 72px 52px 110px;
-  gap: 8px;
-  align-items: baseline;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.time {
-  font-weight: 650;
-}
-.mult {
-  color: var(--text-dim);
-}
-.mult.lead {
-  color: var(--accent);
-  font-weight: 700;
-}
-.typical {
-  font-size: 12px;
-  color: var(--text-faint);
-}
 
 .charts-head,
 .view-row {
@@ -981,22 +899,10 @@ button.pill {
   .kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .row-item {
-    grid-template-columns: 22px 12px minmax(0, 1fr) auto;
-  }
-  .bar-wrap {
-    grid-column: 3 / -1;
-  }
 }
 @media (max-width: 640px) {
   .kpis {
     grid-template-columns: 1fr;
-  }
-  .nums {
-    grid-template-columns: auto auto;
-  }
-  .typical {
-    grid-column: 1 / -1;
   }
 }
 </style>
