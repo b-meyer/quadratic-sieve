@@ -391,7 +391,7 @@ function tip(r: Row): string {
   column-gap: 12px;
   align-items: center;
   padding: 5px 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   cursor: default;
 }
 .lb-row:hover {

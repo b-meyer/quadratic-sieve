@@ -388,21 +388,14 @@ onMounted(() => {
 <template>
   <div class="home">
     <section class="hero">
-      <p class="eyebrow">Technical White Paper · Agentic Algorithm Adaptation &amp; Testing</p>
       <h1>QSP — Quadratic Sieve Portable</h1>
       <p class="lede">
         Agentic algorithm adaptation &amp; testing: one compute-heavy factoring algorithm ported
         identically across
         <template v-if="hasData"
           >{{ families.length }} language families and {{ allLangs.length }} runtimes</template
-        ><template v-else>many language families and runtimes</template> for apples-to-apples
-        performance comparison.
+        ><template v-else>many language families and runtimes</template> to compare performance.
       </p>
-      <div class="ctas">
-        <RouterLink to="/algorithm" class="btn primary"
-          >Read the algorithm walkthrough →</RouterLink
-        >
-      </div>
     </section>
 
     <div v-if="loading" class="card empty">Loading the latest results…</div>
@@ -661,10 +654,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.btn {
-  cursor: pointer;
-  font: inherit;
-}
 .pill {
   display: inline-flex;
   align-items: center;
@@ -767,15 +756,6 @@ button.pill {
 }
 .hero {
   padding: 28px 4px 6px;
-  max-width: 820px;
-}
-.eyebrow {
-  margin: 0 0 8px;
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent);
 }
 .hero h1 {
   margin: 0 0 12px;
@@ -784,34 +764,10 @@ button.pill {
   letter-spacing: -0.025em;
 }
 .lede {
-  margin: 0 0 20px;
+  margin: 0;
   font-size: 17px;
   line-height: 1.55;
   color: var(--text-dim);
-}
-.ctas {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.btn {
-  display: inline-flex;
-  align-items: center;
-  padding: 9px 16px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg-elev);
-  color: var(--text);
-  font-weight: 600;
-  text-decoration: none;
-}
-.btn:hover {
-  border-color: var(--accent);
-}
-.btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--bg);
 }
 
 .kpis {

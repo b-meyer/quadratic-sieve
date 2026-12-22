@@ -9,5 +9,6 @@
 @import './theme.css';
 /* Dashboard palette (dark/light + OKLCH family hues) and global component styles; unlayered, so
    they keep the exact cascade they had before Tailwind was introduced. */
+@import './fonts.css';
 @import './palette.css';
 @import './base.css';

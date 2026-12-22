@@ -1,25 +1,45 @@
+/* Type scale (px). Every font size in shared styles comes from here; --text-* in theme.css mirrors it. */
 :root {
   --font-sans:
-    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial,
-    sans-serif;
+    'Inter', 'Inter Fallback', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    Helvetica, Arial, sans-serif;
+  --font-serif:
+    'Newsreader', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman',
+    serif;
   --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace;
+
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-18: 18px;
+  --fs-22: 22px;
+  --fs-28: 28px;
+  --fs-36: 36px;
+
+  /* Two corner radii: panels (cards, tables, sheets) and controls (buttons, inputs, tooltips).
+     --radius-pill is only for status badges and dots. */
+  --radius-panel: 4px;
+  --radius-control: 6px;
+  --radius-pill: 999px;
 }
 
 /* ---- Dark theme (default) ---- */
 :root,
 [data-theme='dark'] {
-  --bg: #0b0e14;
-  --bg-elev: #121722;
-  --bg-elev-2: #1a2130;
-  --panel: #10151f;
-  --border: #232c3d;
-  --border-soft: #1b2232;
-  --text: #e6ebf5;
-  --text-dim: #9aa6bd;
-  --text-faint: #6b7892;
-  --accent: #5b8cff;
-  --accent-soft: rgba(91, 140, 255, 0.14);
-  --grid: #1e2636;
+  --bg: #141414;
+  --bg-elev: #1b1b1b;
+  --bg-elev-2: #252525;
+  --panel: #181818;
+  --border: #363636;
+  --border-soft: #2a2a2a;
+  --text: #e8e8e6;
+  --text-dim: #a8a8a2;
+  --text-faint: #90908a;
+  --accent: #8ab0e8;
+  --accent-soft: rgba(138, 176, 232, 0.14);
+  --on-accent: #101214;
+  --grid: #2a2a2a;
 
   --pass: #3fcaa0;
   --pass-bg: rgba(63, 202, 160, 0.14);
@@ -39,63 +59,77 @@
   --c7: #f08fd0;
   --c8: #9ad55a;
   /* language families: one hue per family; variants are shades on the family's lightness ramp
-     (--fam-<f>-l-lo .. --fam-<f>-l-hi, chroma --fam-<f>-c-lo .. --fam-<f>-c-hi). The headline target
-     uses the signature shade (--fam-l-mid / --fam-c-mid). Resolved in src/runtimes.ts (colorFor). */
-  --fam-l-mid: 0.75;
-  --fam-c-mid: 0.15;
-  --fam-c-l-lo: 0.52;
-  --fam-c-l-hi: 0.9;
-  --fam-c-c-lo: 0.15;
-  --fam-c-c-hi: 0.1;
-  --fam-rust-l-lo: 0.55;
-  --fam-rust-l-hi: 0.88;
+     (--fam-<f>-l-lo .. --fam-<f>-l-hi, chroma --fam-<f>-c-lo .. --fam-<f>-c-hi). A family with one runtime
+     uses the signature shade (--fam-<f>-l-mid / --fam-<f>-c-mid); otherwise members step from lo to hi. Resolved in src/runtimes.ts (colorFor). */
+  --fam-c-l-mid: 0.74;
+  --fam-c-c-mid: 0.125;
+  --fam-c-l-lo: 0.58;
+  --fam-c-l-hi: 0.87;
+  --fam-c-c-lo: 0.145;
+  --fam-c-c-hi: 0.055;
+  --fam-rust-l-mid: 0.73;
+  --fam-rust-c-mid: 0.155;
+  --fam-rust-l-lo: 0.58;
+  --fam-rust-l-hi: 0.87;
   --fam-rust-c-lo: 0.16;
-  --fam-rust-c-hi: 0.11;
-  --fam-csharp-l-lo: 0.55;
-  --fam-csharp-l-hi: 0.9;
-  --fam-csharp-c-lo: 0.19;
-  --fam-csharp-c-hi: 0.1;
-  --fam-go-l-lo: 0.54;
-  --fam-go-l-hi: 0.92;
-  --fam-go-c-lo: 0.12;
-  --fam-go-c-hi: 0.08;
+  --fam-rust-c-hi: 0.07;
+  --fam-csharp-l-mid: 0.74;
+  --fam-csharp-c-mid: 0.155;
+  --fam-csharp-l-lo: 0.58;
+  --fam-csharp-l-hi: 0.87;
+  --fam-csharp-c-lo: 0.175;
+  --fam-csharp-c-hi: 0.07;
+  --fam-go-l-mid: 0.76;
+  --fam-go-c-mid: 0.122;
+  --fam-go-l-lo: 0.58;
+  --fam-go-l-hi: 0.87;
+  --fam-go-c-lo: 0.105;
+  --fam-go-c-hi: 0.09;
+  --fam-js-l-mid: 0.76;
+  --fam-js-c-mid: 0.145;
   --fam-js-l-lo: 0.58;
-  --fam-js-l-hi: 0.94;
-  --fam-js-c-lo: 0.15;
-  --fam-js-c-hi: 0.12;
-  --fam-python-l-lo: 0.52;
-  --fam-python-l-hi: 0.92;
+  --fam-js-l-hi: 0.87;
+  --fam-js-c-lo: 0.16;
+  --fam-js-c-hi: 0.09;
+  --fam-python-l-mid: 0.74;
+  --fam-python-c-mid: 0.17;
+  --fam-python-l-lo: 0.58;
+  --fam-python-l-hi: 0.87;
   --fam-python-c-lo: 0.16;
   --fam-python-c-hi: 0.11;
-  --fam-x-l-lo: 0.6;
-  --fam-x-l-hi: 0.88;
+  --fam-x-l-mid: 0.74;
+  --fam-x-c-mid: 0.14;
+  --fam-x-l-lo: 0.58;
+  --fam-x-l-hi: 0.87;
   --fam-x-c-lo: 0.14;
-  --fam-x-c-hi: 0.09;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.28);
+  --fam-x-c-hi: 0.08;
+  --shadow: none;
+  --shadow-pop: 0 4px 16px rgba(0, 0, 0, 0.5);
 }
 
 [data-theme='light'] {
-  --bg: #f5f7fb;
+  --bg: #fafaf9;
   --bg-elev: #ffffff;
-  --bg-elev-2: #eef2f8;
+  --bg-elev-2: #f0f0ee;
   --panel: #ffffff;
-  --border: #dde3ec;
-  --border-soft: #e7ecf3;
-  --text: #1a2233;
-  --text-dim: #566178;
-  --text-faint: #8893a6;
-  --accent: #3366ff;
-  --accent-soft: rgba(51, 102, 255, 0.1);
-  --grid: #e7ecf3;
+  --border: #d2d2cd;
+  --border-soft: #e3e3df;
+  --text: #1b1b1a;
+  --text-dim: #55554f;
+  --text-faint: #6e6e68;
+  --accent: #2a5599;
+  --accent-soft: rgba(42, 85, 153, 0.09);
+  --on-accent: #ffffff;
+  --grid: #e8e8e4;
 
-  --pass: #1a9e78;
-  --pass-bg: rgba(26, 158, 120, 0.12);
-  --fail: #d83a52;
-  --fail-bg: rgba(216, 58, 82, 0.1);
-  --xfail: #b7791a;
-  --xfail-bg: rgba(183, 121, 26, 0.12);
-  --timeout: #8a4bd6;
-  --timeout-bg: rgba(138, 75, 214, 0.12);
+  --pass: #157a5c;
+  --pass-bg: rgba(21, 122, 92, 0.12);
+  --fail: #c0293f;
+  --fail-bg: rgba(192, 41, 63, 0.1);
+  --xfail: #98600f;
+  --xfail-bg: rgba(152, 96, 15, 0.12);
+  --timeout: #7a3fc2;
+  --timeout-bg: rgba(122, 63, 194, 0.12);
 
   --c1: #3366ff;
   --c2: #1a9e78;
@@ -105,35 +139,48 @@
   --c6: #1296b0;
   --c7: #cf4aa6;
   --c8: #5f9e2a;
-  --fam-l-mid: 0.52;
-  --fam-c-mid: 0.16;
-  --fam-c-l-lo: 0.32;
+  --fam-c-l-mid: 0.52;
+  --fam-c-c-mid: 0.155;
+  --fam-c-l-lo: 0.38;
   --fam-c-l-hi: 0.64;
-  --fam-c-c-lo: 0.14;
+  --fam-c-c-lo: 0.12;
   --fam-c-c-hi: 0.15;
-  --fam-rust-l-lo: 0.34;
-  --fam-rust-l-hi: 0.62;
-  --fam-rust-c-lo: 0.14;
-  --fam-rust-c-hi: 0.16;
-  --fam-csharp-l-lo: 0.3;
+  --fam-rust-l-mid: 0.52;
+  --fam-rust-c-mid: 0.145;
+  --fam-rust-l-lo: 0.38;
+  --fam-rust-l-hi: 0.64;
+  --fam-rust-c-lo: 0.115;
+  --fam-rust-c-hi: 0.155;
+  --fam-csharp-l-mid: 0.5;
+  --fam-csharp-c-mid: 0.2;
+  --fam-csharp-l-lo: 0.38;
   --fam-csharp-l-hi: 0.64;
-  --fam-csharp-c-lo: 0.17;
-  --fam-csharp-c-hi: 0.17;
-  --fam-go-l-lo: 0.34;
-  --fam-go-l-hi: 0.6;
-  --fam-go-c-lo: 0.09;
-  --fam-go-c-hi: 0.11;
+  --fam-csharp-c-lo: 0.16;
+  --fam-csharp-c-hi: 0.18;
+  --fam-go-l-mid: 0.55;
+  --fam-go-c-mid: 0.09;
+  --fam-go-l-lo: 0.38;
+  --fam-go-l-hi: 0.64;
+  --fam-go-c-lo: 0.07;
+  --fam-go-c-hi: 0.095;
+  --fam-js-l-mid: 0.52;
+  --fam-js-c-mid: 0.165;
   --fam-js-l-lo: 0.38;
-  --fam-js-l-hi: 0.62;
-  --fam-js-c-lo: 0.1;
-  --fam-js-c-hi: 0.14;
-  --fam-python-l-lo: 0.32;
-  --fam-python-l-hi: 0.6;
+  --fam-js-l-hi: 0.64;
+  --fam-js-c-lo: 0.15;
+  --fam-js-c-hi: 0.16;
+  --fam-python-l-mid: 0.52;
+  --fam-python-c-mid: 0.145;
+  --fam-python-l-lo: 0.38;
+  --fam-python-l-hi: 0.64;
   --fam-python-c-lo: 0.11;
   --fam-python-c-hi: 0.15;
-  --fam-x-l-lo: 0.36;
-  --fam-x-l-hi: 0.62;
-  --fam-x-c-lo: 0.13;
-  --fam-x-c-hi: 0.15;
-  --shadow: 0 1px 2px rgba(20, 30, 50, 0.06), 0 8px 24px rgba(20, 30, 50, 0.08);
+  --fam-x-l-mid: 0.52;
+  --fam-x-c-mid: 0.14;
+  --fam-x-l-lo: 0.38;
+  --fam-x-l-hi: 0.64;
+  --fam-x-c-lo: 0.12;
+  --fam-x-c-hi: 0.14;
+  --shadow: none;
+  --shadow-pop: 0 4px 16px rgba(20, 20, 20, 0.14);
 }
