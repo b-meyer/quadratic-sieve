@@ -388,8 +388,8 @@ onMounted(() => {
 <template>
   <div class="home">
     <section class="hero">
-      <p class="eyebrow">Technical White Paper · Agentic Algorithm Adaptation &amp; Testing</p>
       <h1>QSP — Quadratic Sieve Portable</h1>
+      <p class="eyebrow">Agentic Algorithm Adaptation &amp; Testing</p>
       <p class="lede">
         Agentic algorithm adaptation &amp; testing: one compute-heavy factoring algorithm ported
         identically across
@@ -399,9 +399,9 @@ onMounted(() => {
         performance comparison.
       </p>
       <div class="ctas">
-        <RouterLink to="/algorithm" class="btn primary"
-          >Read the algorithm walkthrough →</RouterLink
-        >
+        <RouterLink to="/variants" class="btn">Variants →</RouterLink>
+        <RouterLink to="/algorithm" class="btn">Algorithm →</RouterLink>
+        <RouterLink to="/white-paper" class="btn">White Paper →</RouterLink>
       </div>
     </section>
 
@@ -770,7 +770,7 @@ button.pill {
   max-width: 820px;
 }
 .eyebrow {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
   font-size: 12px;
   font-weight: 650;
   letter-spacing: 0.08em;
@@ -807,11 +807,6 @@ button.pill {
 }
 .btn:hover {
   border-color: var(--accent);
-}
-.btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--bg);
 }
 
 .kpis {

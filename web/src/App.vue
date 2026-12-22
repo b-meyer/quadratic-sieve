@@ -45,7 +45,6 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
     <header class="topbar">
       <div class="brand">
         <span class="brand-name">QSP</span>
-        <span class="brand-full">Quadratic Sieve Portable</span>
       </div>
       <nav class="pages" aria-label="Top-level pages">
         <RouterLink
@@ -140,10 +139,6 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
   font-weight: 700;
   letter-spacing: 0.02em;
 }
-.brand-full {
-  color: var(--text-dim);
-  font-size: var(--fs-13);
-}
 .pages {
   display: flex;
   align-self: stretch;
@@ -168,9 +163,6 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
   border-bottom-color: var(--accent);
 }
 @media (max-width: 900px) {
-  .brand-full {
-    display: none;
-  }
   .pages {
     gap: 16px;
     margin-left: 12px;
