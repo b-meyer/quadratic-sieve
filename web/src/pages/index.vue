@@ -799,7 +799,7 @@ button.pill {
   align-items: center;
   padding: 9px 16px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--bg-elev);
   color: var(--text);
   font-weight: 600;

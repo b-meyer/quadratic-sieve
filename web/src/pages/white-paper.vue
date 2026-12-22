@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useHead } from '@unhead/vue';
+import { SITE } from '@/site';
 
 useHead({
-  title: 'White Paper — QSP — Quadratic Sieve Portable',
+  title: `White Paper · ${SITE.name}`,
   meta: [
     {
       name: 'description',
@@ -106,7 +107,7 @@ const meta = [
         <h3 id="s1-1" class="sub-h">
           <span class="sec-num">1.1</span>The Problem with Language Benchmarks
         </h3>
-        <ul class="outline">
+        <ul class="wp-outline">
           <li>
             Why typical cross-language benchmarks are hard to trust: divergent algorithms, shortcuts
             and toy loops.
@@ -116,7 +117,7 @@ const meta = [
         <h3 id="s1-2" class="sub-h">
           <span class="sec-num">1.2</span>Why Integer Factorization (SIQS)
         </h3>
-        <ul class="outline">
+        <ul class="wp-outline">
           <li>
             Why Quadratic Sieve is a strong stress test: memory-bandwidth sieving, big-integer
             arithmetic, modular math and GF(2) linear algebra.
@@ -133,17 +134,17 @@ const meta = [
         <h3 id="s2-1" class="sub-h">
           <span class="sec-num">2.1</span>Spec-First Architecture (Spec v3)
         </h3>
-        <ul class="outline">
+        <ul class="wp-outline">
           <li>Spec-first architecture built on Spec v3 as the single source of truth.</li>
         </ul>
         <h3 id="s2-2" class="sub-h">
           <span class="sec-num">2.2</span>Multi-Runtime Porting in Lockstep
         </h3>
-        <ul class="outline">
+        <ul class="wp-outline">
           <li>Keeping 33 runtimes across C, Rust, C#, Go, JS and Python evolving in lockstep.</li>
         </ul>
         <h3 id="s2-3" class="sub-h"><span class="sec-num">2.3</span>Guardrails Against Drift</h3>
-        <ul class="outline">
+        <ul class="wp-outline">
           <li>Separating algorithmic upgrades from runtime-specific tuning.</li>
         </ul>
       </section>
@@ -157,13 +158,13 @@ const meta = [
         <h3 id="s3-1" class="sub-h">
           <span class="sec-num">3.1</span>Two-Layer Conformance (44/44)
         </h3>
-        <ul class="outline">
+        <ul class="wp-outline">
           <li>Layer one: 44/44 correctness conformance for every runtime.</li>
         </ul>
         <h3 id="s3-2" class="sub-h">
           <span class="sec-num">3.2</span>The 7-Counter Parity Contract
         </h3>
-        <ul class="outline">
+        <ul class="wp-outline">
           <li>
             Layer two: 7-counter parity (factor base, polynomials, sieve hits, relations, matrix
             work).
@@ -185,7 +186,7 @@ const meta = [
         <h3 id="s4-1" class="sub-h">
           <span class="sec-num">4.1</span>Cross-Family &amp; Within-Family Spread
         </h3>
-        <ul class="outline">
+        <ul class="wp-outline">
           <li>
             Highlights from the current sweep: fastest runtimes, family spreads and within-family
             compiler/runtime differences.
@@ -196,13 +197,13 @@ const meta = [
           </li>
         </ul>
         <h3 id="s4-2" class="sub-h"><span class="sec-num">4.2</span>Stage-Level Bottlenecks</h3>
-        <ul class="outline">
+        <ul class="wp-outline">
           <li>Stage bottlenecks: which stage of the algorithm dominates for each language.</li>
         </ul>
         <h3 id="s4-3" class="sub-h">
           <span class="sec-num">4.3</span>What This Study Does — and Does Not — Measure
         </h3>
-        <ul class="outline">
+        <ul class="wp-outline">
           <li>
             What is intentionally out of scope: startup-only scripts, I/O and multi-threading.
           </li>
@@ -220,7 +221,7 @@ const meta = [
           <span class="sec-num">5.</span>Scope, Limitations &amp; Roadmap
         </h2>
         <h3 id="s5-1" class="sub-h"><span class="sec-num">5.1</span>Current Experimental Scope</h3>
-        <ul class="outline">
+        <ul class="wp-outline">
           <li>
             Current scope: single-threaded Spec v3 up to 48 digits, controlled hardware and
             trimmed-tier timing.
@@ -229,7 +230,7 @@ const meta = [
         <h3 id="s5-2" class="sub-h">
           <span class="sec-num">5.2</span>Planned Phases: Multi-Threading &amp; Beyond 60 Digits
         </h3>
-        <ul class="outline">
+        <ul class="wp-outline">
           <li>Multi-threaded SIQS across all 6 families with an ST/MT comparison.</li>
           <li>2-large-prime, ECM and Block Lanczos.</li>
         </ul>
@@ -323,7 +324,7 @@ const meta = [
   display: none;
   margin: 18px 0 0;
   border: 1px solid var(--border-soft);
-  border-radius: 10px;
+  border-radius: var(--radius-panel);
   padding: 8px 12px;
   background: var(--bg-elev);
 }
@@ -344,7 +345,7 @@ const meta = [
   min-width: 0;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-panel);
   box-shadow: var(--shadow);
   padding: 52px 48px 60px;
   color: var(--text);
@@ -424,7 +425,7 @@ const meta = [
   margin: 18px 0 0;
   padding: 10px 14px;
   border: 1px dashed var(--xfail);
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   background: var(--xfail-bg);
   color: var(--text-dim);
   font-size: 13px;
@@ -502,15 +503,15 @@ const meta = [
   color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
-.outline {
+.wp-outline {
   margin: 0 0 4px;
   padding-left: 24px;
   color: var(--text-dim);
 }
-.outline li {
+.wp-outline li {
   margin: 3px 0;
 }
-.outline li::marker {
+.wp-outline li::marker {
   color: var(--text-faint);
 }
 .placeholder {

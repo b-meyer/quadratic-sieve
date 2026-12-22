@@ -224,7 +224,7 @@ const confOk = computed(() => !!st.value && st.value.total > 0 && st.value.pass 
   background: var(--panel);
   border: 1px solid var(--border-soft);
   border-left: 3px solid var(--hue);
-  border-radius: 10px;
+  border-radius: var(--radius-panel);
   padding: 10px 12px;
   box-shadow: var(--shadow);
   min-width: 0;
