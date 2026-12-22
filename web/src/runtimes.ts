@@ -157,16 +157,17 @@ interface FamilyHue {
   hue: number;
 }
 /**
- * Hue families: C blue ~255, Rust orange ~38, C# violet ~300, Go teal ~192, JavaScript gold ~80,
- * Python green ~145.
+ * Hue families, tuned to the publication palette. C is anchored on the accent hue (~258). The
+ * others keep their language identity, spaced around the wheel: Rust copper ~48, C# violet ~312, Go
+ * teal-blue ~210, JavaScript gold ~88, Python green ~148.
  */
 const FAMILY_HUES: Record<string, FamilyHue> = {
-  c: { key: 'c', hue: 255 },
-  rust: { key: 'rust', hue: 38 },
-  csharp: { key: 'csharp', hue: 300 },
-  go: { key: 'go', hue: 192 },
-  js: { key: 'js', hue: 80 },
-  python: { key: 'python', hue: 145 },
+  c: { key: 'c', hue: 258 },
+  rust: { key: 'rust', hue: 48 },
+  csharp: { key: 'csharp', hue: 312 },
+  go: { key: 'go', hue: 210 },
+  js: { key: 'js', hue: 88 },
+  python: { key: 'python', hue: 148 },
 };
 /**
  * Spare hues for language families not listed above (e.g. C++, Java), picked by a stable hash of
