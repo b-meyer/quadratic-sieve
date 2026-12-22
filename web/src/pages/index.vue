@@ -394,8 +394,7 @@ onMounted(() => {
         identically across
         <template v-if="hasData"
           >{{ families.length }} language families and {{ allLangs.length }} runtimes</template
-        ><template v-else>many language families and runtimes</template> for apples-to-apples
-        performance comparison.
+        ><template v-else>many language families and runtimes</template> to compare performance.
       </p>
     </section>
 
