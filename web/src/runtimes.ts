@@ -146,9 +146,10 @@ export function langLabel(name: string): string {
 // --- colours: one hue family per language, one shade per variant ------------------------------
 // Each language family owns a hue (FAMILY_HUES below); styles/palette.css holds the theme-specific lightness /
 // chroma endpoints of each family's ramp (--fam-<family>-l-lo/-hi, --fam-<family>-c-lo/-hi). A family's headline target gets the
-// family's signature shade (mid lightness, base hue); its other variants are spread over the
-// family's lightness ramp, alternating lighter / darker with a small analogous hue micro-shift, so
-// neighbours in registration order stay distinct. Shades are derived from the registered members of
+// family's signature shade (mid lightness, base hue) only when the family has one runtime.
+// Otherwise every member, headline included, takes an even step along the family's lightness
+// ramp in registration order, from dark to light, with a small analogous hue micro-shift.
+// Assigning by list position keeps neighbours from jumping light and dark. Shades are derived from the registered members of
 // the family, so added variants (c-simd, go-mt, ...) or removed ones (c-musl, ...) are re-spaced
 // automatically instead of falling back to a shared or gray colour. Colours are CSS expressions, so
 // they follow the light / dark theme without redraw logic.
@@ -157,17 +158,16 @@ interface FamilyHue {
   hue: number;
 }
 /**
- * Hue families, tuned to the publication palette. C is anchored on the accent hue (~258). The
- * others keep their language identity, spaced around the wheel: Rust copper ~48, C# violet ~312, Go
- * teal-blue ~210, JavaScript gold ~88, Python green ~148.
+ * Hue families: bright, distinct colours that still read as a publication palette. Rust red-orange
+ * 24, Python green 150, Go cyan 188, C blue 242, C# violet 292, JavaScript magenta 336.
  */
 const FAMILY_HUES: Record<string, FamilyHue> = {
-  c: { key: 'c', hue: 258 },
-  rust: { key: 'rust', hue: 48 },
-  csharp: { key: 'csharp', hue: 312 },
-  go: { key: 'go', hue: 210 },
-  js: { key: 'js', hue: 88 },
-  python: { key: 'python', hue: 148 },
+  c: { key: 'c', hue: 242 },
+  rust: { key: 'rust', hue: 24 },
+  csharp: { key: 'csharp', hue: 292 },
+  go: { key: 'go', hue: 188 },
+  js: { key: 'js', hue: 336 },
+  python: { key: 'python', hue: 150 },
 };
 /**
  * Spare hues for language families not listed above (e.g. C++, Java), picked by a stable hash of
@@ -199,7 +199,7 @@ const fmt = (x: number, d = 3) => Number(x.toFixed(d)).toString();
 /**
  * Max analogous hue micro-shift (degrees) at the ends of a family's ramp.
  */
-const HUE_MICRO_SHIFT = 18;
+const HUE_MICRO_SHIFT = 6;
 
 /**
  * CSS colour for ramp position t in [0, 1] (0 = dark end, 1 = light end) of a family; null t =
@@ -207,7 +207,8 @@ const HUE_MICRO_SHIFT = 18;
  */
 function shadeCss(fam: FamilyHue, t: number | null): string {
   const k = fam.key;
-  if (t == null) return 'oklch(var(--fam-l-mid) var(--fam-c-mid) ' + fam.hue + ')';
+  if (t == null)
+    return 'oklch(var(--fam-' + k + '-l-mid) var(--fam-' + k + '-c-mid) ' + fam.hue + ')';
   const L =
     'calc(var(--fam-' +
     k +
@@ -233,34 +234,20 @@ function shadeCss(fam: FamilyHue, t: number | null): string {
 }
 
 /**
- * Ramp positions for the m non-headline variants: alternate the light side and the dark side of the
- * signature shade, stepping outward, so consecutive variants differ strongly in lightness.
+ * Shade for one target: its place in the family's registration order, spread evenly from the dark
+ * end of the ramp to the light end. The headline is not pulled out to a middle shade, so the
+ * sequence a reader sees does not jump back and forth in lightness.
  */
-function variantSlots(m: number): number[] {
-  const light = Math.ceil(m / 2),
-    dark = Math.floor(m / 2);
-  const side = (count: number, near: number, far: number) =>
-    Array.from({ length: count }, (_, j) =>
-      count === 1 ? (near + far) / 2 : near + ((far - near) * j) / (count - 1),
-    );
-  const L = side(light, 0.72, 1),
-    D = side(dark, 0.28, 0);
-  return Array.from({ length: m }, (_, i) => (i % 2 === 0 ? L[i >> 1] : D[i >> 1]));
-}
-
 function shadeFor(known: string[], name: string): string {
   const target = COLOR_ALIASES[name] ?? name;
   const family = langMeta(target).family;
   const members = familyMembers(known, family).map((n) => COLOR_ALIASES[n] ?? n);
   const uniq = [...new Set(members)];
   if (!uniq.includes(target)) uniq.push(target);
-  const rep = familyRepresentative(known, family);
-  const headline = rep ? (COLOR_ALIASES[rep] ?? rep) : uniq[uniq.length - 1];
   const fam = familyHue(family);
-  if (target === headline || uniq.length <= 1) return shadeCss(fam, null);
-  const others = uniq.filter((n) => n !== headline);
-  const slots = variantSlots(others.length);
-  return shadeCss(fam, slots[Math.max(0, others.indexOf(target))]);
+  if (uniq.length <= 1) return shadeCss(fam, null);
+  const i = Math.max(0, uniq.indexOf(target));
+  return shadeCss(fam, i / (uniq.length - 1));
 }
 
 export function colorFor(names: string[], name: string): string {
