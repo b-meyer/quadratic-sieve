@@ -1,8 +1,8 @@
-import { onMounted, reactive, ref, type Ref } from 'vue';
+import { reactive, ref, type Ref } from 'vue';
 
 /**
  * Declares one site mode. Every mode is a shared on/off flag; persistence, a system-preference
- * fallback and a root-element attribute are optional and driven entirely by this declaration.
+ * fallback and a root-element class are optional and driven entirely by this declaration.
  */
 interface ModeDefinition {
   /**
@@ -28,13 +28,10 @@ interface ModeDefinition {
    */
   systemActiveQuery?: string;
   /**
-   * Attribute on `<html>` kept in sync with the mode once the app has mounted.
+   * Class on `<html>` added while the mode is active and removed while it is inactive. The
+   * machinery only toggles the class; CSS decides what it looks like.
    */
-  attribute?: {
-    name: string;
-    active: string;
-    inactive: string;
-  };
+  className?: string;
 }
 
 /**
@@ -43,17 +40,20 @@ interface ModeDefinition {
  */
 const MODES = {
   /**
-   * Detailed view. Not persisted: every fresh load starts in the simple view.
+   * Detailed view. Not persisted: every fresh load starts in the simple view. Adds `detail` to
+   * `<html>`; detail-only elements are hidden by default and shown by CSS under `.detail`. Turning
+   * it off runs the hooks registered with `onModeHook('detailed', 'off', ...)`.
    */
-  detailed: {},
+  detailed: { className: 'detail' },
   /**
-   * Light theme (active = light, inactive = dark, the default). Persisted as `qsp-theme` = `light`
-   * | `dark`; with nothing saved it follows the system preference.
+   * Dark theme (active = dark, inactive = light, the default). Persisted as `qsp-theme` = `dark` |
+   * `light`; with nothing saved it follows the system preference. Adds `dark` to `<html>`; light is
+   * the default with no theme class.
    */
-  light: {
-    persist: { key: 'qsp-theme', active: 'light', inactive: 'dark' },
-    systemActiveQuery: '(prefers-color-scheme: light)',
-    attribute: { name: 'data-theme', active: 'light', inactive: 'dark' },
+  dark: {
+    persist: { key: 'qsp-theme', active: 'dark', inactive: 'light' },
+    systemActiveQuery: '(prefers-color-scheme: dark)',
+    className: 'dark',
   },
 } as const satisfies Record<string, ModeDefinition>;
 
@@ -83,12 +83,9 @@ function definition(name: ModeName): ModeDefinition {
 }
 
 function apply(name: ModeName) {
-  const attr = definition(name).attribute;
-  if (!attr || typeof document === 'undefined') return;
-  document.documentElement.setAttribute(
-    attr.name,
-    modeState(name).value ? attr.active : attr.inactive,
-  );
+  const cls = definition(name).className;
+  if (!cls || typeof document === 'undefined') return;
+  document.documentElement.classList.toggle(cls, modeState(name).value);
 }
 
 function readSaved(name: ModeName): boolean | null {
@@ -117,10 +114,10 @@ function writeSaved(name: ModeName) {
 let initialized = false;
 
 /**
- * Restores saved or system-preferred modes and applies their attributes, once, after mount.
+ * Restores saved or system-preferred modes and applies their classes, once.
  */
-function initModes() {
-  if (initialized || typeof window === 'undefined') return;
+export function initModes() {
+  if (initialized || import.meta.env.SSR || typeof document === 'undefined') return;
   initialized = true;
   for (const name of names) {
     const def = definition(name);
@@ -134,10 +131,26 @@ function initModes() {
   }
 }
 
+/**
+ * Which edge of a mode change a hook runs on.
+ */
+export type ModeEdge = 'on' | 'off';
+
+/**
+ * Hooks registered per mode and edge, keyed `<mode>:<edge>`.
+ */
+const modeHooks = new Map<string, Array<() => void>>();
+
+function runHooks(name: ModeName, edge: ModeEdge) {
+  for (const hook of modeHooks.get(name + ':' + edge) ?? []) hook();
+}
+
 function setMode(name: ModeName, value: boolean) {
+  const wasActive = modeState(name).value;
   modeState(name).value = value;
   apply(name);
   writeSaved(name);
+  if (wasActive !== value) runHooks(name, value ? 'on' : 'off');
 }
 
 /**
@@ -145,8 +158,6 @@ function setMode(name: ModeName, value: boolean) {
  * `set(value)`. Every component that calls it shares the same state.
  */
 export function useMode(name: ModeName) {
-  onMounted(initModes);
-
   function toggle() {
     setMode(name, !modeState(name).value);
   }
@@ -156,4 +167,21 @@ export function useMode(name: ModeName) {
   }
 
   return reactive({ active: modeState(name), toggle, set });
+}
+
+/**
+ * Registers a hook that runs whenever the mode `name` turns `edge` (`'on'` or `'off'`), for any
+ * declared mode. Returns a function that unregisters it, e.g. on unmount. Example: a page resets
+ * its filters and views when Detailed mode turns off with `onModeHook('detailed', 'off', reset)`
+ * (Home: picked, metric, view and selected run; Variants: an open details drawer).
+ */
+export function onModeHook(name: ModeName, edge: ModeEdge, hook: () => void): () => void {
+  const key = name + ':' + edge;
+  const hooks = modeHooks.get(key) ?? [];
+  modeHooks.set(key, hooks);
+  hooks.push(hook);
+  return () => {
+    const i = hooks.indexOf(hook);
+    if (i >= 0) hooks.splice(i, 1);
+  };
 }

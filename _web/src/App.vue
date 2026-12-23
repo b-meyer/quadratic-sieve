@@ -12,7 +12,7 @@ const PAGES = [
 type PagePath = (typeof PAGES)[number]['path'];
 
 const route = useRoute();
-const light = useMode('light');
+const dark = useMode('dark');
 const detailed = useMode('detailed');
 
 /**
@@ -67,10 +67,7 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
       <div class="flex-auto"></div>
       <button
         v-if="route.name === '/'"
-        class="btn"
-        :class="{ 'pointer-events-none invisible max-[600px]:hidden': !detailed.active }"
-        :aria-hidden="!detailed.active || undefined"
-        :tabindex="detailed.active ? 0 : -1"
+        class="btn detail:pointer-events-auto detail:visible max-[600px]:detail:inline-block pointer-events-none invisible max-[600px]:hidden"
         title="Check for newly recorded runs, sweep and quick-bench results"
         @click="refresh"
       >
@@ -94,10 +91,10 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
       </button>
       <button
         class="btn min-w-58"
-        :title="'Switch to ' + (light.active ? 'dark' : 'light') + ' theme'"
-        @click="light.toggle()"
+        :title="'Switch to ' + (dark.active ? 'light' : 'dark') + ' theme'"
+        @click="dark.toggle()"
       >
-        {{ light.active ? 'Dark' : 'Light' }}
+        {{ dark.active ? 'Light' : 'Dark' }}
       </button>
     </header>
 

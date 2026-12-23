@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
-import { useMode } from '@/useModes';
 
 /**
  * The downloadable complete dataset; only ever linked to, never fetched. Same path as the current
@@ -9,7 +8,6 @@ import { useMode } from '@/useModes';
 const FULL_DATASET_URL = '/data/qsp-dataset-full.json';
 
 const route = useRoute();
-const detailed = useMode('detailed');
 </script>
 
 <template>
@@ -22,8 +20,8 @@ const detailed = useMode('detailed');
       <span>MIT License · © 2026 Blake Meyer</span>
     </div>
     <p
-      v-if="route.name === '/' && detailed.active"
-      class="m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
+      v-if="route.name === '/'"
+      class="detail:block m-0 hidden max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
     >
       <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
       <code class="text-fg">metrics/runs.json</code> (<code class="text-fg"
@@ -42,8 +40,8 @@ const detailed = useMode('detailed');
       >
     </p>
     <p
-      v-else-if="route.name === '/'"
-      class="m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
+      v-if="route.name === '/'"
+      class="detail:hidden m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
     >
       <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
       <a

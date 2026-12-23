@@ -10,6 +10,11 @@
 @import './fonts.css';
 /* Element defaults (document, headings, links, focus, form controls, scrollbars). */
 @import './base.css';
+/*
+ * `detail:` variant: applies while `<html>` has the `detail` class (Detailed mode on). Detail-only
+ * elements are hidden by default in the markup and revealed with `detail:` utilities.
+ */
+@custom-variant detail (:root.detail &);
 
 /*
  * Shared control look for buttons (header toggles and later page controls).
