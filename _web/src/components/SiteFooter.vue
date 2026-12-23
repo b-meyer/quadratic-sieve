@@ -53,7 +53,7 @@ const route = useRoute();
       >
     </p>
     <p
-      v-else-if="route.name === '/algorithm'"
+      v-else-if="String(route.name) === '/algorithm'"
       class="m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
     >
       <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
@@ -62,7 +62,7 @@ const route = useRoute();
       <code class="text-fg">langs/python</code> runs)
     </p>
     <p
-      v-else-if="route.name === '/variants'"
+      v-else-if="String(route.name) === '/variants'"
       class="m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
     >
       <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
