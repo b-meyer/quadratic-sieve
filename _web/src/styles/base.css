@@ -13,10 +13,10 @@ body {
 }
 
 body {
-  background: var(--bg);
-  color: var(--text);
+  background: var(--color-bg);
+  color: var(--color-fg);
   font-family: var(--font-sans);
-  font-size: var(--fs-14);
+  font-size: var(--text-14);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -35,12 +35,12 @@ h3 {
 }
 
 a {
-  color: var(--accent);
+  color: var(--color-accent);
   text-decoration: none;
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
@@ -55,21 +55,21 @@ button {
 select,
 input[type='text'],
 input[type='search'] {
-  border: 1px solid var(--border);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-control);
-  background: var(--bg-elev);
+  background: var(--color-elev);
   padding: 6px 10px;
-  color: var(--text);
+  color: var(--color-fg);
   font-family: inherit;
-  font-size: var(--fs-13);
+  font-size: var(--text-13);
 }
 select:focus-visible,
 input:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--color-accent);
 }
 
 input[type='range'] {
-  accent-color: var(--accent);
+  accent-color: var(--color-accent);
 }
 
 ::-webkit-scrollbar {
@@ -78,25 +78,14 @@ input[type='range'] {
 }
 ::-webkit-scrollbar-thumb {
   border-radius: var(--radius-control);
-  background: var(--border);
+  background: var(--color-line);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--text-faint);
+  background: var(--color-faint);
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--fs-13);
-}
-
-/* Height of the sticky top bar; pinned content below it offsets by --nav-h. */
-:root {
-  --nav-h: 56px;
-}
-/* On phones the nav moves to its own second row, and the top bar grows to match. */
-@media (max-width: 600px) {
-  :root {
-    --nav-h: 96px;
-  }
+  font-size: var(--text-13);
 }

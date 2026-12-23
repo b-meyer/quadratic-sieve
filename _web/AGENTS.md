@@ -13,7 +13,7 @@ The `pnpm-workspace.yaml` exists only for the dependency `catalog:` / overrides 
 - **Site facts** — `src/site.ts` (`SITE`: name, canonical `url`). `vite.config.ts` imports it for the sitemap hostname.
 - **Routes** — `src/pages/*.vue`. File name = URL. Add a page → add `src/pages/<name>.vue`; the route and its types regenerate into `src/route-map.d.ts` automatically (don't hand-edit that file).
 - **Layout** — none yet. `App.vue` is just `<RouterView />`; add a layout component when the site has one.
-- **Styles** — `src/styles/main.css` (Tailwind import, plus the few custom `@utility` definitions: `btn`, `btn-active`, `nav-backdrop`), `src/styles/theme.css` (`@theme inline` tokens: palette colours, pixel-literal spacing and text scale, fonts, radii, shadow), `src/styles/palette.css` (runtime light/dark palette), `src/styles/fonts.css`, and `src/styles/base.css` (element defaults only). See the styling rule under Conventions.
+- **Styles** — `src/styles/main.css` (Tailwind import, plus the few custom `@utility` definitions: `btn`, `btn-active`, `nav-backdrop`), `src/styles/theme.css` (`@theme static` tokens: light/dark colours, pixel-literal spacing and text scale, fonts, radii, shadow; plus the plain CSS variable `--nav-h`), `src/styles/fonts.css`, and `src/styles/base.css` (element defaults only). See the styling rule under Conventions.
 - **Entry** — `src/main.ts` (`createSSGApp`). **Static assets** — `public/` (served as-is, incl. `staticwebapp.config.json`).
 - **Vendored package** — `vendor/quickwire-qssg-0.2.0.tgz`, referenced as `file:` in `package.json`, so installs need only the public npm registry. To upgrade qssg, replace the tarball and update the `file:` path.
 - **Alias** — `@/` → `src/`.
@@ -39,7 +39,7 @@ Never run `pnpm` / `npm` / `yarn` directly — use `vp`.
 - JSDoc all exports (oxfmt enforces formatting — just write the description).
 - Import order: external packages → `@/` → `./`, alphabetical within groups, no blank lines between groups.
 - Vue `<script setup>` section order: Imports → Type → Setup → Data → Composed → Computed → Watchers → Methods → Lifecycle.
-- **Tailwind v4, CSS-first** — no `tailwind.config.js`. Tokens live in `@theme inline { ... }` in `src/styles/theme.css`. `--spacing` is pixel-literal (`p-20` = 20px); `text-N` is a pixel size.
+- **Tailwind v4, CSS-first** — no `tailwind.config.js`. Tokens live in `@theme static { ... }` in `src/styles/theme.css`, which emits them as CSS variables (`--color-*`, `--text-*`, `--font-*`, `--radius-*`, `--shadow-*`); utilities and the remaining plain CSS both read those variables, and `[data-theme='light']` overrides the colour and shadow variables there. Do not use `@theme inline`, which would bake literal values into utilities and break the light theme. The only plain CSS variable is `--nav-h`. `--spacing` is pixel-literal (`p-20` = 20px); `text-N` is a pixel size.
 - **Styling rule** — this app has no `<style>` tags; all styling lives in CSS files. 99% or more of the styling must be Tailwind utilities, and custom `@utility` definitions must be kept to a core few (`btn`, `btn-active`, `nav-backdrop`). The majority of classes are written inline in the HTML. Shared patterns from the current site (`.card`, `.badge`, `.chip`, `.tooltip`, …) are written as inline Tailwind utilities when pages are ported, not recreated as named classes; their original CSS is recoverable from commit `8da6071` (`_web/src/styles/base.css`).
 - Per-page SEO via `useHead` from `@unhead/vue` (title + description) — see any `src/pages/*.vue`.
 
