@@ -1,14 +1,62 @@
 /*
- * Tailwind v4, CSS-first. Preflight is intentionally NOT imported: the dashboard's own global
- * styles (palette.css / base.css) are the reset, and Tailwind's base layer would change the look of
- * every unstyled element (margins, list styles, svg display). Theme tokens + utilities only.
+ * Tailwind v4, CSS-first. Preflight is intentionally NOT imported: base.css is the reset, and
+ * Tailwind's base layer would change the look of unstyled elements (margins, list styles, svg
+ * display). Theme tokens + utilities only.
  */
 @layer theme, base, components, utilities;
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
 @import './theme.css';
-/* Dashboard palette (dark/light + OKLCH family hues) and global component styles; unlayered, so
-   they keep the exact cascade they had before Tailwind was introduced. */
 @import './fonts.css';
+/* Runtime palette: CSS variables that flip with [data-theme], exposed as Tailwind colours above. */
 @import './palette.css';
+/* Element defaults (document, headings, links, focus, form controls, scrollbars). */
 @import './base.css';
+
+/*
+ * Shared control look for buttons (header toggles and later page controls).
+ */
+@utility btn {
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-elev);
+  padding: 6px 12px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-13);
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+  &:hover {
+    border-color: var(--text-faint);
+  }
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  &:disabled:hover {
+    border-color: var(--border);
+  }
+}
+
+/* Pressed / selected state of a button (e.g. the Detailed toggle). */
+@utility btn-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/*
+ * Sticky top bar backdrop: extends the solid background edge to edge (shadows add no scrollable
+ * overflow) plus a 1px hairline under it. A custom utility because Tailwind drops the last value
+ * of the arbitrary property [clip-path:inset(0_-100vmax_-1px_-100vmax)]. The minified
+ * inset(0 -100vmax -1px) is equivalent: a missing left value defaults to the right value.
+ */
+@utility nav-backdrop {
+  box-shadow:
+    0 0 0 100vmax var(--bg),
+    0 1px 0 100vmax var(--border-soft);
+  clip-path: inset(0 -100vmax -1px -100vmax);
+}

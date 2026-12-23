@@ -1,7 +1,8 @@
 /*
- * Tailwind theme tokens. Colours point at the runtime palette in palette.css (which flips with
- * [data-theme]), so utilities such as `bg-panel`, `text-dim` and `border-soft` follow the theme.
- * Spacing is pixel-literal (p-20 = 20px) and text-N is a pixel size, as in the site template.
+ * Tailwind theme tokens (CSS-first, no tailwind.config.js). Colours point at the runtime palette in
+ * palette.css, which flips with [data-theme], so utilities such as `bg-panel`, `text-dim` and
+ * `border-line-soft` follow the theme. Spacing is pixel-literal (p-20 = 20px) and text-N is a
+ * pixel size, as in the site template.
  */
 @theme inline {
   --color-bg: var(--bg);
@@ -15,10 +16,26 @@
   --color-faint: var(--text-faint);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-grid: var(--grid);
   --color-pass: var(--pass);
+  --color-pass-bg: var(--pass-bg);
   --color-fail: var(--fail);
+  --color-fail-bg: var(--fail-bg);
   --color-xfail: var(--xfail);
+  --color-xfail-bg: var(--xfail-bg);
   --color-timeout: var(--timeout);
+  --color-timeout-bg: var(--timeout-bg);
+  --color-c1: var(--c1);
+  --color-c2: var(--c2);
+  --color-c3: var(--c3);
+  --color-c4: var(--c4);
+  --color-c5: var(--c5);
+  --color-c6: var(--c6);
+  --color-c7: var(--c7);
+  --color-c8: var(--c8);
+  /* Template starter token; the QSP accent is the site's brand colour. */
+  --color-brand: var(--accent);
 
   /* Pixel-literal scale: p-20 = 20px, text-14 = 14px. */
   --spacing: 1px;
@@ -35,4 +52,11 @@
   --font-sans: var(--font-sans);
   --font-serif: var(--font-serif);
   --font-mono: var(--font-mono);
+
+  /* rounded-panel (cards, tables), rounded-control (buttons, inputs), rounded-pill (badges, dots). */
+  --radius-panel: var(--radius-panel);
+  --radius-control: var(--radius-control);
+  --radius-pill: var(--radius-pill);
+
+  --shadow-pop: var(--shadow-pop);
 }
