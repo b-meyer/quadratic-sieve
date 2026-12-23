@@ -204,7 +204,7 @@ const parityText = computed(() => {
       </ul>
 
       <p
-        v-if="kids.length && !isOpen && summary"
+        v-if="summary && (kids.length ? !isOpen : true)"
         class="text-dim mt-8 mb-0 text-[12.5px] tabular-nums"
       >
         {{ summary }}
