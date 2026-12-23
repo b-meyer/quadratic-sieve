@@ -160,8 +160,8 @@ export default defineConfig({
       'typescript/no-unnecessary-type-conversion': 'off',
     },
   },
-  // @quickwire/qssg: ssgPlugin wires the @unhead/vue/vite plugin + the SSG build (async script,
-  // minify, nested dirStyle are its defaults) and emits dist/sitemap.xml. The sitemap hostname is
+  // @quickwire/qssg: ssgPlugin wires the @unhead/vue/vite plugin + the SSG build (minify,
+  // nested dirStyle are its defaults) and emits dist/sitemap.xml. The sitemap hostname is
   // SITE.url from src/site.ts; a PUBLIC_SITE_URL env var, if set, wins over it in CI.
   plugins: [
     // caseSensitive: false is the current default; stated so the next major's default flip changes nothing.
@@ -169,7 +169,10 @@ export default defineConfig({
     vue(),
     tailwindcss(),
     qspMetrics(),
-    ...ssgPlugin({ build: { hostname: SITE.url } }),
+    // script: 'sync' leaves the entry a plain module script, which browsers defer until the document is
+    // parsed. qssg's default adds `async`: a cached entry can then run before #app exists, and the app
+    // never mounts.
+    ...ssgPlugin({ build: { hostname: SITE.url, script: 'sync' } }),
   ],
   resolve: {
     alias: {
