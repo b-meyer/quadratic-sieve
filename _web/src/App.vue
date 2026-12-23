@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
 import SiteFooter from '@/components/SiteFooter.vue';
-import { setDetailedMode, useDetailedMode } from '@/useDetailedMode';
-import { useTheme } from '@/useTheme';
+import { useMode } from '@/useModes';
 
 const PAGES = [
   { path: '/', label: 'Home' },
@@ -13,8 +12,8 @@ const PAGES = [
 type PagePath = (typeof PAGES)[number]['path'];
 
 const route = useRoute();
-const { theme, toggle } = useTheme();
-const { detailed } = useDetailedMode();
+const light = useMode('light');
+const detailed = useMode('detailed');
 
 /**
  * Refresh re-validates the data bundle on the current site. The data layer is not ported to _web
@@ -69,9 +68,9 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
       <button
         v-if="route.name === '/'"
         class="btn"
-        :class="{ 'pointer-events-none invisible max-[600px]:hidden': !detailed }"
-        :aria-hidden="!detailed || undefined"
-        :tabindex="detailed ? 0 : -1"
+        :class="{ 'pointer-events-none invisible max-[600px]:hidden': !detailed.active }"
+        :aria-hidden="!detailed.active || undefined"
+        :tabindex="detailed.active ? 0 : -1"
         title="Check for newly recorded runs, sweep and quick-bench results"
         @click="refresh"
       >
@@ -80,25 +79,25 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
       <button
         v-if="route.name === '/' || route.name === '/variants' || route.name === '/algorithm'"
         class="btn"
-        :class="{ 'btn-active': detailed }"
-        :aria-pressed="detailed"
+        :class="{ 'btn-active': detailed.active }"
+        :aria-pressed="detailed.active"
         title="Detailed mode: show the extra filters, engineering notes and testing detail on Home and Variants, and the full explanations and callouts on Algorithm"
-        @click="setDetailedMode(!detailed)"
+        @click="detailed.toggle()"
       >
         <!-- Fixed-size mark so the toggle does not shift when Detailed is switched. -->
         <span
           class="rounded-pill mr-6 inline-block size-8 border-[1.5px] border-current align-baseline"
-          :class="{ 'bg-current': detailed }"
+          :class="{ 'bg-current': detailed.active }"
           aria-hidden="true"
         ></span>
         Detailed
       </button>
       <button
         class="btn min-w-58"
-        :title="'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' theme'"
-        @click="toggle"
+        :title="'Switch to ' + (light.active ? 'dark' : 'light') + ' theme'"
+        @click="light.toggle()"
       >
-        {{ theme === 'dark' ? 'Light' : 'Dark' }}
+        {{ light.active ? 'Dark' : 'Light' }}
       </button>
     </header>
 
