@@ -83,9 +83,7 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
         Refresh
       </button>
       <button
-        v-if="
-          String(route.name) === '/' || onPage('/variants') || String(route.name) === '/algorithm'
-        "
+        v-if="String(route.name) === '/' || onPage('/variants') || onPage('/algorithm')"
         class="btn"
         :class="{ 'btn-active': detailed.active }"
         :aria-pressed="detailed.active"
