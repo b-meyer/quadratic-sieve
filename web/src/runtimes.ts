@@ -150,8 +150,8 @@ export function langLabel(name: string): string {
 // hue wrapped). The offsets were drawn once from a random source when the palette was generated;
 // nothing is randomised at runtime, so colours are identical on every page load and build, and the
 // same in the light and dark themes.
-// A family's average series and family nodes use the colour of the family's representative target
-// (its headline target). A target without a committed colour falls back to its family's brand
+// A family's average series (avg:<family>) uses the family's brand base colour. Family nodes use
+// the colour of the family's representative target (its headline target). A target without a committed colour falls back to its family's brand
 // colour; a family without a brand colour falls back to the accent colour.
 interface FamilyBrand {
   hex: string;
@@ -231,14 +231,10 @@ function variantColor(name: string): string {
   return VARIANT_COLORS[target] ?? brandFor(langMeta(target).family);
 }
 
-export function colorFor(names: string[], name: string): string {
-  const known = [
-    ...new Set([...Object.keys(registry.value), ...names.filter((n) => !isAvgKey(n))]),
-  ];
+export function colorFor(_names: string[], name: string): string {
   if (isAvgKey(name)) {
-    const family = avgFamily(name);
-    const rep = familyRepresentative(known, family);
-    return rep ? variantColor(rep) : brandFor(family);
+    // The Avg series of a language uses the language's brand base colour.
+    return brandFor(avgFamily(name));
   }
   return variantColor(name);
 }

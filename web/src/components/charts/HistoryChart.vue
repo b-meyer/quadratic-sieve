@@ -5,6 +5,8 @@ import type { Run } from '../../metrics';
 import { fmtMs, langColors, shortCommit } from '../../metrics';
 import {
   LEGACY_KEYS,
+  avgKey,
+  colorFor,
   compareRuntimes,
   familyLabel,
   familyMembers,
@@ -78,7 +80,15 @@ const newestTarget = computed(() => {
 const colors = computed(() => {
   const targets = langs.value.map((k) => newestTarget.value[k] ?? k);
   const c = langColors(targets);
-  return Object.fromEntries(langs.value.map((k) => [k, c[newestTarget.value[k] ?? k]]));
+  // In Avg view each family series is the family's average, coloured with its brand base colour.
+  return Object.fromEntries(
+    langs.value.map((k) => [
+      k,
+      avgMode.value && k.startsWith('family:')
+        ? colorFor([], avgKey(k.slice(7)))
+        : c[newestTarget.value[k] ?? k],
+    ]),
+  );
 });
 function seriesLabel(k: string): string {
   if (!k.startsWith('family:')) return langLabel(k);
