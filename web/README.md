@@ -73,8 +73,8 @@ Tailwind v4 is wired in through `@tailwindcss/vite`; there is no `tailwind.confi
   keeps its own reset) and the two files below.
 - `src/styles/theme.css`: `@theme inline` tokens that point at the runtime palette (`bg-panel`,
   `text-dim`, `border-line-soft`, ...), plus a pixel-literal spacing and text scale.
-- `src/styles/palette.css`: the dark/light palette and the OKLCH family-hue ramps
-  (`--fam-<family>-l-lo` ...) that `src/runtimes.ts` turns into per-variant shades.
+- `src/styles/palette.css`: the dark/light palette. Per-variant colours are fixed hex values
+  committed in `src/runtimes.ts` (`VARIANT_COLORS`), derived once from each language's brand colour.
 - `src/styles/base.css`: the dashboard's global component styles (cards, tables, controls, charts).
   They are unlayered on purpose, so the cascade is the same as before Tailwind.
 
