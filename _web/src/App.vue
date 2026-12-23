@@ -12,6 +12,15 @@ const PAGES = [
 type PagePath = (typeof PAGES)[number]['path'];
 
 const route = useRoute();
+
+/**
+ * Whether the current route is the top-level page `path` or one of its nested pages (e.g.
+ * /variants/langs under /variants).
+ */
+function onPage(path: string) {
+  const name = String(route.name);
+  return name === path || (path !== '/' && name.startsWith(path + '/'));
+}
 const dark = useMode('dark');
 const detailed = useMode('detailed');
 
@@ -57,8 +66,8 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
           <a
             :href="href"
             class="text-14 text-dim hover:text-fg max-[600px]:text-13 max-[380px]:text-12 flex items-center border-y-2 border-transparent font-semibold whitespace-nowrap max-[600px]:px-8 max-[600px]:py-4 max-[380px]:p-4"
-            :class="route.name === p.path ? 'border-b-accent text-fg' : ''"
-            :aria-current="route.name === p.path ? 'page' : undefined"
+            :class="onPage(p.path) ? 'border-b-accent text-fg' : ''"
+            :aria-current="onPage(p.path) ? 'page' : undefined"
             @click="go($event, navigate, p.path)"
             >{{ p.label }}</a
           >
@@ -75,9 +84,7 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
       </button>
       <button
         v-if="
-          String(route.name) === '/' ||
-          String(route.name) === '/variants' ||
-          String(route.name) === '/algorithm'
+          String(route.name) === '/' || onPage('/variants') || String(route.name) === '/algorithm'
         "
         class="btn"
         :class="{ 'btn-active': detailed.active }"

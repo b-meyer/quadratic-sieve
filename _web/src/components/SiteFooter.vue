@@ -8,6 +8,11 @@ import { useRoute } from 'vue-router';
 const FULL_DATASET_URL = '/data/qsp-dataset-full.json';
 
 const route = useRoute();
+
+/**
+ * The Variants page and its nested Langs and Logs pages.
+ */
+const onVariants = () => String(route.name).startsWith('/variants');
 </script>
 
 <template>
@@ -61,10 +66,7 @@ const route = useRoute();
       <code class="text-fg">core/trace.py</code> (real
       <code class="text-fg">langs/python</code> runs)
     </p>
-    <p
-      v-else-if="String(route.name) === '/variants'"
-      class="m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
-    >
+    <p v-else-if="onVariants()" class="m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere">
       <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
       <code class="text-fg">metrics/runs.json</code> ·
       <code class="text-fg">metrics/sweep.json</code> · tree from

@@ -38,6 +38,36 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/variants': RouteRecordInfo<
+      '/variants',
+      '/variants',
+      Record<never, never>,
+      Record<never, never>,
+      | '/variants/'
+      | '/variants/langs'
+      | '/variants/logs'
+    >,
+    '/variants/': RouteRecordInfo<
+      '/variants/',
+      '/variants',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/variants/langs': RouteRecordInfo<
+      '/variants/langs',
+      '/variants/langs',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/variants/logs': RouteRecordInfo<
+      '/variants/logs',
+      '/variants/logs',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/white-paper': RouteRecordInfo<
       '/white-paper',
       '/white-paper',
@@ -61,6 +91,41 @@ declare module 'vue-router/auto-routes' {
     'src/pages/index.vue': {
       routes:
         | '/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/variants.vue': {
+      routes:
+        | '/variants'
+        | '/variants/'
+        | '/variants/langs'
+        | '/variants/logs'
+      views:
+        | 'default'
+      pathParamNames:
+        | never
+    }
+    'src/pages/variants/index.vue': {
+      routes:
+        | '/variants/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/variants/langs.vue': {
+      routes:
+        | '/variants/langs'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/variants/logs.vue': {
+      routes:
+        | '/variants/logs'
       views:
         | never
       pathParamNames:
