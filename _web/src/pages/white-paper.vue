@@ -12,55 +12,29 @@
         >
           Contents
         </div>
-        <ol class="m-0 flex list-none flex-col gap-2 p-0">
+        <ol
+          class="**:[&>a]:!text-dim **:[&>a]:hover:!text-accent **:[&>a]:hover:border-l-accent **:[&>a]:hover:bg-accent-soft m-0 flex list-none flex-col gap-2 p-0 **:[&>a]:block **:[&>a]:rounded-r-[6px] **:[&>a]:border-l-2 **:[&>a]:border-l-transparent **:[&>a]:px-10 **:[&>a]:py-5 **:[&>a]:text-[12.5px] **:[&>a]:leading-[1.4] **:[&>a]:no-underline"
+        >
           <li>
-            <a
-              href="#abstract"
-              class="!text-dim hover:!text-accent hover:border-l-accent hover:bg-accent-soft block rounded-r-[6px] border-l-2 border-l-transparent px-10 py-5 text-[12.5px] leading-[1.4] no-underline"
-              >Abstract</a
-            >
+            <a href="#abstract">Abstract</a>
           </li>
           <li>
-            <a
-              href="#s1"
-              class="!text-dim hover:!text-accent hover:border-l-accent hover:bg-accent-soft block rounded-r-[6px] border-l-2 border-l-transparent px-10 py-5 text-[12.5px] leading-[1.4] no-underline"
-              >1. Introduction &amp; Motivation</a
-            >
+            <a href="#s1">1. Introduction &amp; Motivation</a>
           </li>
           <li>
-            <a
-              href="#s2"
-              class="!text-dim hover:!text-accent hover:border-l-accent hover:bg-accent-soft block rounded-r-[6px] border-l-2 border-l-transparent px-10 py-5 text-[12.5px] leading-[1.4] no-underline"
-              >2. Methodology: Agentic Algorithm Adaptation</a
-            >
+            <a href="#s2">2. Methodology: Agentic Algorithm Adaptation</a>
           </li>
           <li>
-            <a
-              href="#s3"
-              class="!text-dim hover:!text-accent hover:border-l-accent hover:bg-accent-soft block rounded-r-[6px] border-l-2 border-l-transparent px-10 py-5 text-[12.5px] leading-[1.4] no-underline"
-              >3. Verification: Agentic Testing &amp; Exact Parity</a
-            >
+            <a href="#s3">3. Verification: Agentic Testing &amp; Exact Parity</a>
           </li>
           <li>
-            <a
-              href="#s4"
-              class="!text-dim hover:!text-accent hover:border-l-accent hover:bg-accent-soft block rounded-r-[6px] border-l-2 border-l-transparent px-10 py-5 text-[12.5px] leading-[1.4] no-underline"
-              >4. Key Findings &amp; Runtime Takeaways</a
-            >
+            <a href="#s4">4. Key Findings &amp; Runtime Takeaways</a>
           </li>
           <li>
-            <a
-              href="#s5"
-              class="!text-dim hover:!text-accent hover:border-l-accent hover:bg-accent-soft block rounded-r-[6px] border-l-2 border-l-transparent px-10 py-5 text-[12.5px] leading-[1.4] no-underline"
-              >5. Scope, Limitations &amp; Roadmap</a
-            >
+            <a href="#s5">5. Scope, Limitations &amp; Roadmap</a>
           </li>
           <li>
-            <a
-              href="#s6"
-              class="!text-dim hover:!text-accent hover:border-l-accent hover:bg-accent-soft block rounded-r-[6px] border-l-2 border-l-transparent px-10 py-5 text-[12.5px] leading-[1.4] no-underline"
-              >6. References &amp; Companion Artifacts</a
-            >
+            <a href="#s6">6. References &amp; Companion Artifacts</a>
           </li>
         </ol>
         <div class="px-10 pt-12">
@@ -95,25 +69,25 @@
           A Controlled Cross-Language Study Using the Self-Initializing Quadratic Sieve (QSP)
         </p>
         <dl
-          class="border-line m-0 grid grid-cols-[repeat(4,minmax(0,1fr))] gap-x-18 gap-y-10 border-y py-12 max-[721px]:grid-cols-[repeat(2,minmax(0,1fr))] max-[421px]:grid-cols-1"
+          class="border-line m-0 grid grid-cols-[repeat(4,minmax(0,1fr))] gap-x-18 gap-y-10 border-y py-12 *:min-w-0 max-[721px]:grid-cols-[repeat(2,minmax(0,1fr))] max-[421px]:grid-cols-1"
         >
-          <div class="min-w-0">
+          <div>
             <dt class="text-faint text-[10.5px] font-bold !tracking-[0.08em] uppercase">Author</dt>
             <dd class="text-fg text-13 mx-0 mt-2 mb-0 leading-[1.45]">Blake Meyer</dd>
           </div>
-          <div class="min-w-0">
+          <div>
             <dt class="text-faint text-[10.5px] font-bold !tracking-[0.08em] uppercase">Project</dt>
             <dd class="text-fg text-13 mx-0 mt-2 mb-0 leading-[1.45]">
               QSP — Quadratic Sieve Portable
             </dd>
           </div>
-          <div class="min-w-0">
+          <div>
             <dt class="text-faint text-[10.5px] font-bold !tracking-[0.08em] uppercase">
               Baseline
             </dt>
             <dd class="text-fg text-13 mx-0 mt-2 mb-0 leading-[1.45]">Spec v3 (48d sweep)</dd>
           </div>
-          <div class="min-w-0">
+          <div>
             <dt class="text-faint text-[10.5px] font-bold !tracking-[0.08em] uppercase">Status</dt>
             <dd class="text-fg text-13 mx-0 mt-2 mb-0 leading-[1.45]">
               Working outline · Dec 2026
@@ -136,55 +110,29 @@
         <summary class="text-dim text-12 cursor-pointer font-bold !tracking-[0.06em] uppercase">
           Contents
         </summary>
-        <ol class="m-0 mt-6 flex list-none flex-col gap-2 p-0">
+        <ol
+          class="**:[&>a]:!text-dim **:[&>a]:hover:!text-accent **:[&>a]:hover:border-l-accent **:[&>a]:hover:bg-accent-soft m-0 mt-6 flex list-none flex-col gap-2 p-0 **:[&>a]:block **:[&>a]:rounded-r-[6px] **:[&>a]:border-l-2 **:[&>a]:border-l-transparent **:[&>a]:px-10 **:[&>a]:py-5 **:[&>a]:text-[12.5px] **:[&>a]:leading-[1.4] **:[&>a]:no-underline"
+        >
           <li>
-            <a
-              href="#abstract"
-              class="!text-dim hover:!text-accent hover:border-l-accent hover:bg-accent-soft block rounded-r-[6px] border-l-2 border-l-transparent px-10 py-5 text-[12.5px] leading-[1.4] no-underline"
-              >Abstract</a
-            >
+            <a href="#abstract">Abstract</a>
           </li>
           <li>
-            <a
-              href="#s1"
-              class="!text-dim hover:!text-accent hover:border-l-accent hover:bg-accent-soft block rounded-r-[6px] border-l-2 border-l-transparent px-10 py-5 text-[12.5px] leading-[1.4] no-underline"
-              >1. Introduction &amp; Motivation</a
-            >
+            <a href="#s1">1. Introduction &amp; Motivation</a>
           </li>
           <li>
-            <a
-              href="#s2"
-              class="!text-dim hover:!text-accent hover:border-l-accent hover:bg-accent-soft block rounded-r-[6px] border-l-2 border-l-transparent px-10 py-5 text-[12.5px] leading-[1.4] no-underline"
-              >2. Methodology: Agentic Algorithm Adaptation</a
-            >
+            <a href="#s2">2. Methodology: Agentic Algorithm Adaptation</a>
           </li>
           <li>
-            <a
-              href="#s3"
-              class="!text-dim hover:!text-accent hover:border-l-accent hover:bg-accent-soft block rounded-r-[6px] border-l-2 border-l-transparent px-10 py-5 text-[12.5px] leading-[1.4] no-underline"
-              >3. Verification: Agentic Testing &amp; Exact Parity</a
-            >
+            <a href="#s3">3. Verification: Agentic Testing &amp; Exact Parity</a>
           </li>
           <li>
-            <a
-              href="#s4"
-              class="!text-dim hover:!text-accent hover:border-l-accent hover:bg-accent-soft block rounded-r-[6px] border-l-2 border-l-transparent px-10 py-5 text-[12.5px] leading-[1.4] no-underline"
-              >4. Key Findings &amp; Runtime Takeaways</a
-            >
+            <a href="#s4">4. Key Findings &amp; Runtime Takeaways</a>
           </li>
           <li>
-            <a
-              href="#s5"
-              class="!text-dim hover:!text-accent hover:border-l-accent hover:bg-accent-soft block rounded-r-[6px] border-l-2 border-l-transparent px-10 py-5 text-[12.5px] leading-[1.4] no-underline"
-              >5. Scope, Limitations &amp; Roadmap</a
-            >
+            <a href="#s5">5. Scope, Limitations &amp; Roadmap</a>
           </li>
           <li>
-            <a
-              href="#s6"
-              class="!text-dim hover:!text-accent hover:border-l-accent hover:bg-accent-soft block rounded-r-[6px] border-l-2 border-l-transparent px-10 py-5 text-[12.5px] leading-[1.4] no-underline"
-              >6. References &amp; Companion Artifacts</a
-            >
+            <a href="#s6">6. References &amp; Companion Artifacts</a>
           </li>
         </ol>
       </details>
@@ -233,12 +181,12 @@
           <span class="text-accent flex-none tabular-nums">1.1</span>The Problem with Language
           Benchmarks
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24">
-          <li class="my-3">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+          <li>
             Why typical cross-language benchmarks are hard to trust: divergent algorithms, shortcuts
             and toy loops.
           </li>
-          <li class="my-3">What a controlled, identical-algorithm comparison requires.</li>
+          <li>What a controlled, identical-algorithm comparison requires.</li>
         </ul>
         <h3
           id="s1-2"
@@ -247,8 +195,8 @@
           <span class="text-accent flex-none tabular-nums">1.2</span>Why Integer Factorization
           (SIQS)
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24">
-          <li class="my-3">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+          <li>
             Why Quadratic Sieve is a strong stress test: memory-bandwidth sieving, big-integer
             arithmetic, modular math and GF(2) linear algebra.
           </li>
@@ -276,10 +224,8 @@
           <span class="text-accent flex-none tabular-nums">2.1</span>Spec-First Architecture (Spec
           v3)
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24">
-          <li class="my-3">
-            Spec-first architecture built on Spec v3 as the single source of truth.
-          </li>
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+          <li>Spec-first architecture built on Spec v3 as the single source of truth.</li>
         </ul>
         <h3
           id="s2-2"
@@ -288,10 +234,8 @@
           <span class="text-accent flex-none tabular-nums">2.2</span>Multi-Runtime Porting in
           Lockstep
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24">
-          <li class="my-3">
-            Keeping 33 runtimes across C, Rust, C#, Go, JS and Python evolving in lockstep.
-          </li>
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+          <li>Keeping 33 runtimes across C, Rust, C#, Go, JS and Python evolving in lockstep.</li>
         </ul>
         <h3
           id="s2-3"
@@ -299,8 +243,8 @@
         >
           <span class="text-accent flex-none tabular-nums">2.3</span>Guardrails Against Drift
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24">
-          <li class="my-3">Separating algorithmic upgrades from runtime-specific tuning.</li>
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+          <li>Separating algorithmic upgrades from runtime-specific tuning.</li>
         </ul>
       </section>
 
@@ -324,8 +268,8 @@
         >
           <span class="text-accent flex-none tabular-nums">3.1</span>Two-Layer Conformance (44/44)
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24">
-          <li class="my-3">Layer one: 44/44 correctness conformance for every runtime.</li>
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+          <li>Layer one: 44/44 correctness conformance for every runtime.</li>
         </ul>
         <h3
           id="s3-2"
@@ -333,12 +277,12 @@
         >
           <span class="text-accent flex-none tabular-nums">3.2</span>The 7-Counter Parity Contract
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24">
-          <li class="my-3">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+          <li>
             Layer two: 7-counter parity (factor base, polynomials, sieve hits, relations, matrix
             work).
           </li>
-          <li class="my-3">Turning "it passes" into a deterministic contract.</li>
+          <li>Turning "it passes" into a deterministic contract.</li>
         </ul>
         <div
           class="border-line bg-elev text-dim text-13 mt-18 mb-4 rounded-[6px] border border-dashed px-16 py-18 text-center leading-[1.5] print:break-inside-avoid"
@@ -370,12 +314,12 @@
           <span class="text-accent flex-none tabular-nums">4.1</span>Cross-Family &amp;
           Within-Family Spread
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24">
-          <li class="my-3">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+          <li>
             Highlights from the current sweep: fastest runtimes, family spreads and within-family
             compiler/runtime differences.
           </li>
-          <li class="my-3">
+          <li>
             What the results tell engineering teams about compiled vs. JIT vs. interpreted
             CPU/memory-bound workloads.
           </li>
@@ -386,10 +330,8 @@
         >
           <span class="text-accent flex-none tabular-nums">4.2</span>Stage-Level Bottlenecks
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24">
-          <li class="my-3">
-            Stage bottlenecks: which stage of the algorithm dominates for each language.
-          </li>
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+          <li>Stage bottlenecks: which stage of the algorithm dominates for each language.</li>
         </ul>
         <h3
           id="s4-3"
@@ -398,8 +340,8 @@
           <span class="text-accent flex-none tabular-nums">4.3</span>What This Study Does — and Does
           Not — Measure
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24">
-          <li class="my-3">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+          <li>
             What is intentionally out of scope: startup-only scripts, I/O and multi-threading.
           </li>
         </ul>
@@ -432,8 +374,8 @@
         >
           <span class="text-accent flex-none tabular-nums">5.1</span>Current Experimental Scope
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24">
-          <li class="my-3">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+          <li>
             Current scope: single-threaded Spec v3 up to 48 digits, controlled hardware and
             trimmed-tier timing.
           </li>
@@ -445,9 +387,9 @@
           <span class="text-accent flex-none tabular-nums">5.2</span>Planned Phases: Multi-Threading
           &amp; Beyond 60 Digits
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24">
-          <li class="my-3">Multi-threaded SIQS across all 6 families with an ST/MT comparison.</li>
-          <li class="my-3">2-large-prime, ECM and Block Lanczos.</li>
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+          <li>Multi-threaded SIQS across all 6 families with an ST/MT comparison.</li>
+          <li>2-large-prime, ECM and Block Lanczos.</li>
         </ul>
       </section>
 
@@ -465,22 +407,24 @@
           <span class="text-accent flex-none tabular-nums">6.</span>References &amp; Companion
           Artifacts
         </h2>
-        <ol class="text-dim m-0 flex list-none flex-col gap-8 p-0 text-[14.5px]">
-          <li class="grid grid-cols-[34px_1fr] gap-4">
+        <ol
+          class="text-dim m-0 flex list-none flex-col gap-8 p-0 text-[14.5px] *:grid *:grid-cols-[34px_1fr] *:gap-4"
+        >
+          <li>
             <span class="text-faint font-mono">[1]</span>
             <span
               ><RouterLink to="/" class="text-accent font-semibold">Home</RouterLink> — results,
               leaderboard and performance charts.</span
             >
           </li>
-          <li class="grid grid-cols-[34px_1fr] gap-4">
+          <li>
             <span class="text-faint font-mono">[2]</span>
             <span
               ><RouterLink to="/algorithm" class="text-accent font-semibold">Algorithm</RouterLink>
               — the full walkthrough of the Quadratic Sieve.</span
             >
           </li>
-          <li class="grid grid-cols-[34px_1fr] gap-4">
+          <li>
             <span class="text-faint font-mono">[3]</span>
             <span
               ><RouterLink to="/log" class="text-accent font-semibold">Logs</RouterLink> — the
