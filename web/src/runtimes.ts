@@ -143,45 +143,74 @@ export function langLabel(name: string): string {
   return langMeta(name).label;
 }
 
-// --- colours: one hue family per language, one shade per variant ------------------------------
-// Each language family owns a hue (FAMILY_HUES below); styles/palette.css holds the theme-specific lightness /
-// chroma endpoints of each family's ramp (--fam-<family>-l-lo/-hi, --fam-<family>-c-lo/-hi). A family's headline target gets the
-// family's signature shade (mid lightness, base hue) only when the family has one runtime.
-// Otherwise every member, headline included, takes an even step along the family's lightness
-// ramp in registration order, from dark to light, with a small analogous hue micro-shift.
-// Assigning by list position keeps neighbours from jumping light and dark. Shades are derived from the registered members of
-// the family, so added variants (c-simd, go-mt, ...) or removed ones (c-musl, ...) are re-spaced
-// automatically instead of falling back to a shared or gray colour. Colours are CSS expressions, so
-// they follow the light / dark theme without redraw logic.
-interface FamilyHue {
-  key: string;
-  hue: number;
+// --- colours: one brand colour per language, one fixed colour per variant -----------------------
+// Each language family has a brand colour taken from its logo / branding (FAMILY_BRAND below).
+// Each registered variant has a fixed hex colour, committed in VARIANT_COLORS: the family's brand
+// HSL plus a hue offset within +/-10 and a saturation offset within +/-5, both drawn once from a
+// random source when the palette was generated, and a lightness offset scaled from -15 on the
+// first variant of the language to +15 on the last, by rank in the chart order within the family
+// (S and L clamped to 0-100, hue wrapped). Nothing is randomised at runtime, so colours are
+// identical on every page load and build, and the same in the light and dark themes.
+// A family's average series (avg:<family>) uses the family's brand base colour. Family nodes use
+// the colour of the family's representative target (its headline target). A target without a committed colour falls back to its family's brand
+// colour; a family without a brand colour falls back to the accent colour.
+interface FamilyBrand {
+  hex: string;
+  hsl: [number, number, number];
 }
 /**
- * Hue families: bright, distinct colours that still read as a publication palette. Rust red-orange
- * 24, Python green 150, Go cyan 188, C blue 242, C# violet 292, JavaScript magenta 336.
+ * Brand colours: C #A9BACD (K&R cover logo), Rust #F74C00 (Ferris), C# #512BD4 (2023 logo / .NET),
+ * Go #00ADD8 (Go Brand Book "Gopher Blue"), JavaScript #F7DF1E (JS logo), Python #306998 (logo
+ * blue).
  */
-const FAMILY_HUES: Record<string, FamilyHue> = {
-  c: { key: 'c', hue: 242 },
-  rust: { key: 'rust', hue: 24 },
-  csharp: { key: 'csharp', hue: 292 },
-  go: { key: 'go', hue: 188 },
-  js: { key: 'js', hue: 336 },
-  python: { key: 'python', hue: 150 },
+const FAMILY_BRAND: Record<string, FamilyBrand> = {
+  c: { hex: '#A9BACD', hsl: [211.7, 26.5, 73.3] },
+  rust: { hex: '#F74C00', hsl: [18.5, 100, 48.4] },
+  csharp: { hex: '#512BD4', hsl: [253.5, 66.3, 50] },
+  go: { hex: '#00ADD8', hsl: [191.9, 100, 42.4] },
+  js: { hex: '#F7DF1E', hsl: [53.4, 93.1, 54.3] },
+  python: { hex: '#306998', hsl: [207.1, 52, 39.2] },
 };
-/**
- * Spare hues for language families not listed above (e.g. C++, Java), picked by a stable hash of
- * the family name.
- */
-const SPARE_HUES = [340, 120, 10, 225, 70, 165];
 
-function familyHue(family: string): FamilyHue {
-  const known = FAMILY_HUES[family];
-  if (known) return known;
-  let h = 0;
-  for (const ch of family) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return { key: 'x', hue: SPARE_HUES[h % SPARE_HUES.length] };
-}
+/**
+ * Committed variant colours (hue +/-10 and saturation +/-5 drawn once; lightness scaled +/-15 by
+ * rank within the family, of the family brand HSL).
+ */
+const VARIANT_COLORS: Record<string, string> = {
+  'python-3.12': '#1D445F', // python: hsl(204.38, 53.13%, 24.22%), offset -2.7323, +1.1302, -15, rank 1/6
+  'python-3.13': '#225678', // python: hsl(203.76, 55.68%, 30.22%), offset -3.3526, +3.6782, -9, rank 2/6
+  'python-3.14': '#286090', // python: hsl(207.72, 56.41%, 36.22%), offset +0.6034, +4.4061, -3, rank 3/6
+  'python-3.15': '#3766A1', // python: hsl(213.45, 49.33%, 42.22%), offset +6.3373, -2.6661, +3, rank 4/6
+  'python-pypy3': '#3987BD', // python: hsl(204.69, 53.87%, 48.22%), offset -2.4295, +1.8653, +9, rank 5/6
+  'python-numpy': '#508EC5', // python: hsl(208.08, 49.99%, 54.22%), offset +0.9634, -2.0098, +15, rank 6/6
+  'csharp-net8': '#3C2093', // csharp: hsl(254.6, 64.66%, 35%), offset +1.1091, -1.616, -15, rank 1/8
+  'csharp-net9': '#3A26B8', // csharp: hsl(248.17, 65.63%, 43.57%), offset -5.3232, -0.6396, -6.4286, rank 3/8
+  'csharp-net10': '#5338D2', // csharp: hsl(250.44, 63.05%, 52.14%), offset -3.0517, -3.2257, +2.1429, rank 5/8
+  'csharp-net11': '#6D5ADB', // csharp: hsl(248.56, 64.23%, 60.71%), offset -4.9291, -2.0443, +10.7143, rank 7/8
+  'csharp-net8-aot': '#4221A8', // csharp: hsl(254.86, 67.22%, 39.29%), offset +1.3702, +0.9473, -10.7143, rank 2/8
+  'csharp-net9-aot': '#3525CF', // csharp: hsl(245.6, 69.58%, 47.86%), offset -7.8872, +3.3049, -2.1429, rank 4/8
+  'csharp-net10-aot': '#6841DF', // csharp: hsl(254.79, 70.86%, 56.43%), offset +1.3007, +4.5828, +6.4286, rank 6/8
+  'csharp-net11-aot': '#806FDD', // csharp: hsl(249.55, 61.64%, 65%), offset -3.9438, -4.6326, +15, rank 8/8
+  'rust-1.85': '#A75003', // rust: hsl(28.24, 96.03%, 33.43%), offset +9.7777, -3.972, -15, rank 1/4
+  'rust-1.85-native': '#D83705', // rust: hsl(14, 95.2%, 43.43%), offset -4.4626, -4.8032, -5, rank 2/4
+  'rust-1.100': '#FF4412', // rust: hsl(12.81, 100%, 53.43%), offset -5.6561, +3.8953, +5, rank 3/4
+  'rust-1.100-native': '#FB6849', // rust: hsl(10.7, 95.49%, 63.43%), offset -7.7662, -4.5091, +15, rank 4/4
+  'c-gcc14': '#798BB0', // c: hsl(220.23, 25.77%, 58.33%), offset +8.5607, -0.6964, -15, rank 1/3
+  'c-gcc14-native': '#ABBDCB', // c: hsl(206.04, 24.11%, 73.33%), offset -5.6298, -2.362, +0.0, rank 2/3
+  'c-clang': '#D9E2E9', // c: hsl(208.35, 26.76%, 88.33%), offset -3.3132, +0.2881, +15, rank 3/3
+  'go-1.22': '#036789', // go: hsl(195.09, 95.98%, 27.35%), offset +3.1432, -4.015, -15, rank 1/7
+  'go-1.23': '#006BA5', // go: hsl(200.92, 100%, 32.35%), offset +8.9789, +0.0063, -10, rank 2/7
+  'go-1.24': '#0489BA', // go: hsl(196.13, 95.28%, 37.35%), offset +4.1894, -4.7187, -5, rank 3/7
+  'go-1.25': '#0295D6', // go: hsl(198.38, 97.89%, 42.35%), offset +6.4361, -2.1087, +0.0, rank 4/7
+  'go-1.26': '#02E7F0', // go: hsl(182.32, 98.68%, 47.35%), offset -9.6289, -1.3232, +5, rank 5/7
+  'go-1.27': '#11A8FA', // go: hsl(201.12, 95.49%, 52.35%), offset +9.1798, -4.5094, +10, rank 6/7
+  'go-1.27-pgo': '#2AE6FA', // go: hsl(185.7, 95.65%, 57.35%), offset -6.243, -4.3545, +15, rank 7/7
+  'js-node24': '#F6BD1F', // js: hsl(44.2, 91.92%, 54.31%), offset -9.167, -1.2128, +0.0, rank 3/5
+  'js-node20': '#C0BF08', // js: hsl(59.43, 91.91%, 39.31%), offset +6.0682, -1.222, -15, rank 1/5
+  'js-node22': '#E9C106', // js: hsl(49.39, 95.03%, 46.81%), offset -3.9727, +1.8957, -7.5, rank 2/5
+  'js-bun': '#FDCD3E', // js: hsl(45, 97.93%, 61.81%), offset -8.3598, +4.7993, +7.5, rank 4/5
+  'js-deno': '#F7D46B', // js: hsl(45.17, 89.6%, 69.31%), offset -8.1911, -3.5301, +15, rank 5/5
+};
 
 /**
  * Pre-rename keys share the colour of the target they were renamed to.
@@ -194,73 +223,21 @@ const COLOR_ALIASES: Record<string, string> = {
   js: 'js-node24',
 };
 
-const fmt = (x: number, d = 3) => Number(x.toFixed(d)).toString();
-
-/**
- * Max analogous hue micro-shift (degrees) at the ends of a family's ramp.
- */
-const HUE_MICRO_SHIFT = 6;
-
-/**
- * CSS colour for ramp position t in [0, 1] (0 = dark end, 1 = light end) of a family; null t =
- * signature shade.
- */
-function shadeCss(fam: FamilyHue, t: number | null): string {
-  const k = fam.key;
-  if (t == null)
-    return 'oklch(var(--fam-' + k + '-l-mid) var(--fam-' + k + '-c-mid) ' + fam.hue + ')';
-  const L =
-    'calc(var(--fam-' +
-    k +
-    '-l-lo) + (var(--fam-' +
-    k +
-    '-l-hi) - var(--fam-' +
-    k +
-    '-l-lo)) * ' +
-    fmt(t) +
-    ')';
-  const C =
-    'calc(var(--fam-' +
-    k +
-    '-c-lo) + (var(--fam-' +
-    k +
-    '-c-hi) - var(--fam-' +
-    k +
-    '-c-lo)) * ' +
-    fmt(t) +
-    ')';
-  const hueShift = (t - 0.5) * 2 * HUE_MICRO_SHIFT;
-  return 'oklch(' + L + ' ' + C + ' ' + fmt(fam.hue + hueShift, 1) + ')';
+function brandFor(family: string): string {
+  return FAMILY_BRAND[family]?.hex ?? 'var(--accent)';
 }
 
-/**
- * Shade for one target: its place in the family's registration order, spread evenly from the dark
- * end of the ramp to the light end. The headline is not pulled out to a middle shade, so the
- * sequence a reader sees does not jump back and forth in lightness.
- */
-function shadeFor(known: string[], name: string): string {
+function variantColor(name: string): string {
   const target = COLOR_ALIASES[name] ?? name;
-  const family = langMeta(target).family;
-  const members = familyMembers(known, family).map((n) => COLOR_ALIASES[n] ?? n);
-  const uniq = [...new Set(members)];
-  if (!uniq.includes(target)) uniq.push(target);
-  const fam = familyHue(family);
-  if (uniq.length <= 1) return shadeCss(fam, null);
-  const i = Math.max(0, uniq.indexOf(target));
-  return shadeCss(fam, i / (uniq.length - 1));
+  return VARIANT_COLORS[target] ?? brandFor(langMeta(target).family);
 }
 
-export function colorFor(names: string[], name: string): string {
-  const known = [
-    ...new Set([...Object.keys(registry.value), ...names.filter((n) => !isAvgKey(n))]),
-  ];
+export function colorFor(_names: string[], name: string): string {
   if (isAvgKey(name)) {
-    const family = avgFamily(name);
-    const rep = familyRepresentative(known, family);
-    if (rep) return shadeFor(known, rep);
-    return shadeCss(familyHue(family), null);
+    // The Avg series of a language uses the language's brand base colour.
+    return brandFor(avgFamily(name));
   }
-  return shadeFor(known, name);
+  return variantColor(name);
 }
 
 // --- synthetic family-average series (Avg view) ------------------------------------------------
