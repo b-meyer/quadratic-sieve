@@ -1,16 +1,38 @@
+/*
+ * Tailwind theme tokens. Colours point at the runtime palette in palette.css (which flips with
+ * [data-theme]), so utilities such as `bg-panel`, `text-dim` and `border-soft` follow the theme.
+ * Spacing is pixel-literal (p-20 = 20px) and text-N is a pixel size, as in the site template.
+ */
 @theme inline {
-  --color-brand: #2563eb;
+  --color-bg: var(--bg);
+  --color-elev: var(--bg-elev);
+  --color-elev-2: var(--bg-elev-2);
+  --color-panel: var(--panel);
+  --color-line: var(--border);
+  --color-line-soft: var(--border-soft);
+  --color-fg: var(--text);
+  --color-dim: var(--text-dim);
+  --color-faint: var(--text-faint);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-pass: var(--pass);
+  --color-fail: var(--fail);
+  --color-xfail: var(--xfail);
+  --color-timeout: var(--timeout);
 
-  /* Pixel-literal scale: p-20 = 20px, text-32 = 32px. */
+  /* Pixel-literal scale: p-20 = 20px, text-14 = 14px. */
   --spacing: 1px;
   --text-*: initial;
-  --text-12: 12px;
-  --text-14: 14px;
-  --text-16: 16px;
-  --text-20: 20px;
-  --text-24: 24px;
-  --text-32: 32px;
-  --text-48: 48px;
+  --text-12: var(--fs-12);
+  --text-13: var(--fs-13);
+  --text-14: var(--fs-14);
+  --text-16: var(--fs-16);
+  --text-18: var(--fs-18);
+  --text-22: var(--fs-22);
+  --text-28: var(--fs-28);
+  --text-36: var(--fs-36);
 
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: var(--font-sans);
+  --font-serif: var(--font-serif);
+  --font-mono: var(--font-mono);
 }
