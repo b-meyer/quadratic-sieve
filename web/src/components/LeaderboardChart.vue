@@ -348,8 +348,8 @@ function tip(r: Row): string {
           <template v-if="r.value != null">
             <b class="font-bold">{{ fmtAuto(r.value) }}</b
             ><span
-              class="text-12 min-w-52 text-right"
-              :class="i === 0 ? 'text-pass font-bold' : 'text-dim'"
+              class="min-w-52 text-right"
+              :class="i === 0 ? 'text-11 text-pass mr-4 font-bold' : 'text-12 text-dim'"
               >{{ fmtRatio(r.ratio!) }}</span
             >
           </template>

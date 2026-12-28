@@ -550,7 +550,7 @@ const calloutTagColor: Record<string, string> = {
     <div
       v-else
       ref="scrolly"
-      class="relative grid grid-cols-[minmax(270px,30%)_minmax(0,1fr)] gap-22 pt-10 [--stage-top:calc(var(--nav-h)+var(--bar-h)+10px)] max-[821px]:grid-cols-1"
+      class="relative grid grid-cols-[minmax(270px,30%)_minmax(0,1fr)] gap-22 pt-10 [--stage-top:calc(var(--nav-h)+var(--bar-h)+10px)]"
     >
       <div class="flex flex-col">
         <section

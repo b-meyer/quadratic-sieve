@@ -36,11 +36,7 @@ const onVariants = () => String(route.name).startsWith('/variants');
       >) · <code class="text-fg">metrics/sweep-quick.json</code> (<code class="text-fg"
         >core/sweep.py --quick --record</code
       >) ·
-      <a
-        :href="FULL_DATASET_URL"
-        download="qsp-dataset-full.json"
-        class="underline underline-offset-2"
-        rel="noopener"
+      <a :href="FULL_DATASET_URL" download="qsp-dataset-full.json" rel="noopener"
         >Download full dataset</a
       >
     </p>
@@ -49,11 +45,7 @@ const onVariants = () => String(route.name).startsWith('/variants');
       class="detail:hidden m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
     >
       <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
-      <a
-        :href="FULL_DATASET_URL"
-        download="qsp-dataset-full.json"
-        class="underline underline-offset-2"
-        rel="noopener"
+      <a :href="FULL_DATASET_URL" download="qsp-dataset-full.json" rel="noopener"
         >Download full dataset</a
       >
     </p>
