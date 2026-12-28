@@ -25,8 +25,8 @@ const dark = useMode('dark');
 const detailed = useMode('detailed');
 
 /**
- * Refresh re-validates the data bundle on the current site. The data layer is not ported to _web
- * yet, so the button is kept as shell chrome and does nothing until it is.
+ * Home data is compiled in at build time with no runtime bundle fetch, so Refresh is kept as header
+ * chrome matching the original site and does nothing.
  */
 function refresh() {}
 

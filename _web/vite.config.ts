@@ -1,10 +1,73 @@
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { ssgPlugin } from '@quickwire/qssg/vite';
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
-import { defineConfig } from 'vite-plus';
+import { defineConfig, type Plugin } from 'vite-plus';
 import VueRouter from 'vue-router/vite';
+import { buildBundles, etagOf, FULL_DATASET_NAME } from './scripts/data-bundles.ts';
 import { SITE } from './src/site';
+
+const METRIC_NAMES = ['runs', 'sweep', 'sweep-quick', 'traces', 'changelog'];
+const HOME_DATA_VIRTUAL_ID = 'virtual:qsp-home-data';
+const HOME_DATA_RESOLVED_ID = '\0' + HOME_DATA_VIRTUAL_ID;
+
+/**
+ * Compiles the slim Home dataset (runs, sweep, sweep-quick) into the Home JS chunk via
+ * `virtual:qsp-home-data`, and serves/emits `/data/qsp-dataset-full.json` for the footer download.
+ * No runtime UI bundle JSON is emitted or fetched.
+ */
+function qspMetrics(): Plugin {
+  let ssr = false;
+  const metricsDir = fileURLToPath(new URL('../metrics', import.meta.url));
+  let cache: { stamp: string; ui: string; full: string } | null = null;
+
+  function render(): { ui: string; full: string } {
+    const stamp = METRIC_NAMES.map((n) => {
+      const p = join(metricsDir, `${n}.json`);
+      return existsSync(p) ? String(statSync(p).mtimeMs) : '-';
+    }).join('|');
+    if (!cache || cache.stamp !== stamp) cache = { stamp, ...buildBundles(metricsDir) };
+    return cache;
+  }
+
+  return {
+    name: 'qsp-metrics',
+    configResolved(config) {
+      ssr = !!config.build.ssr;
+    },
+    resolveId(id) {
+      if (id === HOME_DATA_VIRTUAL_ID) return HOME_DATA_RESOLVED_ID;
+      return null;
+    },
+    load(id) {
+      if (id !== HOME_DATA_RESOLVED_ID) return null;
+      return `export default ${render().ui};`;
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = req.url?.split('?')[0] ?? '';
+        if (path !== `/data/${FULL_DATASET_NAME}`) return next();
+        const body = render().full;
+        const etag = etagOf(body);
+        res.setHeader('ETag', etag);
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Content-Type', 'application/json');
+        if (req.headers['if-none-match'] === etag) {
+          res.statusCode = 304;
+          return res.end();
+        }
+        res.end(body);
+      });
+    },
+    generateBundle() {
+      if (ssr) return;
+      const { full } = render();
+      this.emitFile({ type: 'asset', fileName: `data/${FULL_DATASET_NAME}`, source: full });
+    },
+  };
+}
 
 // Shared lint + fmt ignore set (mirrors the SAS.Website baseline).
 const IGNORE_PATTERNS = [
@@ -76,6 +139,17 @@ export default defineConfig({
       'no-inline-comments': 'off',
       'no-warning-comments': 'off',
       'import/no-unassigned-import': ['error', { allow: ['**/*.css', '**/*.scss'] }],
+      // Ported Home dashboard chart/data code predates the template's lint baseline (mirrors web/vite.config.ts).
+      'unicorn/no-array-sort': 'off',
+      'unicorn/no-array-reverse': 'off',
+      'unicorn/no-new-array': 'off',
+      'unicorn/consistent-function-scoping': 'off',
+      'eslint/no-shadow': 'off',
+      'oxc/no-map-spread': 'off',
+      'oxc/no-accumulating-spread': 'off',
+      'oxc/erasing-op': 'off',
+      'typescript/no-unsafe-type-assertion': 'off',
+      'typescript/no-unnecessary-type-conversion': 'off',
     },
   },
   // @quickwire/qssg: ssgPlugin wires the @unhead/vue/vite plugin + the SSG build (async script,
@@ -85,6 +159,7 @@ export default defineConfig({
     VueRouter({ dts: 'src/route-map.d.ts' }),
     vue(),
     tailwindcss(),
+    qspMetrics(),
     ...ssgPlugin({ build: { hostname: SITE.url } }),
   ],
   resolve: {

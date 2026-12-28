@@ -1,0 +1,942 @@
+/* Ported from original web/src/pages/index.vue, its chart/table components, and base.css, scoped under .home. */
+:where(.home) {
+  /* Bridge _web @theme tokens to the original web/ variable names used by Home components. */
+  --bg: var(--color-bg);
+  --bg-elev: var(--color-elev);
+  --bg-elev-2: var(--color-elev-2);
+  --panel: var(--color-panel);
+  --border: var(--color-line);
+  --border-soft: var(--color-line-soft);
+  --text: var(--color-fg);
+  --text-dim: var(--color-dim);
+  --text-faint: var(--color-faint);
+  --accent: var(--color-accent);
+  --accent-soft: var(--color-accent-soft);
+  --on-accent: var(--color-on-accent);
+  --grid: var(--color-grid);
+  --pass: var(--color-pass);
+  --pass-bg: var(--color-pass-bg);
+  --fail: var(--color-fail);
+  --fail-bg: var(--color-fail-bg);
+  --xfail: var(--color-xfail);
+  --xfail-bg: var(--color-xfail-bg);
+  --timeout: var(--color-timeout);
+  --timeout-bg: var(--color-timeout-bg);
+  --c1: var(--color-c1);
+  --c2: var(--color-c2);
+  --c3: var(--color-c3);
+  --c4: var(--color-c4);
+  --c5: var(--color-c5);
+  --c6: var(--color-c6);
+  --c7: var(--color-c7);
+  --c8: var(--color-c8);
+  --fs-12: var(--text-12);
+  --fs-13: var(--text-13);
+  --fs-14: var(--text-14);
+  --fs-16: var(--text-16);
+  --fs-18: var(--text-18);
+  --fs-22: var(--text-22);
+  --fs-28: var(--text-28);
+  --fs-36: var(--text-36);
+
+  /* Shared original base.css defaults scoped to Home. */
+  .mono {
+    font-family: var(--font-mono);
+  }
+  button {
+    font-family: inherit;
+    cursor: pointer;
+    color: var(--text);
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    padding: 6px 12px;
+    font-size: var(--fs-13);
+    transition:
+      background 0.12s,
+      border-color 0.12s,
+      color 0.12s;
+  }
+  button:hover {
+    border-color: var(--text-faint);
+  }
+  button.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  button:disabled:hover {
+    border-color: var(--border);
+  }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+  }
+  select,
+  input[type='text'],
+  input[type='search'] {
+    font-family: inherit;
+    font-size: var(--fs-13);
+    color: var(--text);
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    padding: 6px 10px;
+  }
+  select:focus-visible,
+  input:focus-visible {
+    border-color: var(--accent);
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    padding: 20px;
+  }
+  .card-title {
+    font-size: var(--fs-16);
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+  .card-sub {
+    color: var(--text-dim);
+    font-size: var(--fs-13);
+    margin-bottom: 16px;
+  }
+  .row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .spacer {
+    flex: 1 1 auto;
+  }
+  .controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .control-group {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+  }
+  .control-group button {
+    border: none;
+    border-radius: 0;
+    background: var(--bg-elev);
+  }
+  .control-group button + button {
+    border-left: 1px solid var(--border);
+  }
+  .label {
+    font-size: var(--fs-12);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-faint);
+    font-weight: 600;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 52px;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    font-size: var(--fs-12);
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    font-family: var(--font-mono);
+  }
+  .badge.PASS,
+  .badge.XPASS {
+    color: var(--pass);
+    background: var(--pass-bg);
+  }
+  .badge.FAIL {
+    color: var(--fail);
+    background: var(--fail-bg);
+  }
+  .badge.XFAIL {
+    color: var(--xfail);
+    background: var(--xfail-bg);
+  }
+  .badge.TIMEOUT {
+    color: var(--timeout);
+    background: var(--timeout-bg);
+  }
+  .badge.none {
+    color: var(--text-faint);
+    background: var(--bg-elev-2);
+  }
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: var(--fs-13);
+  }
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg-elev);
+    text-align: left;
+    font-weight: 600;
+    color: var(--text-dim);
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    user-select: none;
+  }
+  thead th.sortable {
+    cursor: pointer;
+  }
+  thead th.sortable:hover {
+    color: var(--text);
+  }
+  tbody td {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  tbody tr:hover {
+    background: var(--bg-elev);
+  }
+  .num {
+    text-align: right;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .scroll-x {
+    overflow-x: auto;
+  }
+  .table-wrap {
+    max-height: 560px;
+    overflow: auto;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-panel);
+  }
+  .chart-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    overflow: visible;
+  }
+  .axis-line {
+    stroke: var(--border);
+    stroke-width: 1;
+  }
+  .grid-line {
+    stroke: var(--grid);
+    stroke-width: 1;
+  }
+  .axis-text {
+    fill: var(--text-faint);
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+  }
+  .axis-title {
+    fill: var(--text-dim);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .legend {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-12);
+    color: var(--text-dim);
+    cursor: pointer;
+    user-select: none;
+  }
+  .tooltip {
+    position: fixed;
+    pointer-events: none;
+    z-index: 50;
+    background: var(--bg-elev-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    padding: 8px 10px;
+    font-size: var(--fs-12);
+    box-shadow: var(--shadow-pop);
+    max-width: 280px;
+  }
+  .tooltip .t-title {
+    font-weight: 650;
+    margin-bottom: 2px;
+  }
+  .tooltip .t-row {
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+  }
+  .empty {
+    color: var(--text-faint);
+    font-size: var(--fs-13);
+    padding: 24px;
+    text-align: center;
+  }
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 8px;
+    border-radius: var(--radius-pill);
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+    background: var(--bg-elev-2);
+    color: var(--text-dim);
+    border: 1px solid var(--border-soft);
+  }
+  .chip.accent {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: transparent;
+  }
+  .chip.pass {
+    background: var(--pass-bg);
+    color: var(--pass);
+    border-color: transparent;
+  }
+  .chip.fail {
+    background: var(--fail-bg);
+    color: var(--fail);
+    border-color: transparent;
+  }
+  .chip.warn {
+    background: var(--xfail-bg);
+    color: var(--xfail);
+    border-color: transparent;
+  }
+  .chip.cut {
+    text-decoration: line-through;
+    opacity: 0.7;
+    background: var(--fail-bg);
+    color: var(--fail);
+    border-color: transparent;
+  }
+}
+
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+
+  /* --- pages/index.vue --- */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--text-dim);
+  }
+  button.pill {
+    cursor: pointer;
+  }
+  .pill.ok {
+    color: var(--pass);
+    background: var(--pass-bg);
+    border-color: transparent;
+  }
+  .pill.bad {
+    color: var(--fail);
+    background: var(--fail-bg);
+    border-color: transparent;
+  }
+  .pill.warn {
+    color: var(--xfail);
+    background: var(--xfail-bg);
+    border-color: transparent;
+  }
+  /* Detailed-mode controls slotted into existing header rows: never change row height. */
+  .title-row {
+    min-height: 32px;
+    flex-wrap: nowrap;
+  }
+  .inline-controls {
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .inline-controls .label {
+    font-size: 11px;
+    font-weight: 650;
+    color: var(--text-dim);
+  }
+  .inline-controls .control-group button {
+    padding: 3px 10px;
+    font-size: 12.5px;
+  }
+  .inline-controls .source-switch {
+    border-color: var(--accent);
+  }
+  .kpi-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .kpi-meta {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .kpi.linked {
+    cursor: pointer;
+  }
+  .kpi.linked:hover {
+    border-color: var(--accent);
+  }
+  @media (max-width: 900px) {
+    .title-row {
+      flex-wrap: wrap;
+    }
+  }
+  .detail-section {
+    scroll-margin-top: calc(var(--nav-h, 0px) + 80px);
+  }
+  .detail-section > .card-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 0;
+    font-size: 18px;
+  }
+  .detail-section > .card-sub {
+    margin: 4px 0 12px;
+    color: var(--text-dim);
+  }
+  .detail-section .embedded h1 {
+    display: none;
+  }
+
+  .hero {
+    padding: 28px 4px 6px;
+  }
+  .hero h1 {
+    margin: 0 0 12px;
+    font-size: clamp(28px, 4.2vw, 42px);
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+  }
+  .lede {
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.55;
+    color: var(--text-dim);
+  }
+
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .kpi-label {
+    font-size: 12px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+  }
+  .kpi-value {
+    font-size: 22px;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  .kpi-value.good {
+    color: var(--pass);
+  }
+  .kpi {
+    min-height: 128px;
+  }
+  .kpi-note {
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-dim);
+    min-height: calc(2 * 1.45em);
+  }
+
+  .board h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .board .card-sub {
+    margin-top: 4px;
+  }
+
+  .charts-head,
+  .view-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .charts h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .view-row {
+    margin-top: 12px;
+  }
+  .view-row .label {
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--text-dim);
+  }
+  .view-caption {
+    font-size: 12.5px;
+    color: var(--text-dim);
+  }
+  .embedded {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .embedded > .card,
+  .embedded > * > .card {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    border-radius: 0;
+  }
+
+  @media (max-width: 900px) {
+    .kpis {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 640px) {
+    .kpis {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* --- ConformanceMatrix.vue --- */
+  .matrix {
+    display: grid;
+    gap: 3px;
+    min-width: max-content;
+    align-items: stretch;
+  }
+  .m-corner {
+    position: sticky;
+    left: 0;
+    background: var(--panel);
+    z-index: 2;
+  }
+  .m-colhead {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    font-size: 10px;
+    color: var(--text-faint);
+    font-family: var(--font-mono);
+    height: 96px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding-bottom: 4px;
+  }
+  .m-colhead-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-height: 92px;
+  }
+  .m-rowhead {
+    position: sticky;
+    left: 0;
+    background: var(--panel);
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    font-size: 12px;
+    padding-right: 8px;
+  }
+  .m-cell {
+    min-width: 16px;
+    height: 22px;
+    border-radius: 4px;
+    background: var(--bg-elev-2);
+    cursor: default;
+  }
+  .m-cell.PASS {
+    background: var(--pass);
+  }
+  .m-cell.XFAIL {
+    background: var(--xfail);
+  }
+  .m-cell.FAIL {
+    background: var(--fail);
+  }
+  .m-cell.TIMEOUT {
+    background: var(--timeout);
+  }
+  .m-cell.none {
+    background: var(--bg-elev-2);
+  }
+  .dot.bg-PASS,
+  .dot.bg-XPASS {
+    background: var(--pass);
+  }
+  .dot.bg-XFAIL {
+    background: var(--xfail);
+  }
+  .dot.bg-FAIL {
+    background: var(--fail);
+  }
+  .dot.bg-TIMEOUT {
+    background: var(--timeout);
+  }
+
+  /* --- LeaderboardChart.vue --- */
+  /* One subtitle line in both modes, so switching Simple/Detailed never changes the height. */
+  .lb-line {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  @media (max-width: 900px) {
+    .lb-line {
+      white-space: normal;
+    }
+  }
+  .lb-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  /* Controls stay in the layout (invisible) while hidden so toggling them never changes the header
+     height; compact padding keeps them no taller than the title + subtitle block. */
+  .lb-head {
+    align-items: center;
+  }
+  .lb-head .controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  .lb-head .controls.controls-hidden {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .lb-head .controls button {
+    padding-top: 3px;
+    padding-bottom: 3px;
+    font-size: 12.5px;
+  }
+  @media (max-width: 900px) {
+    .lb-head .controls {
+      flex-wrap: wrap;
+    }
+    .lb-head .controls.controls-hidden {
+      display: none;
+    }
+  }
+  .lb-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .lb-row {
+    display: grid;
+    grid-template-columns: 22px minmax(120px, 190px) 1fr minmax(150px, auto);
+    grid-template-rows: auto auto;
+    column-gap: 12px;
+    align-items: center;
+    padding: 5px 8px;
+    border-radius: var(--radius-control);
+    cursor: default;
+  }
+  .lb-row:hover {
+    background: var(--bg-elev);
+  }
+  .lb-rank {
+    grid-row: 1 / 3;
+    color: var(--text-faint);
+    font-size: 12px;
+    text-align: right;
+  }
+  .lb-name {
+    grid-row: 1 / 3;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lb-track {
+    position: relative;
+    height: 18px;
+    border-radius: 6px;
+    background: var(--bg-elev-2);
+    overflow: hidden;
+  }
+  .lb-bar {
+    display: block;
+    height: 100%;
+    border-radius: 6px;
+    transition: width 0.25s ease;
+    opacity: 0.9;
+  }
+  .lb-val {
+    display: flex;
+    justify-content: flex-end;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .lb-val b {
+    font-weight: 700;
+  }
+  .lb-mult {
+    min-width: 52px;
+    text-align: right;
+    color: var(--text-dim);
+    font-size: 12px;
+  }
+  .lb-mult.lead {
+    color: var(--pass);
+    font-weight: 700;
+  }
+  .lb-none {
+    color: var(--text-faint);
+  }
+  .lb-sub {
+    grid-column: 4;
+    text-align: right;
+    font-size: 10.5px;
+    color: var(--text-faint);
+    white-space: nowrap;
+  }
+  @media (max-width: 720px) {
+    .lb-row {
+      grid-template-columns: 18px 1fr auto;
+    }
+    .lb-name {
+      grid-row: 1;
+      grid-column: 2;
+    }
+    .lb-val {
+      grid-row: 1;
+      grid-column: 3;
+    }
+    .lb-track {
+      grid-row: 2;
+      grid-column: 2 / 4;
+    }
+    .lb-sub {
+      grid-row: 3;
+      grid-column: 2 / 4;
+    }
+  }
+
+  /* --- StageBreakdownCard.vue --- */
+  .st-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .st-rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--st-gap, 10px);
+  }
+  .st-row {
+    display: grid;
+    grid-template-columns: minmax(110px, 170px) 1fr minmax(84px, auto);
+    gap: 10px;
+    align-items: center;
+  }
+  .st-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--st-font, 12.5px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .st-bar {
+    display: flex;
+    height: var(--st-bar-h, 24px);
+    transition: height 0.2s ease;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--bg-elev-2);
+  }
+  .st-seg {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    transition: width 0.25s ease;
+  }
+  .st-seg + .st-seg {
+    box-shadow: inset 1px 0 0 var(--panel);
+  }
+  .st-in {
+    font-size: var(--st-in-font, 10.5px);
+    font-weight: 700;
+    color: #fff;
+    font-family: var(--font-mono);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    white-space: nowrap;
+  }
+  .st-total {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+  .st-total b {
+    font-size: var(--st-font, 12.5px);
+  }
+  .st-bn {
+    font-size: 10.5px;
+    color: var(--text-faint);
+    white-space: nowrap;
+  }
+  @media (max-width: 560px) {
+    .st-row {
+      grid-template-columns: 1fr auto;
+    }
+    .st-bar {
+      grid-column: 1 / 3;
+    }
+  }
+
+  /* Controls stay in the layout (invisible) while hidden so toggling them never changes the header
+     height on desktop. */
+  .controls-hidden {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  @media (max-width: 900px) {
+    .controls-hidden {
+      display: none;
+    }
+  }
+
+  /* --- VectorTable.vue --- */
+  .lead {
+    color: var(--text-dim);
+    font-size: 11px;
+    margin-right: 4px;
+  }
+  td.time {
+    white-space: nowrap;
+  }
+
+  /* --- charts/ScalingChart.vue --- */
+  .sc-line {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  @media (max-width: 900px) {
+    .sc-line {
+      white-space: normal;
+    }
+  }
+
+  /* Methodology note (Detailed only), placed below the legend so the chart itself never moves. */
+  .method-note {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--text-faint);
+  }
+  /* Controls stay in the layout (invisible) while hidden so toggling them never changes the header
+     height on desktop. */
+  .controls-hidden {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  @media (max-width: 900px) {
+    .controls-hidden {
+      display: none;
+    }
+  }
+
+  /* --- charts/SpeedupRatioChart.vue --- */
+  .empty.single {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .sr-line {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Controls stay in the layout (invisible) while hidden so toggling them never changes the header
+     height on desktop. */
+  .controls-hidden {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  /* Methodology note (Detailed only), placed below the legend so the chart itself never moves. */
+  .method-note {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--text-faint);
+  }
+  @media (max-width: 900px) {
+    .sr-line {
+      white-space: normal;
+    }
+    .controls-hidden {
+      display: none;
+    }
+  }
+}
