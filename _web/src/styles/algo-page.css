@@ -399,3 +399,81 @@
     line-height: 1.55;
   }
 }
+
+/*
+ * The original site's global base.css also styled a few generic class names and bare buttons, and
+ * the Algorithm page relied on those defaults wherever its own rules did not override them (e.g.
+ * the stage `.badge` header inherits font-weight 700 and letter-spacing 0.03em, which makes the
+ * 62,400,206,200,153 header wrap). _web dropped those globals, so restate them for the Algorithm
+ * page only. `:where(.algo)` adds no specificity, so these keep the original global specificity
+ * and lose to the component rules exactly as before.
+ */
+:where(.algo) code,
+:where(.algo) .mono {
+  font-family: var(--font-mono);
+}
+:where(.algo) button {
+  font-family: inherit;
+  cursor: pointer;
+  color: var(--text);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 6px 12px;
+  font-size: var(--text-13);
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+:where(.algo) button:hover {
+  border-color: var(--text-faint);
+}
+:where(.algo) button.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+:where(.algo) button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+:where(.algo) button:disabled:hover {
+  border-color: var(--border);
+}
+:where(.algo) .card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  padding: 20px;
+}
+:where(.algo) .badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-12);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  font-family: var(--font-mono);
+}
+:where(.algo) .dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+:where(.algo) .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+  background: var(--bg-elev-2);
+  color: var(--text-dim);
+  border: 1px solid var(--border-soft);
+}
