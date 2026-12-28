@@ -59,8 +59,8 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
         >
           <a
             :href="href"
-            class="text-14 text-dim hover:text-fg max-[600px]:text-13 max-[380px]:text-12 flex items-center border-y-2 border-transparent font-semibold whitespace-nowrap max-[600px]:px-8 max-[600px]:py-4 max-[380px]:p-4"
-            :class="onPage(p.section) ? 'border-b-accent text-fg' : ''"
+            class="text-14 hover:text-fg max-[600px]:text-13 max-[380px]:text-12 flex items-center border-y-2 border-transparent font-semibold whitespace-nowrap max-[600px]:px-8 max-[600px]:py-4 max-[380px]:p-4"
+            :class="onPage(p.section) ? 'border-b-accent text-fg' : 'text-dim'"
             :aria-current="onPage(p.section) ? 'page' : undefined"
             @click="go($event, navigate, p.path)"
             >{{ p.label }}</a

@@ -6,7 +6,6 @@ import AssemblyStage from '@/components/algo/AssemblyStage.vue';
 import { paceFor, paceNFor } from '@/lib/pacing';
 import { fmtInt, TRACES, traceById } from '@/lib/trace';
 import { SITE } from '@/site';
-import '@/styles/algo-page.css';
 import { useMode } from '@/useModes';
 
 const props = defineProps<{
@@ -71,11 +70,11 @@ onMounted(() => {
 // A Detailed card taller than the pinned stage (e.g. the sieve step at 1440x900) is scaled down just enough to fit,
 // so it can still be centred beside the stage without running off the bottom of the viewport.
 function fitCards() {
-  const stage = scrolly.value?.querySelector<HTMLElement>('.stagebox');
-  const pins = scrolly.value?.querySelectorAll<HTMLElement>('.beat-pin') ?? [];
+  const stage = scrolly.value?.querySelector<HTMLElement>('[data-stagebox]');
+  const pins = scrolly.value?.querySelectorAll<HTMLElement>('[data-beat-pin]') ?? [];
   const sh = stage?.getBoundingClientRect().height ?? 0;
   for (const pin of pins) {
-    const card = pin.querySelector<HTMLElement>('.beat-in');
+    const card = pin.querySelector<HTMLElement>('[data-beat-in]');
     if (!card) continue;
     const h = card.offsetHeight;
     const fit = sh > 0 && h > sh && window.innerWidth > 820 ? sh / h : 1;
@@ -111,6 +110,7 @@ watch(
     const p = progress.value;
     const atTop = window.scrollY <= 4;
     await nextTick();
+    fitCards();
     requestAnimationFrame(() => {
       // At the very top stay there: progress 0 maps to the scrolly container's top (~136px down), not the page top.
       if (atTop) {
@@ -443,28 +443,53 @@ const nBeats: Beat[] = [
     ],
   },
 ];
+
+const calloutBorder: Record<string, string> = {
+  why: 'border-l-pass',
+  v2: 'border-l-c3',
+  v3: 'border-l-accent',
+  next: 'border-l-faint border-l-dashed',
+};
+const calloutTagColor: Record<string, string> = {
+  v3: 'text-accent',
+  next: 'text-xfail',
+};
 </script>
 
 <template>
-  <div class="algo wide" :style="{ '--bar-h': barH + 'px' }">
-    <div class="topbar" ref="barEl">
-      <div class="bar-row">
-        <span class="brand">Quadratic Sieve <span class="brand-sub">· assembly line</span></span>
-        <div class="pills" v-if="traces.length">
+  <div
+    class="algo mx-[calc(50%-min(900px,50vw-28px))] -mb-72 flex flex-col"
+    :style="{ '--bar-h': barH + 'px' }"
+  >
+    <div
+      ref="barEl"
+      class="border-line-soft sticky top-(--nav-h) z-30 flex flex-col gap-7 border-b bg-[color-mix(in_srgb,var(--color-bg)_88%,transparent)] px-2 pt-8 pb-6 backdrop-blur-[8px]"
+    >
+      <div class="flex flex-wrap items-center gap-12">
+        <span class="text-14 font-[750] tracking-[-0.01em]"
+          >Quadratic Sieve <span class="text-faint font-medium">· assembly line</span></span
+        >
+        <div
+          v-if="traces.length"
+          class="**:[a]:rounded-pill **:[a]:text-12 flex flex-wrap items-center gap-5 **:[a]:inline-flex **:[a]:cursor-pointer **:[a]:items-center **:[a]:border **:[a]:px-11 **:[a]:py-4 **:[a]:font-mono **:[a]:[line-height:normal] **:[a]:no-underline"
+        >
           <RouterLink
             v-for="t in traces"
             :key="t.id"
             :to="traceRoute(t.n)"
-            :class="{ active: !symbolic && t.id === selected?.id }"
+            :class="
+              !symbolic && t.id === selected?.id
+                ? 'border-accent bg-accent-soft text-fg'
+                : 'border-line bg-panel text-dim'
+            "
             :aria-current="!symbolic && t.id === selected?.id ? 'page' : undefined"
           >
             {{ fmtInt(t.n) }}
           </RouterLink>
-          <span class="divider"></span>
+          <span class="bg-line mx-3 h-18 w-1"></span>
           <RouterLink
             to="/algorithm"
-            class="sym"
-            :class="{ active: symbolic }"
+            :class="symbolic ? 'border-c3 bg-c3 text-white' : 'border-line bg-panel text-dim'"
             :aria-current="symbolic ? 'page' : undefined"
             title="The general-N walkthrough: algorithms and optimizations, abstract"
           >
@@ -472,13 +497,17 @@ const nBeats: Beat[] = [
           </RouterLink>
         </div>
       </div>
-      <div class="rail" role="tablist" aria-label="pipeline stage">
-        <div class="ticks">
+      <div class="relative flex items-center gap-0" role="tablist" aria-label="pipeline stage">
+        <div class="pointer-events-none absolute top-0 right-0 left-0 z-2 h-14">
           <button
             v-for="(n, i) in notches"
             :key="i"
-            class="tick"
-            :class="{ done: progress >= n.p - 0.0005 }"
+            class="hover:after:bg-accent pointer-events-auto absolute top-2 -ml-4 h-10 w-9 cursor-pointer border-0 bg-transparent p-0 after:absolute after:top-2 after:left-4 after:h-6 after:w-[1.5px] after:rounded-[1px] after:transition-[background,opacity,height] after:duration-150 after:content-[''] hover:after:top-0 hover:after:h-10 hover:after:opacity-100"
+            :class="
+              progress >= n.p - 0.0005
+                ? 'after:bg-accent after:opacity-90'
+                : 'after:bg-faint after:opacity-55'
+            "
             :style="{ left: n.x + '%' }"
             :title="n.label"
             @click="scrollToProgress(n.p)"
@@ -487,53 +516,103 @@ const nBeats: Beat[] = [
         <button
           v-for="(s, i) in STATIONS"
           :key="s"
-          class="station"
-          :class="{ on: activeBeat >= i, cur: activeBeat === i }"
+          class="relative flex flex-1 cursor-pointer flex-col items-center gap-3 border-0 bg-transparent px-0 py-2 before:absolute before:top-6 before:-left-1/2 before:z-0 before:h-2 before:w-full before:content-[''] first:before:hidden"
+          :class="activeBeat >= i ? 'before:bg-accent' : 'before:bg-line'"
           @click="goStation(i)"
         >
-          <span class="node"></span><span class="slab">{{ s }}</span>
+          <span
+            class="rounded-pill border-bg relative z-1 size-11 border-2 transition-[background,transform] duration-200"
+            :class="
+              activeBeat === i
+                ? 'bg-accent scale-[1.45] shadow-[0_0_0_4px_var(--color-accent-soft)]'
+                : activeBeat > i
+                  ? 'bg-accent'
+                  : 'bg-line'
+            "
+          ></span
+          ><span
+            class="font-mono text-[10.5px]"
+            :class="activeBeat === i ? 'text-fg font-[650]' : 'text-faint'"
+            >{{ s }}</span
+          >
         </button>
       </div>
     </div>
 
-    <div v-if="!selected && !symbolic" class="card err">
-      <div class="card-title">Could not load metrics/traces.json</div>
-      <div class="mono">no traces — generate with <code>python3 core/trace.py</code></div>
+    <div
+      v-if="!selected && !symbolic"
+      class="rounded-panel border-fail bg-panel text-fail mx-auto my-40 max-w-560 border p-16"
+    >
+      <div class="text-16 mb-2 font-semibold">Could not load metrics/traces.json</div>
+      <div class="font-mono">no traces — generate with <code>python3 core/trace.py</code></div>
     </div>
 
-    <div v-else class="scrolly numbered" ref="scrolly">
-      <div class="left">
+    <div
+      v-else
+      ref="scrolly"
+      class="relative grid grid-cols-[minmax(270px,30%)_minmax(0,1fr)] gap-22 pt-10 [--stage-top:calc(var(--nav-h)+var(--bar-h)+10px)] max-[821px]:grid-cols-1"
+    >
+      <div class="flex flex-col">
         <section
           v-for="(b, i) in symbolic ? nBeats : beats"
           :key="(symbolic ? 'n' : 'x') + b.station"
-          class="beat numbered"
-          :class="{ active: activeBeat === i }"
+          class="block min-h-[88vh] px-4 pt-[calc((100vh-var(--stage-top)-12px)/2)] pb-0 [overflow-anchor:none] max-[821px]:!min-h-[70vh] max-[821px]:pt-[4vh]"
           :style="{ minHeight: beatVh[i] + 'vh' }"
         >
-          <div class="beat-pin">
-            <div class="beat-in">
-              <div class="eyebrow">{{ b.eyebrow }}</div>
-              <h2>{{ b.title }}</h2>
-              <p v-if="!detailed.active" class="body brief" v-html="b.brief"></p>
-              <p v-else class="body" v-html="b.body"></p>
-              <template v-if="detailed.active">
-                <div
-                  v-for="(c, ci) in b.callouts ?? (b.callout ? [b.callout] : [])"
-                  :key="ci"
-                  class="callout"
-                  :class="c.k"
+          <div
+            data-beat-pin
+            class="sticky top-[calc(var(--stage-top)+(100vh-var(--stage-top)-12px)/2)] h-0 max-[821px]:static max-[821px]:h-auto"
+          >
+            <div
+              data-beat-in
+              class="origin-left border-l-3 pl-16 transition-[opacity,transform] duration-[350ms] ease-in-out"
+              :class="
+                activeBeat === i
+                  ? 'border-l-accent translate-y-[-50%] scale-[var(--fit,1)] opacity-100 max-[821px]:translate-y-0 max-[821px]:scale-100'
+                  : 'translate-y-[calc(-50%+8px)] scale-[var(--fit,1)] border-l-transparent opacity-40 max-[821px]:translate-y-8 max-[821px]:scale-100'
+              "
+            >
+              <div class="text-11 text-accent font-bold tracking-[0.1em] uppercase">
+                {{ b.eyebrow }}
+              </div>
+              <h2 class="mt-6 mb-12 text-[clamp(20px,2vw,28px)] leading-[1.15] tracking-[-0.02em]">
+                {{ b.title }}
+              </h2>
+              <p
+                class="text-dim detail:hidden **:[b]:text-fg m-0 text-[14.5px] leading-[1.55]"
+                v-html="b.brief"
+              ></p>
+              <p
+                class="text-dim detail:block **:[b]:text-fg m-0 hidden text-[14.5px] leading-[1.7]"
+                v-html="b.body"
+              ></p>
+              <div
+                v-for="(c, ci) in b.callouts ?? (b.callout ? [b.callout] : [])"
+                :key="ci"
+                class="border-line-soft text-13 text-dim detail:flex mt-16 hidden flex-col gap-4 rounded-[12px] border border-l-3 px-14 py-11 leading-[1.55]"
+                :class="calloutBorder[c.k]"
+              >
+                <span
+                  class="text-10 font-bold tracking-[0.09em] uppercase"
+                  :class="calloutTagColor[c.k] ?? 'text-faint'"
+                  >{{ ctag(c.k) }}</span
                 >
-                  <span class="ctag">{{ ctag(c.k) }}</span>
-                  <span v-html="c.t"></span>
-                </div>
-                <div v-if="b.scale" class="scale"><span class="sdot">↗</span> {{ b.scale }}</div>
-              </template>
+                <span v-html="c.t"></span>
+              </div>
+              <div v-if="b.scale" class="text-faint detail:block mt-14 hidden text-[12.5px]">
+                <span class="text-c3 mr-5">↗</span> {{ b.scale }}
+              </div>
             </div>
           </div>
         </section>
       </div>
-      <div class="right">
-        <div class="stagebox">
+      <div
+        class="sticky top-(--stage-top) h-[calc(100vh-var(--stage-top)-12px)] max-[821px]:hidden"
+      >
+        <div
+          data-stagebox
+          class="border-line-soft bg-elev h-full overflow-hidden rounded-[18px] border shadow-[0_1px_3px_rgba(0,0,0,0.04)]"
+        >
           <AssemblyN v-if="symbolic" :progress="progress" :th="stageTh" />
           <AssemblyStage
             v-else-if="selected"
