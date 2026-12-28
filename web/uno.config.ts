@@ -169,9 +169,23 @@ export default defineConfig({
       },
     ],
   ],
+  // Patterns shared by several elements. No layout margins in here: the caller adds those. A state is
+  // its own shortcut or class string used instead of the default one, never stacked on top of it.
   shortcuts: {
-    btn: 'cursor-pointer border rounded-control px-12 py-6 text-13 bg-elev border-line text-fg [font-family:inherit] [transition:background_.12s,border-color_.12s,color_.12s] hover:border-faint disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:border-line',
-    'btn-active': 'border-accent bg-accent-soft text-accent',
+    'btn-shape':
+      'cursor-pointer border rounded-control px-12 py-6 text-13 [font-family:inherit] [transition:background_.12s,border-color_.12s,color_.12s] disabled:opacity-45 disabled:cursor-not-allowed',
+    btn: 'btn-shape bg-elev border-line text-fg hover:border-faint disabled:hover:border-line',
+    'btn-on': 'btn-shape bg-accent-soft border-accent text-accent hover:border-faint',
+    card: 'bg-panel border border-line rounded-panel p-20',
+    label: 'text-12 uppercase tracking-[0.06em] text-faint font-semibold',
+    chip: 'inline-flex items-center gap-4 border rounded-pill px-8 py-1 font-mono text-12',
+
+    // White Paper
+    'wp-h2': 'flex gap-10 text-[21px] leading-[1.3] font-bold tracking-[-0.01em]',
+    'wp-h3': 'flex gap-10 text-16 leading-[1.4] font-[650] scroll-mt-[calc(var(--nav-h)+24px)]',
+    'wp-list': 'text-dim marker:text-faint pl-24 *:my-3',
+    'wp-toc':
+      'flex list-none flex-col gap-2 p-0 [&_a]:block [&_a]:rounded-r-[6px] [&_a]:border-l-2 [&_a]:border-l-transparent [&_a]:px-10 [&_a]:py-5 [&_a]:text-dim [&_a]:text-12.5 [&_a]:leading-[1.4] [&_a:hover]:border-l-accent [&_a:hover]:bg-accent-soft [&_a:hover]:text-accent',
   },
   preflights: [{ layer: 'base', getCSS: () => base }],
 });

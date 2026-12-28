@@ -70,8 +70,7 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
       <div class="flex-auto"></div>
       <button
         v-if="String(route.name) === '/' || onPage('/variants') || onPage('/algorithm')"
-        class="btn"
-        :class="{ 'btn-active': detailed.active }"
+        :class="detailed.active ? 'btn-on' : 'btn'"
         :aria-pressed="detailed.active"
         title="Detailed mode: show the extra filters, engineering notes and testing detail on Home and Variants, and the full explanations and callouts on Algorithm"
         @click="detailed.toggle()"

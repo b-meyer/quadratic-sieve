@@ -81,12 +81,8 @@ const VIEWS = [
           {{ s.count }} targets
           <span
             v-if="s.total"
-            class="rounded-pill text-12 inline-flex items-center gap-4 border px-8 py-1 font-mono"
-            :class="
-              s.pass === s.total
-                ? 'bg-pass-bg text-pass border-transparent'
-                : 'bg-fail-bg text-fail border-transparent'
-            "
+            class="chip border-transparent"
+            :class="s.pass === s.total ? 'bg-pass-bg text-pass' : 'bg-fail-bg text-fail'"
             >{{ s.pass }}/{{ s.total }}</span
           >
         </div>
@@ -99,7 +95,7 @@ const VIEWS = [
     <div class="flex flex-wrap items-center justify-between gap-12">
       <!-- Language filters only apply on Langs; hidden (not removed) elsewhere so the toolbar keeps its size. -->
       <div
-        class="*:rounded-pill flex flex-wrap gap-6"
+        class="flex flex-wrap gap-6"
         role="group"
         aria-label="Filter by language family"
         :class="{ invisible: view !== 'langs' }"
@@ -109,8 +105,8 @@ const VIEWS = [
         <button
           v-for="c in chips"
           :key="c.key"
-          class="btn text-fg! inline-flex items-center leading-[normal]"
-          :class="{ 'btn-active': familyFilter === c.key }"
+          class="rounded-pill inline-flex items-center leading-[normal]"
+          :class="familyFilter === c.key ? 'btn-on text-fg' : 'btn'"
           :aria-pressed="familyFilter === c.key"
           @click="familyFilter = c.key"
         >
@@ -122,8 +118,8 @@ const VIEWS = [
           v-for="v in VIEWS"
           :key="v.id"
           :to="v.to"
-          class="btn text-fg! inline-flex items-center leading-[normal]"
-          :class="view === v.id ? 'btn-active text-accent!' : ''"
+          class="inline-flex items-center leading-[normal]"
+          :class="view === v.id ? 'btn-on text-fg' : 'btn'"
           :aria-pressed="view === v.id"
           :title="v.title"
           >{{ v.label }}</RouterLink

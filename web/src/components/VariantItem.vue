@@ -91,14 +91,12 @@ const parityText = computed(() => {
     :class="node.kind"
   >
     <div
-      class="bg-panel border-line-soft rounded-panel min-w-0 border border-l-[3px] border-l-hue px-12 py-10"
-      :class="[
-        node.kind === 'spec' || node.kind === 'group' ? 'bg-elev' : '',
+      class="bg-panel rounded-panel min-w-0 border border-l-[3px] px-12 py-10"
+      :class="
         node.source === 'separate'
-          ? 'border-accent! border-t-dashed border-r-dashed border-b-dashed border-l-hue'
-          : '',
-        inspecting ? 'detail:border-hue' : '',
-      ]"
+          ? 'border-accent border-t-dashed border-r-dashed border-b-dashed'
+          : ['border-line-soft border-l-hue', inspecting ? 'detail:border-hue' : '']
+      "
       :style="{ '--hue': node.color }"
     >
       <div class="flex flex-wrap items-center gap-8">
@@ -134,7 +132,7 @@ const parityText = computed(() => {
         }}</code>
         <span
           v-if="node.headline"
-          class="bg-accent-soft text-accent rounded-pill text-12 inline-flex items-center gap-4 border border-transparent px-8 py-1 font-mono"
+          class="chip bg-accent-soft text-accent border-transparent"
           title="Family headline target"
         >
           headline
@@ -147,8 +145,8 @@ const parityText = computed(() => {
         </span>
         <button
           v-if="hasDetails"
-          class="btn detail:inline-block text-12 ml-auto hidden px-10 py-2"
-          :class="{ 'btn-active': inspecting }"
+          class="detail:inline-block text-12 ml-auto hidden px-10 py-2"
+          :class="inspecting ? 'btn-on' : 'btn'"
           :aria-expanded="inspecting"
           :aria-label="'Details for ' + node.label"
           @click="tree.inspect(node.id)"
@@ -174,23 +172,27 @@ const parityText = computed(() => {
       </div>
       <ul
         v-if="node.kind === 'group' && node.shared"
-        class="*:bg-elev-2 *:text-dim *:border-line-soft *:rounded-pill mt-8 flex list-none flex-wrap gap-6 p-0 *:inline-flex *:items-center *:gap-4 *:border *:px-8 *:py-1 *:font-sans *:text-[11.5px]"
+        class="mt-8 flex list-none flex-wrap gap-6 p-0"
       >
-        <li v-for="t in node.shared" :key="t">{{ t }}</li>
+        <li
+          v-for="t in node.shared"
+          :key="t"
+          class="chip bg-elev-2 text-dim border-line-soft font-sans text-[11.5px]"
+        >
+          {{ t }}
+        </li>
       </ul>
 
-      <div
-        v-if="node.kind !== 'group' && node.badges.length"
-        class="*:rounded-pill mt-8 flex flex-wrap gap-6 *:inline-flex *:items-center *:gap-4 *:border *:px-8 *:py-1 *:font-sans *:text-[11.5px]"
-      >
+      <div v-if="node.kind !== 'group' && node.badges.length" class="mt-8 flex flex-wrap gap-6">
         <span
           v-for="b in node.badges"
           :key="b"
+          class="chip font-sans text-[11.5px]"
           :class="[
             b === 'Separate implementation' || b === 'Vectorized sieve'
               ? 'bg-accent-soft text-accent border-transparent'
               : 'bg-elev-2 text-dim border-line-soft',
-            b === 'Shared source' ? 'detail:inline-flex! hidden!' : '',
+            b === 'Shared source' ? 'detail:inline-flex hidden' : '',
           ]"
           >{{ b }}</span
         >
@@ -210,11 +212,9 @@ const parityText = computed(() => {
         {{ summary }}
       </p>
 
-      <div
-        v-if="st"
-        class="*:rounded-pill *:text-12 mt-8 flex flex-wrap gap-6 *:inline-flex *:items-center *:gap-4 *:border *:border-transparent *:px-8 *:py-1 *:font-mono"
-      >
+      <div v-if="st" class="mt-8 flex flex-wrap gap-6">
         <span
+          class="chip border-transparent"
           :class="confOk ? 'bg-pass-bg text-pass' : 'bg-fail-bg text-fail'"
           title="Conformance (latest run)"
         >
@@ -222,7 +222,7 @@ const parityText = computed(() => {
         </span>
         <span
           v-if="parityText"
-          class="detail:inline-flex! hidden!"
+          class="chip detail:inline-flex hidden border-transparent"
           :class="st.counterDiffs === 0 ? 'bg-pass-bg text-pass' : 'bg-xfail-bg text-xfail'"
           title="7 algorithmic counters vs the reference target"
         >
@@ -230,7 +230,7 @@ const parityText = computed(() => {
         </span>
         <span
           v-if="st.time != null"
-          class="bg-elev-2 text-dim !border-line-soft"
+          class="chip bg-elev-2 text-dim border-line-soft"
           title="Geometric mean inner time, Full sweep vectors of 12+ digits"
         >
           ⌀ {{ st.time }} ·

@@ -13,10 +13,10 @@ const HOME_DETAILED_URL = `${import.meta.env.BASE_URL}?detailed=1#run-history`;
  * Chip colours by entry kind (fix = warning, added = pass, spec/tuning = accent).
  */
 function kindTone(k: string) {
-  if (k === 'fix') return 'bg-xfail-bg text-xfail';
-  if (k === 'added') return 'bg-pass-bg text-pass';
-  if (k === 'spec' || k === 'tuning') return 'bg-accent-soft text-accent';
-  return 'bg-elev-2 text-dim !border-line-soft';
+  if (k === 'fix') return 'bg-xfail-bg text-xfail border-transparent';
+  if (k === 'added') return 'bg-pass-bg text-pass border-transparent';
+  if (k === 'spec' || k === 'tuning') return 'bg-accent-soft text-accent border-transparent';
+  return 'bg-elev-2 text-dim border-line-soft';
 }
 </script>
 
@@ -39,17 +39,15 @@ function kindTone(k: string) {
       ></span>
     </div>
     <div class="min-w-0 pb-20">
-      <div
-        class="*:data-[chip]:rounded-pill *:data-[chip]:text-12 flex flex-wrap items-center gap-8 *:data-[chip]:inline-flex *:data-[chip]:items-center *:data-[chip]:gap-4 *:data-[chip]:border *:data-[chip]:border-transparent *:data-[chip]:px-8 *:data-[chip]:py-1 *:data-[chip]:font-mono"
-      >
-        <span data-chip :class="kindTone(entry.kind)">{{ entry.kind }}</span>
-        <span v-if="entry.languageLabel" data-chip class="bg-elev-2 text-dim !border-line-soft">{{
+      <div class="flex flex-wrap items-center gap-8">
+        <span class="chip" :class="kindTone(entry.kind)">{{ entry.kind }}</span>
+        <span v-if="entry.languageLabel" class="chip bg-elev-2 text-dim border-line-soft">{{
           entry.languageLabel
         }}</span>
-        <span v-if="entry.specVersion" data-chip class="bg-accent-soft text-accent"
+        <span v-if="entry.specVersion" class="chip bg-accent-soft text-accent border-transparent"
           >spec v{{ entry.specVersion }}</span
         >
-        <h3 class="text-[15px] leading-[1.5] font-[650]!">{{ entry.title }}</h3>
+        <h3 class="text-[15px] leading-[1.5] font-[650]">{{ entry.title }}</h3>
         <div class="flex-auto"></div>
         <time class="text-faint text-12">{{ entry.date }}</time>
         <code
@@ -67,7 +65,7 @@ function kindTone(k: string) {
       </ul>
       <a
         v-if="entry.metricsCommit"
-        class="btn text-fg! detail:inline-block text-12 mt-10 hidden px-10 py-4 leading-[normal] no-underline!"
+        class="btn detail:inline-block text-12 mt-10 hidden px-10 py-4 leading-[normal]"
         :href="HOME_DETAILED_URL"
         :title="'Recorded run at ' + entry.metricsCommit"
       >

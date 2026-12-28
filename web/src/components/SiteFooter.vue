@@ -28,7 +28,7 @@ const onVariants = () => String(route.name).startsWith('/variants');
       v-if="route.name === '/'"
       class="detail:block m-0 hidden max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
     >
-      <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
+      <span class="label block">Data</span>
       <code class="text-fg">metrics/runs.json</code> (<code class="text-fg"
         >core/verify.py --record</code
       >) · <code class="text-fg">metrics/sweep.json</code> (<code class="text-fg"
@@ -44,7 +44,7 @@ const onVariants = () => String(route.name).startsWith('/variants');
       v-if="route.name === '/'"
       class="detail:hidden m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
     >
-      <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
+      <span class="label block">Data</span>
       <a :href="FULL_DATASET_URL" download="qsp-dataset-full.json" rel="noopener"
         >Download full dataset</a
       >
@@ -53,13 +53,13 @@ const onVariants = () => String(route.name).startsWith('/variants');
       v-else-if="String(route.name).startsWith('/algorithm')"
       class="m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
     >
-      <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
+      <span class="label block">Data</span>
       <code class="text-fg">metrics/traces.json</code> · regenerate with
       <code class="text-fg">core/trace.py</code> (real
       <code class="text-fg">langs/python</code> runs)
     </p>
     <p v-else-if="onVariants()" class="m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere">
-      <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
+      <span class="label block">Data</span>
       <code class="text-fg">metrics/runs.json</code> ·
       <code class="text-fg">metrics/sweep.json</code> · tree from
       <code class="text-fg">core/langs.json</code> and <code class="text-fg">langs/*/build.sh</code>
@@ -68,11 +68,11 @@ const onVariants = () => String(route.name).startsWith('/variants');
       v-else-if="route.name === '/white-paper'"
       class="m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
     >
-      <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Status</span>
+      <span class="label block">Status</span>
       Draft white-paper outline
     </p>
     <p v-else class="m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere">
-      <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
+      <span class="label block">Data</span>
       <code class="text-fg">metrics/changelog.json</code> · append with
       <code class="text-fg">core/log_entry.py</code>
     </p>

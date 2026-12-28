@@ -48,15 +48,15 @@ const filtered = computed(() => {
 
 <template>
   <div class="flex flex-col gap-16">
-    <section class="bg-panel border-line rounded-panel flex flex-wrap items-end gap-20 border p-20">
+    <section class="card flex flex-wrap items-end gap-20">
       <div class="flex flex-col gap-6">
-        <span class="text-faint text-12 font-semibold tracking-[0.06em] uppercase">Category</span>
+        <span class="label">Category</span>
         <div class="flex flex-wrap gap-6">
           <button
             v-for="c in catPills"
             :key="c.id"
-            class="btn px-13 py-5"
-            :class="{ 'btn-active': cat === c.id }"
+            class="px-13 py-5"
+            :class="cat === c.id ? 'btn-on' : 'btn'"
             @click="cat = c.id"
           >
             {{ c.label }}
@@ -64,13 +64,13 @@ const filtered = computed(() => {
         </div>
       </div>
       <div v-if="langPills.length > 1" class="flex flex-col gap-6">
-        <span class="text-faint text-12 font-semibold tracking-[0.06em] uppercase">Language</span>
+        <span class="label">Language</span>
         <div class="flex flex-wrap gap-6">
           <button
             v-for="l in langPills"
             :key="l"
-            class="btn px-13 py-5"
-            :class="{ 'btn-active': lang === l }"
+            class="px-13 py-5"
+            :class="lang === l ? 'btn-on' : 'btn'"
             @click="lang = l"
           >
             {{ langLabel(l) }}
@@ -78,7 +78,7 @@ const filtered = computed(() => {
         </div>
       </div>
       <div class="flex flex-[1_1_220px] flex-col gap-6">
-        <span class="text-faint text-12 font-semibold tracking-[0.06em] uppercase">Search</span>
+        <span class="label">Search</span>
         <input
           v-model="query"
           type="search"
@@ -88,11 +88,9 @@ const filtered = computed(() => {
       </div>
     </section>
 
-    <section class="bg-panel border-line rounded-panel border p-20">
+    <section class="card">
       <div class="mb-4 flex flex-wrap items-center gap-12">
-        <div class="text-faint text-12 font-semibold tracking-[0.06em] uppercase">
-          {{ filtered.length }} of {{ LOGS.length }} entries
-        </div>
+        <div class="label">{{ filtered.length }} of {{ LOGS.length }} entries</div>
       </div>
       <div v-if="!filtered.length" class="text-faint text-13 p-24 text-center">
         No entries match the current filter.
