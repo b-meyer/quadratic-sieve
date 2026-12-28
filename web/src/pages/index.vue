@@ -507,7 +507,7 @@ watch(
           <div class="detail:inline-flex hidden items-center gap-8 whitespace-nowrap">
             <span class="text-11 text-dim font-[650] tracking-[0.06em] uppercase">Source</span>
             <div
-              class="rounded-control border-accent [&>button+button]:border-line *:bg-elev inline-flex overflow-hidden border *:rounded-none *:border-0 *:px-10 *:py-3 *:text-[12.5px] [&>button+button]:border-l"
+              class="seg border-accent *:px-10 *:py-3 *:text-[12.5px]"
               title="Full sweep: warm ladder of test numbers. Quick bench: a few anchor sizes, about a minute. Conformance: a fresh process per test case."
             >
               <button
@@ -536,7 +536,7 @@ watch(
             </div>
             <span class="text-11 text-dim font-[650] tracking-[0.06em] uppercase">Timing</span>
             <div
-              class="rounded-control border-line [&>button+button]:border-line *:bg-elev inline-flex overflow-hidden border *:rounded-none *:border-0 *:px-10 *:py-3 *:text-[12.5px] [&>button+button]:border-l"
+              class="seg *:px-10 *:py-3 *:text-[12.5px]"
               title="Inner: timed inside the process around parsing and factoring. Wall: the time seen by the caller, including process start-up."
             >
               <button
@@ -558,10 +558,7 @@ watch(
         </div>
         <div class="mt-12 flex flex-wrap items-center gap-10">
           <span class="text-12 text-dim font-[650] tracking-[0.06em] uppercase">View</span>
-          <div
-            class="rounded-control border-line [&>button+button]:border-line *:bg-elev inline-flex overflow-hidden border *:rounded-none *:border-0 [&>button+button]:border-l"
-            aria-label="Which runtimes to show"
-          >
+          <div class="seg" aria-label="Which runtimes to show">
             <button
               class="btn"
               :class="{ 'btn-active': view === 'best' }"
@@ -607,11 +604,7 @@ watch(
         <div class="flex flex-wrap items-center gap-10">
           <h2 id="charts-title" class="text-18 m-0 font-semibold">Performance charts</h2>
           <div class="flex-auto"></div>
-          <div
-            class="rounded-control border-line [&>button+button]:border-line *:bg-elev inline-flex overflow-hidden border *:rounded-none *:border-0 [&>button+button]:border-l"
-            role="tablist"
-            aria-label="Chart"
-          >
+          <div class="seg" role="tablist" aria-label="Chart">
             <button
               class="btn"
               v-for="t in chartTabs"

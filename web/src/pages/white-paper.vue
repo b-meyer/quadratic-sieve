@@ -47,7 +47,7 @@
     </aside>
 
     <article
-      class="bg-panel border-line rounded-panel text-fg text-15 min-w-0 border px-48 pt-52 pb-60 leading-[1.68] shadow-none max-[721px]:px-24 max-[721px]:pt-32 max-[721px]:pb-40 max-[421px]:px-16 max-[421px]:pt-26 max-[421px]:pb-32 max-[421px]:text-[14.5px] print:max-w-none print:border-0 print:p-0 print:shadow-none"
+      class="bg-panel border-line rounded-panel text-fg text-15 **:[h3]:text-16 **:[ul]:text-dim **:[ul]:marker:text-faint **:[hr]:border-line-soft min-w-0 border px-48 pt-52 pb-60 leading-[1.68] shadow-none max-[721px]:px-24 max-[721px]:pt-32 max-[721px]:pb-40 max-[421px]:px-16 max-[421px]:pt-26 max-[421px]:pb-32 max-[421px]:text-[14.5px] print:max-w-none print:border-0 print:p-0 print:shadow-none **:[h3]:mt-18! **:[h3]:mb-6! **:[h3]:flex **:[h3]:scroll-mt-[calc(var(--nav-h)+24px)] **:[h3]:gap-10 **:[h3]:leading-[1.4] **:[h3]:font-[650]! **:[hr]:mt-30 **:[hr]:mb-0 **:[hr]:border-0 **:[hr]:border-t **:[section:not(#abstract)>h2]:mt-0 **:[section:not(#abstract)>h2]:mb-12! **:[section:not(#abstract)>h2]:flex **:[section:not(#abstract)>h2]:gap-10 **:[section:not(#abstract)>h2]:text-[21px] **:[section:not(#abstract)>h2]:leading-[1.3] **:[section:not(#abstract)>h2]:font-bold! **:[section:not(#abstract)>h2]:tracking-[-0.01em]! **:[ul]:mt-0 **:[ul]:mb-4 **:[ul]:pl-24 **:[ul]:*:my-3"
     >
       <header class="border-line border-b-2 pb-26">
         <div class="flex flex-wrap items-center gap-8">
@@ -161,41 +161,32 @@
         </p>
       </section>
 
-      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
+      <hr />
 
       <section
         id="s1"
         class="scroll-mt-[calc(var(--nav-h)+24px)] pt-26 print:break-inside-avoid"
         aria-labelledby="s1-h"
       >
-        <h2
-          id="s1-h"
-          class="mt-0 mb-12! flex gap-10 text-[21px] leading-[1.3] font-bold! tracking-[-0.01em]!"
-        >
+        <h2 id="s1-h">
           <span class="text-accent flex-none tabular-nums">1.</span>Introduction &amp; Motivation
         </h2>
-        <h3
-          id="s1-1"
-          class="text-16 mt-18! mb-6! flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] font-[650]!"
-        >
+        <h3 id="s1-1">
           <span class="text-accent flex-none tabular-nums">1.1</span>The Problem with Language
           Benchmarks
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+        <ul>
           <li>
             Why typical cross-language benchmarks are hard to trust: divergent algorithms, shortcuts
             and toy loops.
           </li>
           <li>What a controlled, identical-algorithm comparison requires.</li>
         </ul>
-        <h3
-          id="s1-2"
-          class="text-16 mt-18! mb-6! flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] font-[650]!"
-        >
+        <h3 id="s1-2">
           <span class="text-accent flex-none tabular-nums">1.2</span>Why Integer Factorization
           (SIQS)
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+        <ul>
           <li>
             Why Quadratic Sieve is a strong stress test: memory-bandwidth sieving, big-integer
             arithmetic, modular math and GF(2) linear algebra.
@@ -203,81 +194,60 @@
         </ul>
       </section>
 
-      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
+      <hr />
 
       <section
         id="s2"
         class="scroll-mt-[calc(var(--nav-h)+24px)] pt-26 print:break-inside-avoid"
         aria-labelledby="s2-h"
       >
-        <h2
-          id="s2-h"
-          class="mt-0 mb-12! flex gap-10 text-[21px] leading-[1.3] font-bold! tracking-[-0.01em]!"
-        >
+        <h2 id="s2-h">
           <span class="text-accent flex-none tabular-nums">2.</span>Methodology: Agentic Algorithm
           Adaptation
         </h2>
-        <h3
-          id="s2-1"
-          class="text-16 mt-18! mb-6! flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] font-[650]!"
-        >
+        <h3 id="s2-1">
           <span class="text-accent flex-none tabular-nums">2.1</span>Spec-First Architecture (Spec
           v3)
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+        <ul>
           <li>Spec-first architecture built on Spec v3 as the single source of truth.</li>
         </ul>
-        <h3
-          id="s2-2"
-          class="text-16 mt-18! mb-6! flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] font-[650]!"
-        >
+        <h3 id="s2-2">
           <span class="text-accent flex-none tabular-nums">2.2</span>Multi-Runtime Porting in
           Lockstep
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+        <ul>
           <li>Keeping 33 runtimes across C, Rust, C#, Go, JS and Python evolving in lockstep.</li>
         </ul>
-        <h3
-          id="s2-3"
-          class="text-16 mt-18! mb-6! flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] font-[650]!"
-        >
+        <h3 id="s2-3">
           <span class="text-accent flex-none tabular-nums">2.3</span>Guardrails Against Drift
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+        <ul>
           <li>Separating algorithmic upgrades from runtime-specific tuning.</li>
         </ul>
       </section>
 
-      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
+      <hr />
 
       <section
         id="s3"
         class="scroll-mt-[calc(var(--nav-h)+24px)] pt-26 print:break-inside-avoid"
         aria-labelledby="s3-h"
       >
-        <h2
-          id="s3-h"
-          class="mt-0 mb-12! flex gap-10 text-[21px] leading-[1.3] font-bold! tracking-[-0.01em]!"
-        >
+        <h2 id="s3-h">
           <span class="text-accent flex-none tabular-nums">3.</span>Verification: Agentic Testing
           &amp; Exact Parity
         </h2>
-        <h3
-          id="s3-1"
-          class="text-16 mt-18! mb-6! flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] font-[650]!"
-        >
+        <h3 id="s3-1">
           <span class="text-accent flex-none tabular-nums">3.1</span>Two-Layer Conformance (44/44)
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+        <ul>
           <li>Layer one: 44/44 correctness conformance for every runtime.</li>
         </ul>
-        <h3
-          id="s3-2"
-          class="text-16 mt-18! mb-6! flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] font-[650]!"
-        >
+        <h3 id="s3-2">
           <span class="text-accent flex-none tabular-nums">3.2</span>The 7-Counter Parity Contract
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+        <ul>
           <li>
             Layer two: 7-counter parity (factor base, polynomials, sieve hits, relations, matrix
             work).
@@ -293,28 +263,22 @@
         </div>
       </section>
 
-      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
+      <hr />
 
       <section
         id="s4"
         class="scroll-mt-[calc(var(--nav-h)+24px)] pt-26 print:break-inside-avoid"
         aria-labelledby="s4-h"
       >
-        <h2
-          id="s4-h"
-          class="mt-0 mb-12! flex gap-10 text-[21px] leading-[1.3] font-bold! tracking-[-0.01em]!"
-        >
+        <h2 id="s4-h">
           <span class="text-accent flex-none tabular-nums">4.</span>Key Findings &amp; Runtime
           Takeaways
         </h2>
-        <h3
-          id="s4-1"
-          class="text-16 mt-18! mb-6! flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] font-[650]!"
-        >
+        <h3 id="s4-1">
           <span class="text-accent flex-none tabular-nums">4.1</span>Cross-Family &amp;
           Within-Family Spread
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+        <ul>
           <li>
             Highlights from the current sweep: fastest runtimes, family spreads and within-family
             compiler/runtime differences.
@@ -324,23 +288,17 @@
             CPU/memory-bound workloads.
           </li>
         </ul>
-        <h3
-          id="s4-2"
-          class="text-16 mt-18! mb-6! flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] font-[650]!"
-        >
+        <h3 id="s4-2">
           <span class="text-accent flex-none tabular-nums">4.2</span>Stage-Level Bottlenecks
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+        <ul>
           <li>Stage bottlenecks: which stage of the algorithm dominates for each language.</li>
         </ul>
-        <h3
-          id="s4-3"
-          class="text-16 mt-18! mb-6! flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] font-[650]!"
-        >
+        <h3 id="s4-3">
           <span class="text-accent flex-none tabular-nums">4.3</span>What This Study Does — and Does
           Not — Measure
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+        <ul>
           <li>
             What is intentionally out of scope: startup-only scripts, I/O and multi-threading.
           </li>
@@ -355,55 +313,43 @@
         </div>
       </section>
 
-      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
+      <hr />
 
       <section
         id="s5"
         class="scroll-mt-[calc(var(--nav-h)+24px)] pt-26 print:break-inside-avoid"
         aria-labelledby="s5-h"
       >
-        <h2
-          id="s5-h"
-          class="mt-0 mb-12! flex gap-10 text-[21px] leading-[1.3] font-bold! tracking-[-0.01em]!"
-        >
+        <h2 id="s5-h">
           <span class="text-accent flex-none tabular-nums">5.</span>Scope, Limitations &amp; Roadmap
         </h2>
-        <h3
-          id="s5-1"
-          class="text-16 mt-18! mb-6! flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] font-[650]!"
-        >
+        <h3 id="s5-1">
           <span class="text-accent flex-none tabular-nums">5.1</span>Current Experimental Scope
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+        <ul>
           <li>
             Current scope: single-threaded Spec v3 up to 48 digits, controlled hardware and
             trimmed-tier timing.
           </li>
         </ul>
-        <h3
-          id="s5-2"
-          class="text-16 mt-18! mb-6! flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] font-[650]!"
-        >
+        <h3 id="s5-2">
           <span class="text-accent flex-none tabular-nums">5.2</span>Planned Phases: Multi-Threading
           &amp; Beyond 60 Digits
         </h3>
-        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
+        <ul>
           <li>Multi-threaded SIQS across all 6 families with an ST/MT comparison.</li>
           <li>2-large-prime, ECM and Block Lanczos.</li>
         </ul>
       </section>
 
-      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
+      <hr />
 
       <section
         id="s6"
         class="scroll-mt-[calc(var(--nav-h)+24px)] pt-26 print:break-inside-avoid"
         aria-labelledby="s6-h"
       >
-        <h2
-          id="s6-h"
-          class="mt-0 mb-12! flex gap-10 text-[21px] leading-[1.3] font-bold! tracking-[-0.01em]!"
-        >
+        <h2 id="s6-h">
           <span class="text-accent flex-none tabular-nums">6.</span>References &amp; Companion
           Artifacts
         </h2>

@@ -282,10 +282,7 @@ function tip(r: Row): string {
         :class="{ 'pointer-events-none invisible max-[901px]:hidden': hideControls }"
         :aria-hidden="hideControls || undefined"
       >
-        <div
-          class="rounded-control border-line [&>button+button]:border-line *:bg-elev inline-flex overflow-hidden border *:rounded-none *:border-0 *:py-3 *:text-[12.5px] [&>button+button]:border-l"
-          title="Which slice of the active data to rank by"
-        >
+        <div class="seg *:py-3 *:text-[12.5px]" title="Which slice of the active data to rank by">
           <button
             class="btn"
             v-for="s in slices"
@@ -298,7 +295,7 @@ function tip(r: Row): string {
           </button>
         </div>
         <div
-          class="rounded-control border-line [&>button+button]:border-line *:bg-elev inline-flex overflow-hidden border *:rounded-none *:border-0 *:py-3 *:text-[12.5px] [&>button+button]:border-l"
+          class="seg *:py-3 *:text-[12.5px]"
           title="Bar length scale. Log keeps the fastest runtime's bar visible when the spread is large."
         >
           <button class="btn" :class="{ 'btn-active': scale === 'log' }" @click="scale = 'log'">

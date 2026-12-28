@@ -6,6 +6,10 @@ import { paceN, pw } from '../../lib/pacing';
 // examples (AssemblyStage), but the matrix is symbolic (p1..pB, r1..rM) and the spotlight is on the algorithms.
 const props = defineProps<{ progress: number; th: number[] }>();
 
+// Sidebar callout card, repeated across the beats.
+const callout =
+  'border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal';
+
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const sg = (v: number, a: number, b: number) => clamp01((v - a) / (b - a));
@@ -1042,9 +1046,7 @@ const flightFill: Record<string, string> = {
                 </div>
               </li>
             </ul>
-            <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
-            >
+            <div :class="callout">
               <b>Method by size</b>
               <div
                 v-for="x in methods"
@@ -1075,18 +1077,14 @@ const flightFill: Record<string, string> = {
             <div class="text-dim m-0 font-mono text-[12.5px] leading-normal tabular-nums">
               L(N) = e^√(ln N · ln ln N)
             </div>
-            <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
-            >
+            <div :class="callout">
               <b>Legendre / Euler</b
               ><span
                 >(N/p) ≡ N^((p−1)/2) mod p. +1 keep, −1 drop — half the primes can never divide x² −
                 N.</span
               >
             </div>
-            <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
-            >
+            <div :class="callout">
               <b>Tonelli–Shanks</b
               ><span
                 >solves r² ≡ N (mod p) once per prime: roots r₁, r₂ = p − r₁ in O(log² p). Sieving
@@ -1124,9 +1122,7 @@ const flightFill: Record<string, string> = {
               <div><span>sieve window</span><b>x ∈ [−M, M]</b></div>
               <div><span>L1 blocks</span><b>2M / 32 KiB</b></div>
             </div>
-            <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
-            >
+            <div :class="callout">
               <b>SIQS · Spec v3</b
               ><span
                 >many centered polynomials Q_poly(x) = A·x² + 2·B·x + C over x ∈ [−M, M], A a
@@ -1200,9 +1196,7 @@ const flightFill: Record<string, string> = {
                 }}</em>
               </div>
             </div>
-            <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
-            >
+            <div :class="callout">
               <b>Byte log-sieve · Spec v3</b
               ><span
                 >uint8 accumulator (4× denser in cache), LOG_SCALE = 2 (→ 1 at log₂(q_ref) ≥ 115);
@@ -1210,9 +1204,7 @@ const flightFill: Record<string, string> = {
                 Only positions at or above the threshold are verified exactly.</span
               >
             </div>
-            <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
-            >
+            <div :class="callout">
               <b>Large-prime variations</b
               ><span
                 ><i class="bg-xfail mr-3 inline-block size-9 rounded-[3px]"></i> 1LP (Spec v3,
@@ -1227,10 +1219,7 @@ const flightFill: Record<string, string> = {
             <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
               GF(2) elimination
             </div>
-            <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
-              :style="{ opacity: 0.55 + 0.45 * (1 - sparseP) }"
-            >
+            <div :class="callout" :style="{ opacity: 0.55 + 0.45 * (1 - sparseP) }">
               <b>Bit-packed rows</b>
               <div class="text-11 flex items-center gap-6 font-mono tabular-nums">
                 <em class="text-faint w-30 not-italic">a</em
@@ -1271,10 +1260,7 @@ const flightFill: Record<string, string> = {
                 XOR clears 64 columns at once.</span
               >
             </div>
-            <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
-              :style="{ opacity: 0.45 + 0.55 * sparseP }"
-            >
+            <div :class="callout" :style="{ opacity: 0.45 + 0.55 * sparseP }">
               <b>Dense vs sparse</b>
               <div class="flex items-center gap-6 text-[11.5px]">
                 <em class="w-84 flex-none not-italic">Gauss B³/64</em
@@ -1322,18 +1308,14 @@ const flightFill: Record<string, string> = {
                 }}</em>
               </div>
             </div>
-            <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
-            >
+            <div :class="callout">
               <b>Modular products</b
               ><span
                 >X = ∏ (A·x + B) and Y = (∏ cofactors) · ∏ p^(Σe/2) are accumulated mod N with each
                 language's big-integer arithmetic, so values never exceed N.</span
               >
             </div>
-            <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
-            >
+            <div :class="callout">
               <b>gcd(X − Y, N)</b
               ><span
                 >Euclid / Lehmer in O(log N) steps — microseconds. Odds all k recipes are trivial ≈

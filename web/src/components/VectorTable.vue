@@ -163,9 +163,7 @@ function arrow(k: SortKey) {
       </div>
       <div class="flex-auto"></div>
       <div class="flex flex-wrap items-center gap-8">
-        <div
-          class="rounded-control border-line [&>button+button]:border-line *:bg-elev inline-flex overflow-hidden border *:rounded-none *:border-0 [&>button+button]:border-l"
-        >
+        <div class="seg">
           <button class="btn" :class="{ 'btn-active': source === 'conf' }" @click="source = 'conf'">
             Conformance
           </button>

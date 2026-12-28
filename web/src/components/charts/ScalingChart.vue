@@ -405,9 +405,7 @@ watch(
         :aria-hidden="hideControls || undefined"
         :inert="hideControls || undefined"
       >
-        <div
-          class="rounded-control border-line [&>button+button]:border-line *:bg-elev inline-flex overflow-hidden border *:rounded-none *:border-0 [&>button+button]:border-l"
-        >
+        <div class="seg">
           <button class="btn" :class="{ 'btn-active': yMode === 'log' }" @click="yMode = 'log'">
             Log
           </button>

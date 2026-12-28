@@ -186,7 +186,7 @@ const sliceText = computed(() =>
       </div>
       <div class="flex-auto"></div>
       <div
-        class="rounded-control border-line [&>button+button]:border-line *:bg-elev inline-flex overflow-hidden border *:rounded-none *:border-0 [&>button+button]:border-l"
+        class="seg"
         :class="{ 'pointer-events-none invisible max-[901px]:hidden': hideControls }"
         :aria-hidden="hideControls || undefined"
         :inert="hideControls || undefined"

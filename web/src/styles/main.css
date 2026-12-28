@@ -149,6 +149,22 @@
   }
 }
 
+/*
+ * Segmented button group: a bordered row of buttons that share edges (buttons lose their own
+ * border and radius; each button after the first gets a left divider). The nested selectors are
+ * written `&.seg > …` because a nested `& > …` only gets the specificity of `&`, which ties `.btn`
+ * and loses to it on source order.
+ */
+@utility seg {
+  @apply rounded-control border-line inline-flex overflow-hidden border;
+  &.seg > * {
+    @apply bg-elev rounded-none border-0;
+  }
+  &.seg > button + button {
+    @apply border-line border-l;
+  }
+}
+
 /* Pressed / selected state of a button (e.g. the Detailed toggle). */
 @utility btn-active {
   @apply border-accent bg-accent-soft text-accent;
