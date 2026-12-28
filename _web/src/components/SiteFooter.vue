@@ -17,7 +17,6 @@ const onVariants = () => String(route.name).startsWith('/variants');
 
 <template>
   <footer
-    v-if="!String(route.name).startsWith('/algorithm')"
     class="border-line text-12 text-dim mt-40 flex flex-wrap justify-between gap-x-32 gap-y-8 border-t pt-16 leading-[1.6]"
   >
     <div class="flex min-w-0 flex-col">

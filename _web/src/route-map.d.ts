@@ -38,60 +38,6 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    '/algorithm': RouteRecordInfo<
-      '/algorithm',
-      '/algorithm',
-      Record<never, never>,
-      Record<never, never>,
-      | '/algorithm/'
-      | '/algorithm/b'
-      | '/algorithm/bxm'
-      | '/algorithm/fill'
-      | '/algorithm/gf2'
-      | '/algorithm/pq'
-    >,
-    '/algorithm/': RouteRecordInfo<
-      '/algorithm/',
-      '/algorithm',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/algorithm/b': RouteRecordInfo<
-      '/algorithm/b',
-      '/algorithm/b',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/algorithm/bxm': RouteRecordInfo<
-      '/algorithm/bxm',
-      '/algorithm/bxm',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/algorithm/fill': RouteRecordInfo<
-      '/algorithm/fill',
-      '/algorithm/fill',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/algorithm/gf2': RouteRecordInfo<
-      '/algorithm/gf2',
-      '/algorithm/gf2',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/algorithm/pq': RouteRecordInfo<
-      '/algorithm/pq',
-      '/algorithm/pq',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     '/variants': RouteRecordInfo<
       '/variants',
       '/variants',
@@ -145,68 +91,6 @@ declare module 'vue-router/auto-routes' {
     'src/pages/index.vue': {
       routes:
         | '/'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
-    'src/pages/algorithm.vue': {
-      routes:
-        | '/algorithm'
-        | '/algorithm/'
-        | '/algorithm/b'
-        | '/algorithm/bxm'
-        | '/algorithm/fill'
-        | '/algorithm/gf2'
-        | '/algorithm/pq'
-      views:
-        | 'default'
-      pathParamNames:
-        | never
-    }
-    'src/pages/algorithm/index.vue': {
-      routes:
-        | '/algorithm/'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
-    'src/pages/algorithm/b.vue': {
-      routes:
-        | '/algorithm/b'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
-    'src/pages/algorithm/bxm.vue': {
-      routes:
-        | '/algorithm/bxm'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
-    'src/pages/algorithm/fill.vue': {
-      routes:
-        | '/algorithm/fill'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
-    'src/pages/algorithm/gf2.vue': {
-      routes:
-        | '/algorithm/gf2'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
-    'src/pages/algorithm/pq.vue': {
-      routes:
-        | '/algorithm/pq'
       views:
         | never
       pathParamNames:
