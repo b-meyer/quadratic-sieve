@@ -20,11 +20,11 @@ const props = defineProps<{
 
 // One colour per spec stage, from the shared chart palette.
 const STAGE_COLOR: Record<Stage, string> = {
-  guards: 'var(--c6)',
-  factor_base: 'var(--c3)',
-  sieve: 'var(--c4)',
-  gf2: 'var(--c5)',
-  extract: 'var(--c2)',
+  guards: 'var(--color-c6)',
+  factor_base: 'var(--color-c3)',
+  sieve: 'var(--color-c4)',
+  gf2: 'var(--color-c5)',
+  extract: 'var(--color-c2)',
 };
 
 type Slice = 'all' | number;
@@ -169,31 +169,32 @@ const sliceText = computed(() =>
 </script>
 
 <template>
-  <div class="card stages">
-    <div class="st-head">
+  <div>
+    <div class="mb-14 flex flex-wrap items-start gap-12">
       <div>
-        <div class="card-title">Where time goes</div>
-        <div class="card-sub detail:hidden" style="margin: 0">
+        <div class="card-title mb-2">Where time goes</div>
+        <div class="text-13 text-dim detail:hidden">
           Share of time spent in each stage, fastest to slowest
         </div>
-        <div class="card-sub detail:block hidden" style="margin: 0">
+        <div class="hidden text-13 text-dim detail:block">
           Share of stage time per runtime, fastest → slowest · {{ sliceText
           }}<template v-if="source === 'warm' && sweep?.tiers?.some((t) => t.trim)">
             · trimmed tiers drop fastest + slowest</template
           >
         </div>
       </div>
-      <div class="spacer"></div>
+      <div class="flex-auto"></div>
       <div
-        class="control-group"
-        :class="{ 'controls-hidden': hideControls }"
+        class="seg"
+        :class="hideControls ? 'invisible pointer-events-none max-[900px]:hidden' : ''"
         :aria-hidden="hideControls || undefined"
         :inert="hideControls || undefined"
       >
         <button
           v-for="s in slices"
           :key="String(s.id)"
-          :class="{ active: slice === s.id }"
+          class="seg-btn"
+          :class="slice === s.id ? 'text-accent' : 'text-fg'"
           @click="picked = s.id"
         >
           {{ s.label }}
@@ -201,25 +202,37 @@ const sliceText = computed(() =>
       </div>
     </div>
 
-    <div v-if="rows.length" class="st-rows" :style="rowScale">
-      <div v-for="r in rows" :key="r.lang" class="st-row" :title="tip(r)">
-        <div class="st-name">
+    <div v-if="rows.length" class="flex flex-col gap-[var(--st-gap)]" :style="rowScale">
+      <div
+        v-for="r in rows"
+        :key="r.lang"
+        class="grid grid-cols-[minmax(110px,170px)_1fr_minmax(84px,auto)] items-center gap-10 max-[560px]:grid-cols-[1fr_auto]"
+        :title="tip(r)"
+      >
+        <div class="flex items-center gap-8 truncate [font-size:var(--st-font)]">
           <span class="dot" :style="{ background: colors[r.lang] }"></span>
-          <span class="mono">{{ langLabel(r.lang) }}</span>
+          <span class="font-mono">{{ langLabel(r.lang) }}</span>
         </div>
-        <div class="st-bar">
+        <div
+          class="flex h-[var(--st-bar-h)] overflow-hidden rounded-[6px] bg-elev-2 [transition:height_.2s_ease] max-[560px]:[grid-column:1/3]"
+        >
           <span
-            v-for="s in r.stages"
+            v-for="(s, i) in r.stages"
             :key="s.stage"
-            class="st-seg"
+            class="flex min-w-0 items-center justify-center [transition:width_.25s_ease]"
+            :class="i ? '[box-shadow:inset_1px_0_0_var(--color-panel)]' : ''"
             :style="{ width: s.pct + '%', background: STAGE_COLOR[s.stage] }"
             :title="segTip(r, s)"
-            ><span v-if="s.pct >= 12" class="st-in">{{ pct(s.pct) }}</span></span
+            ><span
+              v-if="s.pct >= 12"
+              class="whitespace-nowrap font-mono font-bold text-white [font-size:var(--st-in-font)] [text-shadow:0_1px_2px_rgba(0,0,0,.35)]"
+              >{{ pct(s.pct) }}</span
+            ></span
           >
         </div>
-        <div class="st-total mono">
-          <b>{{ fmtAuto(r.total) }}</b>
-          <span class="st-bn"
+        <div class="flex flex-col items-end font-mono leading-[1.2] tabular-nums">
+          <b class="[font-size:var(--st-font)]">{{ fmtAuto(r.total) }}</b>
+          <span class="whitespace-nowrap text-10.5 text-faint"
             >{{ STAGE_LABELS[bottleneck(r)] }}
             {{ pct(r.stages.find((s) => s.stage === bottleneck(r))!.pct) }}</span
           >
@@ -228,8 +241,8 @@ const sliceText = computed(() =>
     </div>
     <div v-else class="empty">No per-stage timings recorded for this source.</div>
 
-    <div class="legend">
-      <span v-for="(s, i) in STAGES" :key="s" class="legend-item" style="cursor: default"
+    <div class="legend mt-10">
+      <span v-for="(s, i) in STAGES" :key="s" class="legend-item cursor-default"
         ><span class="dot" :style="{ background: STAGE_COLOR[s] }"></span>{{ i + 1 }}.
         {{ STAGE_LABELS[s] }}</span
       >

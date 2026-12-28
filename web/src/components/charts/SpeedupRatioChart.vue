@@ -275,10 +275,10 @@ watch(
 </script>
 
 <template>
-  <div class="card">
-    <div class="row" style="margin-bottom: 10px">
+  <div>
+    <div class="mb-10 flex flex-wrap items-center gap-12">
       <div>
-        <div class="card-title">
+        <div class="card-title mb-2">
           <template v-if="hideControls"
             >Speed relative to {{ baseline ? langLabel(baseline) : 'baseline' }}</template
           >
@@ -288,11 +288,11 @@ watch(
             }})</template
           >
         </div>
-        <div class="card-sub sr-line detail:hidden" style="margin: 0">
+        <div class="truncate text-13 text-dim max-[900px]:whitespace-normal detail:hidden">
           + % is faster and − % is slower than the baseline (0%) · crossovers show where a language
           overtakes
         </div>
-        <div class="card-sub sr-line detail:block hidden" style="margin: 0">
+        <div class="hidden truncate text-13 text-dim max-[900px]:whitespace-normal detail:block">
           Paired per vector, median per digit count<template v-if="showBand"
             >, shaded min–max</template
           >
@@ -300,14 +300,19 @@ watch(
           language overtakes
         </div>
       </div>
-      <div class="spacer"></div>
+      <div class="flex-auto"></div>
       <div
-        class="controls"
-        :class="{ 'controls-hidden': hideControls }"
+        class="flex flex-wrap items-center gap-8"
+        :class="hideControls ? 'invisible pointer-events-none max-[900px]:hidden' : ''"
         :aria-hidden="hideControls || undefined"
         :inert="hideControls || undefined"
       >
-        <button :class="{ active: showBand }" @click="showBand = !showBand">Min–max band</button>
+        <button
+          :class="showBand ? 'btn-on hover:border-accent' : 'btn'"
+          @click="showBand = !showBand"
+        >
+          Min–max band
+        </button>
         <span class="label">Baseline</span>
         <select v-model="baseline">
           <option v-for="l in shown" :key="l" :value="l">{{ langLabel(l) }}</option>
@@ -317,7 +322,7 @@ watch(
 
     <svg
       v-if="others.length && series[others[0]]?.length"
-      class="chart-svg"
+      class="chart"
       :viewBox="`0 0 ${W} ${H}`"
       @mousemove="onMove"
       @mouseleave="tip.show = false"
@@ -327,7 +332,7 @@ watch(
         :y="M.t"
         :width="plotW"
         :height="Math.max(0, Math.min(y(1), M.t + plotH) - M.t)"
-        fill="var(--fail)"
+        fill="var(--color-fail)"
         opacity="0.04"
       />
       <rect
@@ -335,7 +340,7 @@ watch(
         :y="Math.max(M.t, Math.min(y(1), M.t + plotH))"
         :width="plotW"
         :height="Math.max(0, M.t + plotH - Math.max(M.t, Math.min(y(1), M.t + plotH)))"
-        fill="var(--pass)"
+        fill="var(--color-pass)"
         opacity="0.05"
       />
       <line
@@ -397,13 +402,7 @@ watch(
           stroke-width="2"
           stroke-dasharray="6 4"
         />
-        <text
-          :x="W - M.r - 6"
-          :y="y(1) - 6"
-          text-anchor="end"
-          class="axis-title"
-          style="fill: var(--text)"
-        >
+        <text :x="W - M.r - 6" :y="y(1) - 6" text-anchor="end" class="axis-title fill-fg">
           0% = {{ langLabel(baseline) }}
         </text>
       </template>
@@ -424,7 +423,7 @@ watch(
           :cy="y(p.med)"
           r="3.2"
           :fill="colors[l]"
-          stroke="var(--panel)"
+          stroke="var(--color-panel)"
           stroke-width="1.2"
           @mouseenter="onEnter($event, l, p)"
         />
@@ -435,18 +434,21 @@ watch(
           :x2="x(c.at)"
           :y1="M.t"
           :y2="M.t + plotH"
-          stroke="var(--xfail)"
+          stroke="var(--color-xfail)"
           stroke-dasharray="3 3"
         />
-        <text :x="x(c.at) + 4" :y="M.t + 24" class="axis-title" style="fill: var(--xfail)">
+        <text :x="x(c.at) + 4" :y="M.t + 24" class="axis-title fill-xfail">
           crossover ≈ {{ c.at.toFixed(1) }}d
         </text>
       </g>
     </svg>
-    <div v-else-if="shown.length === 1" class="empty single">
+    <div
+      v-else-if="shown.length === 1"
+      class="empty flex flex-wrap items-center justify-center gap-6"
+    >
       <span class="dot" :style="{ background: colors[shown[0]] }"></span>
-      <b class="mono">{{ langLabel(shown[0]) }}</b> is the only series in this view, so there is
-      nothing to compare it against. Its speed relative to itself is <b>1.00×</b> at every digit
+      <b class="font-mono">{{ langLabel(shown[0]) }}</b> is the only series in this view, so there
+      is nothing to compare it against. Its speed relative to itself is <b>1.00×</b> at every digit
       count — pick <i>All</i>, <i>Best</i> or <i>Avg</i> to compare runtimes.
     </div>
     <div v-else class="empty">
@@ -455,16 +457,12 @@ watch(
       }}.
     </div>
 
-    <div class="legend" style="flex-direction: column; gap: 4px">
-      <span v-for="s in summary" :key="s.lang" class="legend-item" style="cursor: default"
+    <div class="legend mt-10 flex-col gap-4">
+      <span v-for="s in summary" :key="s.lang" class="legend-item cursor-default"
         ><span class="dot" :style="{ background: colors[s.lang] }"></span
-        ><b class="mono">{{ langLabel(s.lang) }}</b> {{ s.text }}</span
+        ><b class="font-mono">{{ langLabel(s.lang) }}</b> {{ s.text }}</span
       >
-      <span
-        v-if="others.length && commonTop"
-        class="legend-item"
-        style="cursor: default; color: var(--text-faint)"
-      >
+      <span v-if="others.length && commonTop" class="legend-item cursor-default text-faint">
         plotted up to {{ commonTop }}d, the highest digit count both languages solved<template
           v-if="source === 'warm'"
         >
@@ -474,35 +472,28 @@ watch(
           >)</template
         >
       </span>
-      <span
-        v-if="crossovers.length > MAX_MARKED"
-        class="legend-item"
-        style="cursor: default; color: var(--text-faint)"
+      <span v-if="crossovers.length > MAX_MARKED" class="legend-item cursor-default text-faint"
         >{{ crossovers.length }} crossings of 1.0×: these runtimes trade places within run-to-run
         noise, so crossover markers are hidden</span
       >
-      <span
-        v-if="others.length && !crossovers.length"
-        class="legend-item"
-        style="cursor: default; color: var(--text-faint)"
+      <span v-if="others.length && !crossovers.length" class="legend-item cursor-default text-faint"
         >no crossover: the ordering never flips across the measured digit range</span
       >
     </div>
 
-    <div v-if="source === 'warm' && sweep?.tiers" class="method-note detail:block hidden">
+    <div
+      v-if="source === 'warm' && sweep?.tiers"
+      class="mt-8 hidden text-12 text-faint detail:block"
+    >
       {{ sweep.anchor_digits?.length ? 'Quick bench anchors' : 'Tiers' }}:
       {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)">
         Trimmed buckets drop the fastest and slowest paired ratio.</template
       >
     </div>
 
-    <div
-      v-if="tip.show"
-      class="tooltip"
-      :style="{ left: tip.x + 14 + 'px', top: tip.y + 14 + 'px' }"
-    >
-      <div class="t-title">{{ tip.title }}</div>
-      <div v-for="r in tip.rows" :key="r" class="t-row">{{ r }}</div>
+    <div v-if="tip.show" class="tip" :style="{ left: tip.x + 14 + 'px', top: tip.y + 14 + 'px' }">
+      <div class="tip-title mb-2">{{ tip.title }}</div>
+      <div v-for="r in tip.rows" :key="r" class="tip-row">{{ r }}</div>
     </div>
   </div>
 </template>

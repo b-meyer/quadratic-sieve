@@ -251,15 +251,15 @@ function tip(r: Row): string {
 </script>
 
 <template>
-  <div class="card leaderboard">
-    <div class="lb-head">
+  <div>
+    <div class="mb-14 flex flex-wrap items-center gap-12">
       <div>
-        <div class="card-sub lb-line detail:hidden" style="margin: 0">
+        <div class="truncate text-13 text-dim max-[900px]:whitespace-normal detail:hidden">
           Fastest to slowest<template v-if="ranked.length > 1">
             · slowest is {{ fmtRatio(spread) }} the fastest</template
           >
         </div>
-        <div class="card-sub lb-line detail:block hidden" style="margin: 0">
+        <div class="hidden truncate text-13 text-dim max-[900px]:whitespace-normal detail:block">
           {{
             slice === 'geo'
               ? 'Geometric mean ' + metric + ' time per vector'
@@ -272,17 +272,18 @@ function tip(r: Row): string {
           >
         </div>
       </div>
-      <div class="spacer"></div>
+      <div class="flex-auto"></div>
       <div
-        class="controls"
-        :class="{ 'controls-hidden': hideControls }"
+        class="flex items-center gap-8 max-[900px]:flex-wrap"
+        :class="hideControls ? 'invisible pointer-events-none max-[900px]:hidden' : ''"
         :aria-hidden="hideControls || undefined"
       >
-        <div class="control-group" title="Which slice of the active data to rank by">
+        <div class="seg" title="Which slice of the active data to rank by">
           <button
             v-for="s in slices"
             :key="String(s.id)"
-            :class="{ active: slice === s.id }"
+            class="seg-btn py-3 text-12.5"
+            :class="slice === s.id ? 'text-accent' : 'text-fg'"
             :title="s.title"
             @click="picked = s.id"
           >
@@ -290,38 +291,68 @@ function tip(r: Row): string {
           </button>
         </div>
         <div
-          class="control-group"
+          class="seg"
           title="Bar length scale. Log keeps the fastest runtime's bar visible when the spread is large."
         >
-          <button :class="{ active: scale === 'log' }" @click="scale = 'log'">Log</button>
-          <button :class="{ active: scale === 'linear' }" @click="scale = 'linear'">Linear</button>
+          <button
+            class="seg-btn py-3 text-12.5"
+            :class="scale === 'log' ? 'text-accent' : 'text-fg'"
+            @click="scale = 'log'"
+          >
+            Log
+          </button>
+          <button
+            class="seg-btn py-3 text-12.5"
+            :class="scale === 'linear' ? 'text-accent' : 'text-fg'"
+            @click="scale = 'linear'"
+          >
+            Linear
+          </button>
         </div>
       </div>
     </div>
 
-    <div v-if="ranked.length" class="lb-rows">
-      <div v-for="(r, i) in rows" :key="r.lang" class="lb-row" :title="tip(r)">
-        <span class="lb-rank mono">{{ r.value != null ? i + 1 : '–' }}</span>
-        <span class="lb-name">
+    <div v-if="ranked.length" class="flex flex-col gap-6">
+      <div
+        v-for="(r, i) in rows"
+        :key="r.lang"
+        class="grid grid-cols-[22px_minmax(120px,190px)_1fr_minmax(150px,auto)] grid-rows-[auto_auto] cursor-default items-center gap-x-12 rounded-control px-8 py-5 hover:bg-elev max-[720px]:grid-cols-[18px_1fr_auto]"
+        :title="tip(r)"
+      >
+        <span class="[grid-row:1/3] text-right font-mono text-12 text-faint">{{
+          r.value != null ? i + 1 : '–'
+        }}</span>
+        <span
+          class="flex items-center gap-8 truncate text-13 [grid-row:1/3] max-[720px]:[grid-column:2] max-[720px]:[grid-row:1]"
+        >
           <span class="dot" :style="{ background: colors[r.lang] }"></span>
-          <span class="mono">{{ langLabel(r.lang) }}</span>
+          <span class="font-mono">{{ langLabel(r.lang) }}</span>
         </span>
-        <span class="lb-track">
+        <span
+          class="relative h-18 overflow-hidden rounded-[6px] bg-elev-2 max-[720px]:[grid-column:2/4] max-[720px]:[grid-row:2]"
+        >
           <span
-            class="lb-bar"
+            class="block h-full rounded-[6px] opacity-90 [transition:width_.25s_ease]"
             :style="{ width: width(r.value) + '%', background: colors[r.lang] }"
           ></span>
         </span>
-        <span class="lb-val mono">
+        <span
+          class="flex items-baseline justify-end gap-8 whitespace-nowrap font-mono text-13 tabular-nums max-[720px]:[grid-column:3] max-[720px]:[grid-row:1]"
+        >
           <template v-if="r.value != null">
             <b>{{ fmtAuto(r.value) }}</b
-            ><span class="lb-mult" :class="{ lead: i === 0 }">{{ fmtRatio(r.ratio!) }}</span>
+            ><span
+              class="min-w-52 text-right"
+              :class="i === 0 ? 'mr-4 text-11 font-bold text-pass' : 'text-12 text-dim'"
+              >{{ fmtRatio(r.ratio!) }}</span
+            >
           </template>
-          <span v-else class="lb-none">{{
+          <span v-else class="text-faint">{{
             notInSource(r.lang) ? 'not in this ' + sourceName : 'not solved'
           }}</span>
         </span>
-        <span class="lb-sub mono"
+        <span
+          class="[grid-column:4] text-right font-mono text-10.5 text-faint whitespace-nowrap max-[720px]:[grid-column:2/4] max-[720px]:[grid-row:3]"
           >{{ r.solved }}/{{ r.attempted }} solved<template v-if="r.maxDigits != null">
             · {{ r.maxDigits }}d</template
           ></span

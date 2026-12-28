@@ -224,7 +224,7 @@ const COLOR_ALIASES: Record<string, string> = {
 };
 
 function brandFor(family: string): string {
-  return FAMILY_BRAND[family]?.hex ?? 'var(--accent)';
+  return FAMILY_BRAND[family]?.hex ?? 'var(--color-accent)';
 }
 
 function variantColor(name: string): string {

@@ -10,12 +10,12 @@ const props = defineProps<{ run: Run; langs: string[] }>();
 
 const rows = computed(() => mergeVectors(props.run, props.langs));
 
-const statusClass: Record<string, string> = {
-  PASS: 'PASS',
-  XPASS: 'PASS',
-  XFAIL: 'XFAIL',
-  FAIL: 'FAIL',
-  TIMEOUT: 'TIMEOUT',
+const STATUS_BG: Record<string, string> = {
+  PASS: 'bg-pass',
+  XPASS: 'bg-pass',
+  XFAIL: 'bg-xfail',
+  FAIL: 'bg-fail',
+  TIMEOUT: 'bg-timeout',
 };
 
 const legend = STATUSES;
@@ -29,40 +29,45 @@ function cellTitle(name: string, r: MergedRow): string {
 </script>
 
 <template>
-  <div class="card">
-    <div class="card-title">Conformance matrix</div>
-    <div class="card-sub">
+  <div>
+    <div class="card-title mb-2">Conformance matrix</div>
+    <div class="mb-16 text-13 text-dim">
       Every vector × language. Scales to N languages; hover a cell for detail.
     </div>
 
-    <div class="scroll-x">
-      <div class="matrix" :style="{ gridTemplateColumns: `140px repeat(${rows.length}, 1fr)` }">
-        <div class="m-corner"></div>
+    <div class="overflow-x-auto">
+      <div
+        class="grid min-w-max items-stretch gap-3"
+        :style="{ gridTemplateColumns: `140px repeat(${rows.length}, 1fr)` }"
+      >
+        <div class="sticky left-0 z-2 bg-panel"></div>
         <div
           v-for="r in rows"
           :key="'h-' + r.id"
-          class="m-colhead"
+          class="flex h-96 items-center justify-start pb-4 font-mono text-10 text-faint [transform:rotate(180deg)] [writing-mode:vertical-rl]"
           :title="r.id + '  (n=' + r.n + ')'"
         >
-          <span class="m-colhead-text">{{ r.id }}</span>
+          <span class="max-h-92 truncate">{{ r.id }}</span>
         </div>
 
         <template v-for="name in langs" :key="name">
-          <div class="m-rowhead mono">{{ langLabel(name) }}</div>
+          <div class="sticky left-0 z-1 flex items-center bg-panel pr-8 font-mono text-12">
+            {{ langLabel(name) }}
+          </div>
           <div
             v-for="r in rows"
             :key="name + '-' + r.id"
             class="m-cell"
-            :class="r.cells[name].status ? statusClass[r.cells[name].status!] : 'none'"
+            :class="r.cells[name].status ? STATUS_BG[r.cells[name].status!] : 'bg-elev-2'"
             :title="cellTitle(name, r)"
           ></div>
         </template>
       </div>
     </div>
 
-    <div class="legend" style="margin-top: 14px">
+    <div class="legend mt-14">
       <span v-for="s in legend" :key="s" class="legend-item">
-        <span class="dot" :class="'bg-' + s"></span> {{ s }}
+        <span class="dot" :class="STATUS_BG[s]"></span> {{ s }}
       </span>
     </div>
   </div>

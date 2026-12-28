@@ -377,14 +377,14 @@ watch(
 </script>
 
 <template>
-  <div class="card">
-    <div class="row" style="margin-bottom: 10px">
+  <div>
+    <div class="mb-10 flex flex-wrap items-center gap-12">
       <div>
-        <div class="card-title">Scaling: time vs digits of N</div>
-        <div class="card-sub sc-line detail:hidden" style="margin: 0">
+        <div class="card-title mb-2">Scaling: time vs digits of N</div>
+        <div class="truncate text-13 text-dim max-[900px]:whitespace-normal detail:hidden">
           Median time per number size ({{ yMode }} scale)
         </div>
-        <div class="card-sub sc-line detail:block hidden" style="margin: 0">
+        <div class="hidden truncate text-13 text-dim max-[900px]:whitespace-normal detail:block">
           Median per digit count<template v-if="showBand">, shaded min–max</template> ·
           {{
             source === 'warm'
@@ -394,27 +394,44 @@ watch(
           · {{ metric }} time
         </div>
       </div>
-      <div class="spacer"></div>
+      <div class="flex-auto"></div>
       <div
-        class="controls"
-        :class="{ 'controls-hidden': hideControls }"
+        class="flex flex-wrap items-center gap-8"
+        :class="hideControls ? 'invisible pointer-events-none max-[900px]:hidden' : ''"
         :aria-hidden="hideControls || undefined"
         :inert="hideControls || undefined"
       >
-        <div class="control-group">
-          <button :class="{ active: yMode === 'log' }" @click="yMode = 'log'">Log</button>
-          <button :class="{ active: yMode === 'linear' }" @click="yMode = 'linear'">Linear</button>
+        <div class="seg">
+          <button
+            class="seg-btn"
+            :class="yMode === 'log' ? 'text-accent' : 'text-fg'"
+            @click="yMode = 'log'"
+          >
+            Log
+          </button>
+          <button
+            class="seg-btn"
+            :class="yMode === 'linear' ? 'text-accent' : 'text-fg'"
+            @click="yMode = 'linear'"
+          >
+            Linear
+          </button>
         </div>
-        <button :class="{ active: showBand }" @click="showBand = !showBand">Min–max band</button>
         <button
-          :class="{ active: showTheory }"
+          :class="showBand ? 'btn-on hover:border-accent' : 'btn'"
+          @click="showBand = !showBand"
+        >
+          Min–max band
+        </button>
+        <button
+          :class="showTheory ? 'btn-on hover:border-accent' : 'btn'"
           title="Piecewise theory: low-N overhead floor, then c · L_N[½, 1] anchored on the sieve-dominated tail of the shown data"
           @click="showTheory = !showTheory"
         >
           Theory (piecewise)
         </button>
         <button
-          :class="{ active: showFit }"
+          :class="showFit ? 'btn-on hover:border-accent' : 'btn'"
           title="Empirical best fit L_N[½, α]: OLS regression of ln(time) on √(ln N · ln ln N) over the tail of the shown data"
           @click="showFit = !showFit"
         >
@@ -425,7 +442,7 @@ watch(
 
     <svg
       v-if="shown.length"
-      class="chart-svg"
+      class="chart"
       :viewBox="`0 0 ${W} ${H}`"
       @mousemove="onMove"
       @mouseleave="tip.show = false"
@@ -494,7 +511,8 @@ watch(
           :x="x(c.digits)"
           :y="y(timeoutS * 1000) + 5"
           text-anchor="middle"
-          :style="{ fill: colors[c.lang], fontSize: '15px', fontWeight: 700, cursor: 'help' }"
+          class="cursor-help text-15 font-bold"
+          :style="{ fill: colors[c.lang] }"
           @mouseenter="onCutoff($event, c)"
         >
           ✕
@@ -516,19 +534,19 @@ watch(
           :cy="y(Math.max(b.med, yLo))"
           r="3.2"
           :fill="colors[l]"
-          stroke="var(--panel)"
+          stroke="var(--color-panel)"
           stroke-width="1.2"
           @mouseenter="onEnter($event, l, b)"
         />
       </template>
 
       <!-- Reference curves drawn last so they sit on top of the runtime lines; pointer-events none keeps data-dot hover working. -->
-      <g class="ref-curves" pointer-events="none" clip-path="url(#scaling-plot-clip)">
+      <g pointer-events="none" clip-path="url(#scaling-plot-clip)">
         <template v-if="showTheory && theory">
           <polyline
             :points="polyline(theory.curve.map((p) => [x(p.digits), y(p.ms)]))"
             fill="none"
-            stroke="var(--panel)"
+            stroke="var(--color-panel)"
             stroke-width="5"
             stroke-linejoin="round"
             opacity="0.9"
@@ -536,7 +554,7 @@ watch(
           <polyline
             :points="polyline(theory.curve.map((p) => [x(p.digits), y(p.ms)]))"
             fill="none"
-            stroke="var(--text)"
+            stroke="var(--color-fg)"
             stroke-width="2.4"
             stroke-dasharray="6 4"
             stroke-linejoin="round"
@@ -546,7 +564,7 @@ watch(
           <polyline
             :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))"
             fill="none"
-            stroke="var(--panel)"
+            stroke="var(--color-panel)"
             stroke-width="5.2"
             stroke-linecap="round"
             opacity="0.9"
@@ -554,7 +572,7 @@ watch(
           <polyline
             :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))"
             fill="none"
-            stroke="var(--accent)"
+            stroke="var(--color-accent)"
             stroke-width="2.8"
             stroke-dasharray="1.5 4"
             stroke-linecap="round"
@@ -568,19 +586,18 @@ watch(
       }}.
     </div>
 
-    <div class="legend">
+    <div class="legend mt-10">
       <span v-for="l in shown" :key="l" class="legend-item"
         ><span class="dot" :style="{ background: colors[l] }"></span> {{ langLabel(l) }}</span
       >
-      <span v-for="c in cutoffs" :key="'lg' + c.lang" class="legend-item" style="cursor: default"
+      <span v-for="c in cutoffs" :key="'lg' + c.lang" class="legend-item cursor-default"
         ><b :style="{ color: colors[c.lang] }">✕</b> {{ langLabel(c.lang) }} ceiling:
         {{ sweep?.languages[c.lang]?.max_digits_solved ?? '?' }}d, timed out at
         {{ c.digits }}d</span
       >
       <span
         v-if="showTheory && theory"
-        class="legend-item"
-        style="cursor: default"
+        class="legend-item cursor-default"
         :title="
           'Representative series: ' +
           repLabel +
@@ -594,7 +611,7 @@ watch(
             x2="22"
             y1="4"
             y2="4"
-            stroke="var(--text)"
+            stroke="var(--color-fg)"
             stroke-width="2.4"
             stroke-dasharray="6 4"
           />
@@ -609,8 +626,7 @@ watch(
       >
       <span
         v-if="showFit && fit"
-        class="legend-item"
-        style="cursor: default"
+        class="legend-item cursor-default"
         :title="
           'OLS fit of ln(time) = β₀ + α · √(ln N · ln ln N) on ' +
           fit.n +
@@ -623,7 +639,7 @@ watch(
             x2="22"
             y1="4"
             y2="4"
-            stroke="var(--accent)"
+            stroke="var(--color-accent)"
             stroke-width="2.8"
             stroke-dasharray="1.5 4"
             stroke-linecap="round"
@@ -635,7 +651,10 @@ watch(
       >
     </div>
 
-    <div v-if="source === 'warm' && sweep?.tiers" class="method-note detail:block hidden">
+    <div
+      v-if="source === 'warm' && sweep?.tiers"
+      class="mt-8 hidden text-12 text-faint detail:block"
+    >
       {{ sweep.anchor_digits?.length ? 'Quick bench anchors' : 'Tiers' }}:
       {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)">
         Trimmed buckets drop the single fastest and slowest vector (ranked by inner time) so
@@ -643,9 +662,9 @@ watch(
       >
     </div>
 
-    <div v-if="tip.show" class="tooltip" :style="tipStyle">
-      <div class="t-title">{{ tip.title }}</div>
-      <div v-for="r in tip.rows" :key="r" class="t-row">{{ r }}</div>
+    <div v-if="tip.show" class="tip" :style="tipStyle">
+      <div class="tip-title mb-2">{{ tip.title }}</div>
+      <div v-for="r in tip.rows" :key="r" class="tip-row">{{ r }}</div>
     </div>
   </div>
 </template>
