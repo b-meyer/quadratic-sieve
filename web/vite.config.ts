@@ -24,7 +24,7 @@ const METRIC_NAMES = ['runs', 'sweep', 'sweep-quick', 'traces', 'changelog'];
  * Serves the two published data bundles (qsp-ui-bundle.json, qsp-dataset-full.json) at /data/*
  * during dev, generated from the current metrics/*.json (re-rendered when any file's mtime
  * changes), with an ETag and If-None-Match -> 304 so the client's stale-while-revalidate path can
- * be tested locally. At build time it emits them into dist/data/ so the SWA serves them.
+ * be tested locally. At build time it emits them into dist/data/ so the host serves them.
  * traces.json and changelog.json are compiled into the site and need no serving.
  *
  * The qssg build runs a client build (this plugin emits the files into dist/) followed by an SSR
@@ -83,7 +83,14 @@ function qspMetrics(): Plugin {
   };
 }
 
+/**
+ * GitHub project Pages serves the site under /quadratic-sieve/. The Pages workflow sets
+ * QSP_BASE=/quadratic-sieve/; local dev, preview and plain builds stay at /.
+ */
+const BASE = process.env.QSP_BASE || '/';
+
 export default defineConfig({
+  base: BASE,
   run: {
     cache: true,
     tasks: {

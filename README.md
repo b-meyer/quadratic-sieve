@@ -15,7 +15,7 @@ implementation** sits beside it, ready to grow to N languages.
 | [`web/`](web/README.md) | The Vite+ / Vue 3 dashboard. Its routes are the files in [`web/src/pages/`](web/src/pages/). |
 | [`scripts/`](scripts/) | Helpers to set up runtimes and build every compiled target. |
 | [`docs/upgrades.md`](docs/upgrades.md) | Roadmap and history of algorithm upgrades. |
-| [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) | CI: check, build and deploy of the dashboard. |
+| [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) | CI: check and build of the dashboard, and its publish to GitHub Pages. |
 
 `core/` is the single source of truth for *what* the algorithm does and *which inputs* it
 must handle. Each language stays self-contained in its own directory.
@@ -57,7 +57,8 @@ vp run build                    # type-check + static prerender -> web/dist
 ```
 
 CI ([`deploy.yml`](.github/workflows/deploy.yml)) runs the same `vp check`, `pnpm run data:test`
-and `vp run build` steps on every pull request to `main`, and deploys on pushes to `release`.
+and `vp run build` steps on every pull request to `main`, and publishes the dashboard to GitHub Pages
+(<https://b-meyer.github.io/quadratic-sieve/>) on pushes to `main`.
 
 ## Results
 

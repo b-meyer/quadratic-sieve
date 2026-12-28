@@ -1,10 +1,10 @@
-name: Deploy Static Web App
+name: Deploy GitHub Pages
 
-# Checks every PR to main, and on pushes to main/release. Deploys the prebuilt web/dist/
-# to stapp-qsp-prod on pushes to release or manual workflow_dispatch runs.
+# Checks every PR to main. On pushes to main (or a manual workflow_dispatch run on main) it builds
+# web/ for the /quadratic-sieve/ project-Pages path and publishes web/dist/ to GitHub Pages.
 on:
   push:
-    branches: ['main', 'release']
+    branches: ['main']
   pull_request:
     branches: ['main']
   workflow_dispatch:
@@ -13,13 +13,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: pages-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
-    name: Check, Build, and Deploy
+    name: Check and Build
     defaults:
       run:
         working-directory: web
@@ -65,17 +65,44 @@ jobs:
         run: pnpm run data:test
 
       # Also reads ../metrics/*.json: traces/changelog are compiled in, and the two data bundles are
-      # emitted into web/dist/data/.
+      # emitted into web/dist/data/. QSP_BASE puts every asset, route and data URL under the
+      # project-Pages subpath (vite.config.ts); local builds without it stay at /.
       - name: Build (vue-tsc + qssg prerender → web/dist/)
+        env:
+          QSP_BASE: /quadratic-sieve/
         run: pnpm exec vp run build
 
-      - name: Deploy to Azure Static Web App (stapp-qsp-prod)
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/release')
-        uses: azure/static-web-apps-deploy@v1
+      # GitHub Pages runs Jekyll by default, which drops files starting with "_" (such as
+      # assets/_plugin-vue_export-helper-*.js). .nojekyll turns that off. Pages has no SPA fallback,
+      # so 404.html (the prerendered Home shell) lets the router handle unknown paths and the
+      # /diagnostics redirect; every real route already has its own prerendered HTML.
+      - name: Prepare Pages artifact (.nojekyll, 404.html)
+        run: |
+          touch dist/.nojekyll
+          cp dist/index.html dist/404.html
+
+      - name: Configure GitHub Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
         with:
-          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
-          action: 'upload'
-          app_location: 'web/dist'
-          output_location: ''
-          skip_app_build: true
-          skip_api_build: true
+          path: web/dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    name: Deploy to GitHub Pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
