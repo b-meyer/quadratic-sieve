@@ -338,7 +338,7 @@ function tip(r: Row): string {
           class="rounded-control bg-elev-2 relative h-18 overflow-hidden max-[721px]:col-start-2 max-[721px]:col-end-4 max-[721px]:row-start-2"
         >
           <span
-            class="rounded-control block h-full opacity-90 transition-[width] duration-[250ms] ease-in-out"
+            class="rounded-control block h-full opacity-90 transition-[width] duration-250 ease-in-out"
             :style="{ width: width(r.value) + '%', background: colors[r.lang] }"
           ></span>
         </span>

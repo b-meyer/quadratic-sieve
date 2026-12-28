@@ -16,7 +16,7 @@ function kindTone(k: string) {
   if (k === 'fix') return 'bg-xfail-bg text-xfail';
   if (k === 'added') return 'bg-pass-bg text-pass';
   if (k === 'spec' || k === 'tuning') return 'bg-accent-soft text-accent';
-  return 'bg-elev-2 text-dim !border-line-soft';
+  return 'bg-elev-2 text-dim border-line-soft!';
 }
 </script>
 
@@ -43,18 +43,18 @@ function kindTone(k: string) {
         class="*:data-[chip]:rounded-pill *:data-[chip]:text-12 flex flex-wrap items-center gap-8 *:data-[chip]:inline-flex *:data-[chip]:items-center *:data-[chip]:gap-4 *:data-[chip]:border *:data-[chip]:border-transparent *:data-[chip]:px-8 *:data-[chip]:py-1 *:data-[chip]:font-mono"
       >
         <span data-chip :class="kindTone(entry.kind)">{{ entry.kind }}</span>
-        <span v-if="entry.languageLabel" data-chip class="bg-elev-2 text-dim !border-line-soft">{{
+        <span v-if="entry.languageLabel" data-chip class="bg-elev-2 text-dim border-line-soft!">{{
           entry.languageLabel
         }}</span>
         <span v-if="entry.specVersion" data-chip class="bg-accent-soft text-accent"
           >spec v{{ entry.specVersion }}</span
         >
-        <h3 class="text-[15px] leading-[1.5] font-[650]!">{{ entry.title }}</h3>
+        <h3 class="text-15 leading-normal font-[650]!">{{ entry.title }}</h3>
         <div class="flex-auto"></div>
         <time class="text-faint text-12">{{ entry.date }}</time>
         <code
           v-if="entry.commit"
-          class="bg-elev-2 text-dim detail:inline text-12 hidden rounded-[6px] px-7 py-1"
+          class="bg-elev-2 text-dim detail:inline text-12 rounded-control hidden px-7 py-1"
           >{{ entry.commit }}</code
         >
       </div>

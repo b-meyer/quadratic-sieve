@@ -203,7 +203,7 @@ const sliceText = computed(() =>
       </div>
     </div>
 
-    <div v-if="rows.length" class="flex flex-col gap-[var(--st-gap,10px)]" :style="rowScale">
+    <div v-if="rows.length" class="flex flex-col gap-(--st-gap,10px)" :style="rowScale">
       <div
         v-for="r in rows"
         :key="r.lang"
@@ -211,7 +211,7 @@ const sliceText = computed(() =>
         :title="tip(r)"
       >
         <div
-          class="flex items-center gap-8 overflow-hidden text-ellipsis whitespace-nowrap text-[var(--st-font,12.5px)]"
+          class="flex items-center gap-8 overflow-hidden text-(length:--st-font,12.5px) text-ellipsis whitespace-nowrap"
         >
           <span
             class="inline-block size-9 shrink-0 rounded-full"
@@ -220,23 +220,23 @@ const sliceText = computed(() =>
           <span class="font-mono">{{ langLabel(r.lang) }}</span>
         </div>
         <div
-          class="rounded-control bg-elev-2 flex h-[var(--st-bar-h,24px)] overflow-hidden transition-[height] duration-200 ease-in-out max-[561px]:col-span-2"
+          class="rounded-control bg-elev-2 flex h-(--st-bar-h,24px) overflow-hidden transition-[height] duration-200 ease-in-out max-[561px]:col-span-2"
         >
           <span
             v-for="s in r.stages"
             :key="s.stage"
-            class="flex min-w-0 items-center justify-center transition-[width] duration-[250ms] ease-in-out [&+&]:shadow-[inset_1px_0_0_var(--color-panel)]"
+            class="flex min-w-0 items-center justify-center transition-[width] duration-250 ease-in-out [&+&]:shadow-[inset_1px_0_0_var(--color-panel)]"
             :style="{ width: s.pct + '%', background: STAGE_COLOR[s.stage] }"
             :title="segTip(r, s)"
             ><span
               v-if="s.pct >= 12"
-              class="font-mono font-bold whitespace-nowrap text-[var(--st-in-font,10.5px)] text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.35)]"
+              class="font-mono text-(length:--st-in-font,10.5px) font-bold whitespace-nowrap text-white text-shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
               >{{ pct(s.pct) }}</span
             ></span
           >
         </div>
         <div class="flex flex-col items-end font-mono leading-[1.2] tabular-nums">
-          <b class="text-[var(--st-font,12.5px)]">{{ fmtAuto(r.total) }}</b>
+          <b class="text-(length:--st-font,12.5px)">{{ fmtAuto(r.total) }}</b>
           <span class="text-faint text-[10.5px] whitespace-nowrap"
             >{{ STAGE_LABELS[bottleneck(r)] }}
             {{ pct(r.stages.find((s) => s.stage === bottleneck(r))!.pct) }}</span

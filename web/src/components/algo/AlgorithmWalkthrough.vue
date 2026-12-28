@@ -471,7 +471,7 @@ const calloutTagColor: Record<string, string> = {
         >
         <div
           v-if="traces.length"
-          class="**:[a]:rounded-pill **:[a]:text-12 flex flex-wrap items-center gap-5 **:[a]:inline-flex **:[a]:cursor-pointer **:[a]:items-center **:[a]:border **:[a]:px-11 **:[a]:py-4 **:[a]:font-mono **:[a]:[line-height:normal] **:[a]:no-underline"
+          class="**:[a]:rounded-pill **:[a]:text-12 flex flex-wrap items-center gap-5 **:[a]:inline-flex **:[a]:cursor-pointer **:[a]:items-center **:[a]:border **:[a]:px-11 **:[a]:py-4 **:[a]:font-mono **:[a]:leading-[normal] **:[a]:no-underline"
         >
           <RouterLink
             v-for="t in traces"
@@ -556,7 +556,7 @@ const calloutTagColor: Record<string, string> = {
         <section
           v-for="(b, i) in symbolic ? nBeats : beats"
           :key="(symbolic ? 'n' : 'x') + b.station"
-          class="block min-h-[88vh] px-4 pt-[calc((100vh-var(--stage-top)-12px)/2)] pb-0 [overflow-anchor:none] max-[821px]:!min-h-[70vh] max-[821px]:pt-[4vh]"
+          class="block min-h-[88vh] px-4 pt-[calc((100vh-var(--stage-top)-12px)/2)] pb-0 [overflow-anchor:none] max-[821px]:min-h-[70vh]! max-[821px]:pt-[4vh]"
           :style="{ minHeight: beatVh[i] + 'vh' }"
         >
           <div
@@ -565,11 +565,11 @@ const calloutTagColor: Record<string, string> = {
           >
             <div
               data-beat-in
-              class="origin-left border-l-3 pl-16 transition-[opacity,transform] duration-[350ms] ease-in-out"
+              class="origin-left border-l-3 pl-16 transition-[opacity,transform] duration-350 ease-in-out"
               :class="
                 activeBeat === i
-                  ? 'border-l-accent translate-y-[-50%] scale-[var(--fit,1)] opacity-100 max-[821px]:translate-y-0 max-[821px]:scale-100'
-                  : 'translate-y-[calc(-50%+8px)] scale-[var(--fit,1)] border-l-transparent opacity-40 max-[821px]:translate-y-8 max-[821px]:scale-100'
+                  ? 'border-l-accent translate-y-[-50%] scale-(--fit,1) opacity-100 max-[821px]:translate-y-0 max-[821px]:scale-100'
+                  : 'translate-y-[calc(-50%+8px)] scale-(--fit,1) border-l-transparent opacity-40 max-[821px]:translate-y-8 max-[821px]:scale-100'
               "
             >
               <div class="text-11 text-accent font-bold tracking-[0.1em] uppercase">

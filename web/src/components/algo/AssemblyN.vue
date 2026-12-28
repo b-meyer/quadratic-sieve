@@ -924,13 +924,13 @@ const flightFill: Record<string, string> = {
           width="482"
           height="54"
           rx="14"
-          class="fill-[var(--ck-bg)] stroke-[var(--ck)] stroke-2 transition-[fill,stroke] duration-[250ms]"
+          class="fill-(--ck-bg) stroke-(--ck) stroke-2 transition-[fill,stroke] duration-250"
         />
         <text
           x="325"
           y="356"
           text-anchor="middle"
-          class="text-15 fill-[var(--ck-fg)] font-mono font-[750] tabular-nums"
+          class="text-15 fill-(--ck-fg) font-mono font-[750] tabular-nums"
         >
           {{ verdict }}
         </text>
@@ -1017,8 +1017,8 @@ const flightFill: Record<string, string> = {
     >
       <Transition
         mode="out-in"
-        enter-active-class="transition-opacity duration-[160ms] ease-in-out motion-reduce:transition-none"
-        leave-active-class="transition-opacity duration-[160ms] ease-in-out motion-reduce:transition-none"
+        enter-active-class="transition-opacity duration-160 ease-in-out motion-reduce:transition-none"
+        leave-active-class="transition-opacity duration-160 ease-in-out motion-reduce:transition-none"
         enter-from-class="opacity-0"
         leave-to-class="opacity-0"
       >
@@ -1028,7 +1028,7 @@ const flightFill: Record<string, string> = {
               Guards &amp; method
             </div>
             <ul
-              class="**:[b]:text-13 **:[b]:text-fg **:[span]:text-12 **:[span]:text-dim m-0 flex list-none flex-col gap-6 p-0 *:flex *:items-start *:gap-9 *:transition-opacity *:duration-[250ms] **:[b]:block **:[span]:leading-[1.4]"
+              class="**:[b]:text-13 **:[b]:text-fg **:[span]:text-12 **:[span]:text-dim m-0 flex list-none flex-col gap-6 p-0 *:flex *:items-start *:gap-9 *:transition-opacity *:duration-250 **:[b]:block **:[span]:leading-[1.4]"
             >
               <li v-for="g in guards" :key="g.t" :class="g.on ? 'opacity-100' : 'opacity-50'">
                 <i
@@ -1043,7 +1043,7 @@ const flightFill: Record<string, string> = {
               </li>
             </ul>
             <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-[1.5]"
+              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
             >
               <b>Method by size</b>
               <div
@@ -1072,11 +1072,11 @@ const flightFill: Record<string, string> = {
                 <span>kept: (N/p) = +1</span><b class="text-pass">|FB| ≈ π(B)/2</b>
               </div>
             </div>
-            <div class="text-dim m-0 font-mono text-[12.5px] leading-[1.5] tabular-nums">
+            <div class="text-dim m-0 font-mono text-[12.5px] leading-normal tabular-nums">
               L(N) = e^√(ln N · ln ln N)
             </div>
             <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-[1.5]"
+              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
             >
               <b>Legendre / Euler</b
               ><span
@@ -1085,7 +1085,7 @@ const flightFill: Record<string, string> = {
               >
             </div>
             <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-[1.5]"
+              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
             >
               <b>Tonelli–Shanks</b
               ><span
@@ -1125,7 +1125,7 @@ const flightFill: Record<string, string> = {
               <div><span>L1 blocks</span><b>2M / 32 KiB</b></div>
             </div>
             <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-[1.5]"
+              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
             >
               <b>SIQS · Spec v3</b
               ><span
@@ -1201,7 +1201,7 @@ const flightFill: Record<string, string> = {
               </div>
             </div>
             <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-[1.5]"
+              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
             >
               <b>Byte log-sieve · Spec v3</b
               ><span
@@ -1211,7 +1211,7 @@ const flightFill: Record<string, string> = {
               >
             </div>
             <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-[1.5]"
+              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
             >
               <b>Large-prime variations</b
               ><span
@@ -1228,7 +1228,7 @@ const flightFill: Record<string, string> = {
               GF(2) elimination
             </div>
             <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-[1.5]"
+              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
               :style="{ opacity: 0.55 + 0.45 * (1 - sparseP) }"
             >
               <b>Bit-packed rows</b>
@@ -1272,7 +1272,7 @@ const flightFill: Record<string, string> = {
               >
             </div>
             <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-[1.5]"
+              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
               :style="{ opacity: 0.45 + 0.55 * sparseP }"
             >
               <b>Dense vs sparse</b>
@@ -1323,7 +1323,7 @@ const flightFill: Record<string, string> = {
               </div>
             </div>
             <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-[1.5]"
+              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
             >
               <b>Modular products</b
               ><span
@@ -1332,7 +1332,7 @@ const flightFill: Record<string, string> = {
               >
             </div>
             <div
-              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-[1.5]"
+              class="border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal"
             >
               <b>gcd(X − Y, N)</b
               ><span

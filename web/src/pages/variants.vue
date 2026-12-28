@@ -59,7 +59,7 @@ const VIEWS = [
 <template>
   <main class="grid min-w-0 gap-16">
     <header>
-      <h1 class="text-[26px] leading-[1.5]">Variants</h1>
+      <h1 class="text-[26px] leading-normal">Variants</h1>
       <p class="text-dim mt-8 mb-0 max-w-[110ch]">
         How {{ FAMILIES.length }} languages and {{ TOTAL_TARGETS }} runtimes inherit
         <strong class="text-fg">Spec v3</strong>, sharing a branch when implementations match and

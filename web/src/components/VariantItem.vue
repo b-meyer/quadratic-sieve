@@ -95,7 +95,7 @@ const parityText = computed(() => {
       :class="[
         node.kind === 'spec' || node.kind === 'group' ? 'bg-elev' : '',
         node.source === 'separate'
-          ? 'border-accent! [border-top-style:dashed] [border-right-style:dashed] [border-bottom-style:dashed] border-l-(--hue)'
+          ? 'border-accent! border-t-dashed border-r-dashed border-b-dashed border-l-(--hue)'
           : '',
         inspecting ? 'detail:border-(--hue)' : '',
       ]"
@@ -104,14 +104,14 @@ const parityText = computed(() => {
       <div class="flex flex-wrap items-center gap-8">
         <button
           v-if="kids.length"
-          class="btn h-24 w-24 flex-none p-0 leading-none"
+          class="btn size-24 flex-none p-0 leading-none"
           :aria-expanded="isOpen"
           :aria-label="(isOpen ? 'Collapse ' : 'Expand ') + node.label"
           @click="tree.toggle(node.id)"
         >
           <span aria-hidden="true">{{ isOpen ? '▾' : '▸' }}</span>
         </button>
-        <span v-else class="h-24 w-24 flex-none" aria-hidden="true"></span>
+        <span v-else class="size-24 flex-none" aria-hidden="true"></span>
         <template v-if="node.kind === 'group'">
           <span
             v-for="l in node.langs"
@@ -123,15 +123,13 @@ const parityText = computed(() => {
         </template>
         <span v-else class="size-10 flex-none rounded-[3px] bg-(--hue)" aria-hidden="true"></span>
         <span
-          class="font-[650] [overflow-wrap:anywhere]"
+          class="font-[650] wrap-anywhere"
           :class="
-            node.kind === 'target' ? 'text-14 font-mono leading-[1.5]' : 'text-[15px] leading-[1.5]'
+            node.kind === 'target' ? 'text-14 font-mono leading-normal' : 'text-15 leading-normal'
           "
           >{{ node.label }}</span
         >
-        <code v-if="node.target" class="text-faint text-12 [overflow-wrap:anywhere]">{{
-          node.target
-        }}</code>
+        <code v-if="node.target" class="text-faint text-12 wrap-anywhere">{{ node.target }}</code>
         <span
           v-if="node.headline"
           class="bg-accent-soft text-accent rounded-pill text-12 inline-flex items-center gap-4 border border-transparent px-8 py-1 font-mono"
@@ -139,7 +137,7 @@ const parityText = computed(() => {
         >
           headline
         </span>
-        <span v-if="kicker" class="text-faint text-[11px] tracking-[0.04em] uppercase">{{
+        <span v-if="kicker" class="text-faint text-11 tracking-[0.04em] uppercase">{{
           kicker
         }}</span>
         <span v-if="node.kind !== 'target' && count" class="text-dim text-12">
@@ -198,7 +196,7 @@ const parityText = computed(() => {
 
       <ul
         v-if="node.notes.length"
-        class="text-dim detail:block text-13 mt-8 hidden list-disc pl-18 [overflow-wrap:anywhere] *:my-2 marker:text-(--hue)"
+        class="text-dim detail:block text-13 mt-8 hidden list-disc pl-18 wrap-anywhere *:my-2 marker:text-(--hue)"
       >
         <li v-for="(item, i) in node.notes" :key="i">{{ item }}</li>
       </ul>
@@ -230,7 +228,7 @@ const parityText = computed(() => {
         </span>
         <span
           v-if="st.time != null"
-          class="bg-elev-2 text-dim !border-line-soft"
+          class="bg-elev-2 text-dim border-line-soft!"
           title="Geometric mean inner time, Full sweep vectors of 12+ digits"
         >
           ⌀ {{ st.time }} ·
@@ -240,7 +238,7 @@ const parityText = computed(() => {
 
       <dl
         v-if="inspecting"
-        class="border-line detail:grid [&_dt]:text-faint mt-10 hidden gap-4 border-t border-dashed pt-8 text-[12.5px] *:flex *:flex-wrap *:gap-10 [&_dd]:m-0 [&_dd]:min-w-0 [&_dd]:[overflow-wrap:anywhere] [&_dt]:min-w-84"
+        class="border-line detail:grid [&_dt]:text-faint mt-10 hidden gap-4 border-t border-dashed pt-8 text-[12.5px] *:flex *:flex-wrap *:gap-10 [&_dd]:m-0 [&_dd]:min-w-0 [&_dd]:wrap-anywhere [&_dt]:min-w-84"
       >
         <div v-if="node.detail">
           <dt>Runtime</dt>

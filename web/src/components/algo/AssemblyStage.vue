@@ -1353,11 +1353,11 @@ function pillClass(isCur: boolean, isWin: boolean, isDone: boolean, isSkipped: b
         <div
           v-for="s in sumCells"
           :key="'sm' + s.j"
-          class="absolute text-center font-extrabold transition-[background,color,border-color] duration-[250ms]"
+          class="absolute text-center font-extrabold transition-[background,color,border-color] duration-250"
           :class="[
             dense ? 'rounded-[1px] border-0' : 'rounded-[5px] border',
             s.odd ? 'border-fail bg-fail-bg text-fail' : 'border-(--ck) bg-(--ck-bg) text-(--ck)',
-            { '!text-transparent': s.skip },
+            { 'text-transparent!': s.skip },
           ]"
           :style="{
             left: sumX0 + 'px',
@@ -1373,10 +1373,10 @@ function pillClass(isCur: boolean, isWin: boolean, isDone: boolean, isSkipped: b
         <div
           v-for="s in sumCells"
           :key="'hf' + s.j"
-          class="absolute border-(--ck) bg-(--ck) text-center font-extrabold text-(--ck-fg) transition-[background,color,border-color] duration-[250ms]"
+          class="absolute border-(--ck) bg-(--ck) text-center font-extrabold text-(--ck-fg) transition-[background,color,border-color] duration-250"
           :class="[
             dense ? 'rounded-[1px] border-0' : 'rounded-[5px] border',
-            { '!text-transparent': s.skip },
+            { 'text-transparent!': s.skip },
           ]"
           :style="{
             left: sumX0 + sumW + 4 + 'px',
@@ -1543,7 +1543,7 @@ function pillClass(isCur: boolean, isWin: boolean, isDone: boolean, isSkipped: b
               }}</span>
               <span
                 class="absolute inset-0 font-extrabold text-(--ck)"
-                :class="{ '!opacity-50': rels[c - 1].exponents[r.label] === 0 }"
+                :class="{ 'opacity-50!': rels[c - 1].exponents[r.label] === 0 }"
                 :style="{ opacity: litArr[c - 1] }"
                 >{{ rels[c - 1].exponents[r.label] }}</span
               >
@@ -1574,8 +1574,8 @@ function pillClass(isCur: boolean, isWin: boolean, isDone: boolean, isSkipped: b
     >
       <Transition
         mode="out-in"
-        enter-active-class="transition-opacity duration-[160ms] ease-in-out motion-reduce:transition-none"
-        leave-active-class="transition-opacity duration-[160ms] ease-in-out motion-reduce:transition-none"
+        enter-active-class="transition-opacity duration-160 ease-in-out motion-reduce:transition-none"
+        leave-active-class="transition-opacity duration-160 ease-in-out motion-reduce:transition-none"
         enter-from-class="opacity-0"
         leave-to-class="opacity-0"
       >
@@ -1863,7 +1863,7 @@ function pillClass(isCur: boolean, isWin: boolean, isDone: boolean, isSkipped: b
                 {{ fb[ident[eState.k + 1]?.[eState.pr] ?? 0].p }})</span
               ><span v-else
                 >no 1 left at or below row {{ rankSoFar + 1 }} →
-                <b class="!text-xfail">free column</b></span
+                <b class="text-xfail!">free column</b></span
               >
             </div>
             <div

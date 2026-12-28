@@ -47,7 +47,7 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
         <span class="text-18 font-bold tracking-[0.02em]">QSP</span>
       </div>
       <nav
-        class="ml-24 flex gap-22 self-stretch max-[900px]:ml-12 max-[900px]:gap-16 max-[600px]:order-10 max-[600px]:ml-0 max-[600px]:flex-[1_0_100%] max-[600px]:[scrollbar-width:none] max-[600px]:justify-between max-[600px]:gap-2 max-[600px]:self-auto max-[600px]:overflow-x-auto max-[340px]:-mx-12"
+        class="ml-24 flex gap-22 self-stretch max-[900px]:ml-12 max-[900px]:gap-16 max-[600px]:order-10 max-[600px]:ml-0 max-[600px]:flex-[1_0_100%] max-[600px]:scrollbar-none max-[600px]:justify-between max-[600px]:gap-2 max-[600px]:self-auto max-[600px]:overflow-x-auto max-[340px]:-mx-12"
         aria-label="Top-level pages"
       >
         <RouterLink
