@@ -2,8 +2,8 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { ssgPlugin } from '@quickwire/qssg/vite';
-import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
+import UnoCSS from 'unocss/vite';
 import { defineConfig, type Plugin } from 'vite-plus';
 import VueRouter from 'vue-router/vite';
 import { buildBundles, etagOf, FULL_DATASET_NAME } from './scripts/data-bundles.ts';
@@ -107,7 +107,6 @@ export default defineConfig({
   fmt: {
     singleQuote: true,
     sortImports: { internalPattern: ['@/'], newlinesBetween: false },
-    sortTailwindcss: { functions: ['clsx', 'cn', 'cva', 'tw'] },
     jsdoc: { commentLineStrategy: 'multiline', descriptionWithDot: true },
     ignorePatterns: IGNORE_PATTERNS,
   },
@@ -165,7 +164,7 @@ export default defineConfig({
   plugins: [
     VueRouter({ dts: 'src/route-map.d.ts' }),
     vue(),
-    tailwindcss(),
+    UnoCSS(),
     qspMetrics(),
     ...ssgPlugin({ build: { hostname: SITE.url } }),
   ],

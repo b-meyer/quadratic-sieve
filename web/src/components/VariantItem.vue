@@ -87,17 +87,17 @@ const parityText = computed(() => {
 
 <template>
   <li
-    class="before:border-line after:border-line relative min-w-0 list-none before:absolute before:-top-10 before:bottom-0 before:-left-16 before:border-l-2 before:content-[''] after:absolute after:top-18 after:-left-16 after:w-16 after:border-t-2 after:content-[''] last:before:bottom-auto last:before:h-28 max-[640px]:before:-left-10 max-[640px]:after:-left-10 max-[640px]:after:w-10"
+    class="before:border-line after:border-line relative min-w-0 list-none before:absolute before:-top-10 before:bottom-0 before:-left-16 before:border-l-2 before:content-empty after:absolute after:top-18 after:-left-16 after:w-16 after:border-t-2 after:content-empty last:before:bottom-auto last:before:h-28 max-[640px]:before:-left-10 max-[640px]:after:-left-10 max-[640px]:after:w-10"
     :class="node.kind"
   >
     <div
-      class="bg-panel border-line-soft rounded-panel min-w-0 border border-l-[3px] border-l-(--hue) px-12 py-10"
+      class="bg-panel border-line-soft rounded-panel min-w-0 border border-l-[3px] border-l-hue px-12 py-10"
       :class="[
         node.kind === 'spec' || node.kind === 'group' ? 'bg-elev' : '',
         node.source === 'separate'
-          ? 'border-accent! [border-top-style:dashed] [border-right-style:dashed] [border-bottom-style:dashed] border-l-(--hue)'
+          ? 'border-accent! border-t-dashed border-r-dashed border-b-dashed border-l-hue'
           : '',
-        inspecting ? 'detail:border-(--hue)' : '',
+        inspecting ? 'detail:border-hue' : '',
       ]"
       :style="{ '--hue': node.color }"
     >
@@ -116,12 +116,12 @@ const parityText = computed(() => {
           <span
             v-for="l in node.langs"
             :key="l.label"
-            class="size-10 flex-none rounded-[3px] bg-(--hue)"
+            class="size-10 flex-none rounded-[3px] bg-hue"
             :style="{ '--hue': l.color }"
             aria-hidden="true"
           ></span>
         </template>
-        <span v-else class="size-10 flex-none rounded-[3px] bg-(--hue)" aria-hidden="true"></span>
+        <span v-else class="size-10 flex-none rounded-[3px] bg-hue" aria-hidden="true"></span>
         <span
           class="font-[650] [overflow-wrap:anywhere]"
           :class="
@@ -168,7 +168,7 @@ const parityText = computed(() => {
           class="border-line rounded-pill inline-flex items-center gap-6 border px-9 py-1 text-[12.5px] font-semibold"
           :style="{ '--hue': l.color }"
         >
-          <span class="size-10 flex-none rounded-[3px] bg-(--hue)" aria-hidden="true"></span
+          <span class="size-10 flex-none rounded-[3px] bg-hue" aria-hidden="true"></span
           >{{ l.label }}
         </span>
       </div>
@@ -198,7 +198,7 @@ const parityText = computed(() => {
 
       <ul
         v-if="node.notes.length"
-        class="text-dim detail:block text-13 mt-8 hidden list-disc pl-18 [overflow-wrap:anywhere] *:my-2 marker:text-(--hue)"
+        class="text-dim detail:block text-13 mt-8 hidden list-disc pl-18 [overflow-wrap:anywhere] *:my-2 marker:text-hue"
       >
         <li v-for="(item, i) in node.notes" :key="i">{{ item }}</li>
       </ul>
@@ -240,7 +240,7 @@ const parityText = computed(() => {
 
       <dl
         v-if="inspecting"
-        class="border-line detail:grid [&_dt]:text-faint mt-10 hidden gap-4 border-t border-dashed pt-8 text-[12.5px] *:flex *:flex-wrap *:gap-10 [&_dd]:m-0 [&_dd]:min-w-0 [&_dd]:[overflow-wrap:anywhere] [&_dt]:min-w-84"
+        class="border-line detail:grid [&_dt]:text-faint mt-10 hidden gap-4 border-x-3 border-t border-b-3 border-dashed pt-8 text-[12.5px] *:flex *:flex-wrap *:gap-10 [&_dd]:m-0 [&_dd]:min-w-0 [&_dd]:[overflow-wrap:anywhere] [&_dt]:min-w-84"
       >
         <div v-if="node.detail">
           <dt>Runtime</dt>

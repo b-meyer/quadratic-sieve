@@ -47,7 +47,7 @@
     </aside>
 
     <article
-      class="bg-panel border-line rounded-panel text-fg min-w-0 border px-48 pt-52 pb-60 text-[15px] leading-[1.68] shadow-none max-[721px]:px-24 max-[721px]:pt-32 max-[721px]:pb-40 max-[421px]:px-16 max-[421px]:pt-26 max-[421px]:pb-32 max-[421px]:text-[14.5px] print:max-w-none print:border-0 print:p-0 print:shadow-none"
+      class="bg-panel border-line rounded-panel text-fg min-w-0 border px-48 pt-52 pb-60 text-[15px] leading-[1.68] shadow-none max-[720px]:px-24 max-[720px]:pt-32 max-[720px]:pb-40 max-[420px]:px-16 max-[420px]:pt-26 max-[420px]:pb-32 max-[420px]:text-[14.5px] print:max-w-none print:border-0 print:p-0 print:shadow-none"
     >
       <header class="border-line border-b-2 pb-26">
         <div class="flex flex-wrap items-center gap-8">
@@ -69,7 +69,7 @@
           A Controlled Cross-Language Study Using the Self-Initializing Quadratic Sieve (QSP)
         </p>
         <dl
-          class="border-line m-0 grid grid-cols-[repeat(4,minmax(0,1fr))] gap-x-18 gap-y-10 border-y py-12 *:min-w-0 max-[721px]:grid-cols-[repeat(2,minmax(0,1fr))] max-[421px]:grid-cols-1"
+          class="border-line m-0 grid grid-cols-[repeat(4,minmax(0,1fr))] gap-x-18 gap-y-10 border-y py-12 *:min-w-0 max-[720px]:grid-cols-[repeat(2,minmax(0,1fr))] max-[420px]:grid-cols-1"
         >
           <div>
             <dt class="text-faint text-[10.5px] font-bold !tracking-[0.08em] uppercase">Author</dt>
@@ -161,7 +161,7 @@
         </p>
       </section>
 
-      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
+      <hr class="border-line-soft mt-30 mb-0 border-t" />
 
       <section
         id="s1"
@@ -203,7 +203,7 @@
         </ul>
       </section>
 
-      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
+      <hr class="border-line-soft mt-30 mb-0 border-t" />
 
       <section
         id="s2"
@@ -248,7 +248,7 @@
         </ul>
       </section>
 
-      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
+      <hr class="border-line-soft mt-30 mb-0 border-t" />
 
       <section
         id="s3"
@@ -293,7 +293,7 @@
         </div>
       </section>
 
-      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
+      <hr class="border-line-soft mt-30 mb-0 border-t" />
 
       <section
         id="s4"
@@ -355,7 +355,7 @@
         </div>
       </section>
 
-      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
+      <hr class="border-line-soft mt-30 mb-0 border-t" />
 
       <section
         id="s5"
@@ -393,7 +393,7 @@
         </ul>
       </section>
 
-      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
+      <hr class="border-line-soft mt-30 mb-0 border-t" />
 
       <section
         id="s6"

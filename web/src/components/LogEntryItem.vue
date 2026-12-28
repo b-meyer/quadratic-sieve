@@ -25,7 +25,7 @@ function kindTone(k: string) {
     class="grid grid-cols-[24px_1fr] gap-10 last:[&>div:first-child]:before:bottom-auto last:[&>div:first-child]:before:h-20"
   >
     <div
-      class="before:bg-line relative flex justify-center before:absolute before:top-0 before:-bottom-4 before:w-2 before:content-['']"
+      class="before:bg-line relative flex justify-center before:absolute before:top-0 before:-bottom-4 before:w-2 before:content-empty"
     >
       <span
         class="relative z-[1] mt-6 size-12 rounded-full shadow-[0_0_0_4px_var(--color-bg)]"

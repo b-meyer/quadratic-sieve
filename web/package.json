@@ -16,13 +16,12 @@
     "vue-router": "^5.1.0"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.2",
     "@types/node": "^22.20.0",
     "@vitejs/plugin-vue": "^6.0.7",
     "@vue/tsconfig": "^0.9.1",
     "oxc-parser": "catalog:",
-    "tailwindcss": "^4.3.2",
     "typescript": "~6.0.3",
+    "unocss": "66.15.0",
     "vite": "catalog:",
     "vite-plus": "catalog:",
     "vue-tsc": "^3.3.6"
