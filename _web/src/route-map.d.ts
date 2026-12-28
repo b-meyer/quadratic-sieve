@@ -38,6 +38,48 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/algorithm/': RouteRecordInfo<
+      '/algorithm/',
+      '/algorithm',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/algorithm/10002200057': RouteRecordInfo<
+      '/algorithm/10002200057',
+      '/algorithm/10002200057',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/algorithm/119': RouteRecordInfo<
+      '/algorithm/119',
+      '/algorithm/119',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/algorithm/50203957': RouteRecordInfo<
+      '/algorithm/50203957',
+      '/algorithm/50203957',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/algorithm/62400206200153': RouteRecordInfo<
+      '/algorithm/62400206200153',
+      '/algorithm/62400206200153',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/algorithm/99301': RouteRecordInfo<
+      '/algorithm/99301',
+      '/algorithm/99301',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/variants': RouteRecordInfo<
       '/variants',
       '/variants',
@@ -91,6 +133,54 @@ declare module 'vue-router/auto-routes' {
     'src/pages/index.vue': {
       routes:
         | '/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/algorithm/index.vue': {
+      routes:
+        | '/algorithm/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/algorithm/10002200057.vue': {
+      routes:
+        | '/algorithm/10002200057'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/algorithm/119.vue': {
+      routes:
+        | '/algorithm/119'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/algorithm/50203957.vue': {
+      routes:
+        | '/algorithm/50203957'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/algorithm/62400206200153.vue': {
+      routes:
+        | '/algorithm/62400206200153'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/algorithm/99301.vue': {
+      routes:
+        | '/algorithm/99301'
       views:
         | never
       pathParamNames:

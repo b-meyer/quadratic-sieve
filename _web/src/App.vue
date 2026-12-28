@@ -4,10 +4,10 @@ import SiteFooter from '@/components/SiteFooter.vue';
 import { useMode } from '@/useModes';
 
 const PAGES = [
-  { path: '/', label: 'Home' },
-  { path: '/variants', label: 'Variants' },
-  { path: '/algorithm', label: 'Algorithm' },
-  { path: '/white-paper', label: 'White Paper' },
+  { path: '/', label: 'Home', section: '/' },
+  { path: '/variants', label: 'Variants', section: '/variants' },
+  { path: '/algorithm/119', label: 'Algorithm', section: '/algorithm' },
+  { path: '/white-paper', label: 'White Paper', section: '/white-paper' },
 ] as const;
 type PagePath = (typeof PAGES)[number]['path'];
 
@@ -36,7 +36,7 @@ function refresh() {}
  */
 function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path: PagePath) {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-  if (route.name === path) {
+  if (route.path.replace(/\/+$/, '') === path.replace(/\/+$/, '')) {
     e.preventDefault();
     return;
   }
@@ -66,8 +66,8 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
           <a
             :href="href"
             class="text-14 text-dim hover:text-fg max-[600px]:text-13 max-[380px]:text-12 flex items-center border-y-2 border-transparent font-semibold whitespace-nowrap max-[600px]:px-8 max-[600px]:py-4 max-[380px]:p-4"
-            :class="onPage(p.path) ? 'border-b-accent text-fg' : ''"
-            :aria-current="onPage(p.path) ? 'page' : undefined"
+            :class="onPage(p.section) ? 'border-b-accent text-fg' : ''"
+            :aria-current="onPage(p.section) ? 'page' : undefined"
             @click="go($event, navigate, p.path)"
             >{{ p.label }}</a
           >
@@ -83,9 +83,7 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
         Refresh
       </button>
       <button
-        v-if="
-          String(route.name) === '/' || onPage('/variants') || String(route.name) === '/algorithm'
-        "
+        v-if="String(route.name) === '/' || onPage('/variants') || onPage('/algorithm')"
         class="btn"
         :class="{ 'btn-active': detailed.active }"
         :aria-pressed="detailed.active"
@@ -111,6 +109,6 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
 
     <RouterView />
 
-    <SiteFooter />
+    <SiteFooter v-if="!onPage('/algorithm')" />
   </div>
 </template>
