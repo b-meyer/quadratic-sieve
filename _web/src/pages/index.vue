@@ -29,6 +29,9 @@ import type { Metric, Sample, Source } from '@/sweepData';
 import { countedFromRun, countedFromSweep, geomean, parity, samplesFor } from '@/sweepData';
 import { onModeHook, useMode } from '@/useModes';
 
+// Named so App.vue's KeepAlive can keep only this page alive.
+defineOptions({ name: 'HomePage' });
+
 const runs = homeRuns;
 const sweep = homeSweep;
 const quickSweep = homeQuickSweep;
@@ -358,8 +361,10 @@ onUnmounted(stopResetHook);
 
 // Links such as /?detailed=1#run-history (Logs "view in Metrics", old #metrics / /diagnostics
 // links) open Home in Detailed mode.
+// While Home is kept alive it stays mounted on other pages, so only act while Home is shown.
+const onHome = computed(() => route.name === '/');
 watch(
-  () => route.query.detailed,
+  () => (onHome.value ? route.query.detailed : undefined),
   (v) => {
     if (v !== '1') return;
     detailed.set(true);

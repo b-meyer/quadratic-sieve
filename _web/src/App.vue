@@ -93,7 +93,14 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
       </button>
     </header>
 
-    <RouterView />
+    <!-- Keep Home mounted while other pages are shown, so returning to it does not rebuild its
+         large DOM (most of it the hidden Detailed sections). Only Home is kept: the other pages
+         are small and are set up fresh on each visit, as before. -->
+    <RouterView v-slot="{ Component }">
+      <KeepAlive include="HomePage">
+        <component :is="Component" />
+      </KeepAlive>
+    </RouterView>
 
     <SiteFooter v-if="!onPage('/algorithm')" />
   </div>
