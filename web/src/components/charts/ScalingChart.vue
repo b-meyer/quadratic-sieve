@@ -381,10 +381,10 @@ watch(
     <div class="row" style="margin-bottom: 10px">
       <div>
         <div class="card-title">Scaling: time vs digits of N</div>
-        <div v-if="hideControls" class="card-sub sc-line" style="margin: 0">
+        <div class="card-sub sc-line detail:hidden" style="margin: 0">
           Median time per number size ({{ yMode }} scale)
         </div>
-        <div v-else class="card-sub sc-line" style="margin: 0">
+        <div class="card-sub sc-line detail:block hidden" style="margin: 0">
           Median per digit count<template v-if="showBand">, shaded min–max</template> ·
           {{
             source === 'warm'
@@ -635,7 +635,7 @@ watch(
       >
     </div>
 
-    <div v-if="!hideControls && source === 'warm' && sweep?.tiers" class="method-note">
+    <div v-if="source === 'warm' && sweep?.tiers" class="method-note detail:block hidden">
       {{ sweep.anchor_digits?.length ? 'Quick bench anchors' : 'Tiers' }}:
       {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)">
         Trimmed buckets drop the single fastest and slowest vector (ranked by inner time) so
@@ -649,34 +649,3 @@ watch(
     </div>
   </div>
 </template>
-
-<style scoped>
-.sc-line {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-@media (max-width: 900px) {
-  .sc-line {
-    white-space: normal;
-  }
-}
-
-/* Methodology note (Detailed only), placed below the legend so the chart itself never moves. */
-.method-note {
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--text-faint);
-}
-/* Controls stay in the layout (invisible) while hidden so toggling them never changes the header
-   height on desktop. */
-.controls-hidden {
-  visibility: hidden;
-  pointer-events: none;
-}
-@media (max-width: 900px) {
-  .controls-hidden {
-    display: none;
-  }
-}
-</style>

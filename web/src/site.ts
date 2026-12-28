@@ -6,10 +6,9 @@ export const SITE = {
   /**
    * Site name, used in page titles.
    */
-  name: 'QSP',
+  name: 'QSP — Quadratic Sieve Portable',
   /**
-   * Production origin: scheme + host, no trailing slash (GitHub Pages). The site itself is served
-   * under the /quadratic-sieve/ base path, which the sitemap generator appends after this origin.
+   * Production origin: scheme + host, no trailing slash.
    */
-  url: 'https://b-meyer.github.io',
+  url: 'https://www.example.com',
 } as const;

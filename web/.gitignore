@@ -1,27 +1,5 @@
-# Logs
-logs
-*.log
-npm-debug.log*
-pnpm-debug.log*
-
-node_modules
 dist
-dist-ssr
-.qssg-temp
-*.local
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-!.vscode/settings.json
-.idea
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
+node_modules
 .env*
 !.env.example
 .smoke*
@@ -29,4 +7,3 @@ dist-ssr
 .temp
 .playwright*
 .codex*
-.data-out

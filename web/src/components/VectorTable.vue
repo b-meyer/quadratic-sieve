@@ -288,14 +288,3 @@ function arrow(k: SortKey) {
     </div>
   </div>
 </template>
-
-<style scoped>
-.lead {
-  color: var(--text-dim);
-  font-size: 11px;
-  margin-right: 4px;
-}
-td.time {
-  white-space: nowrap;
-}
-</style>

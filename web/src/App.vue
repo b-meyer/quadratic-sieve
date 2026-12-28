@@ -1,30 +1,28 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
 import SiteFooter from '@/components/SiteFooter.vue';
-import { useMetrics } from '@/useData';
-import { setDetailedMode, useDetailedMode } from '@/useDetailedMode';
-import { useTheme } from '@/useTheme';
+import { useMode } from '@/useModes';
 
 const PAGES = [
-  { path: '/', label: 'Home' },
-  { path: '/variants', label: 'Variants' },
-  { path: '/algorithm', label: 'Algorithm' },
-  { path: '/white-paper', label: 'White Paper' },
+  { path: '/', label: 'Home', section: '/' },
+  { path: '/variants', label: 'Variants', section: '/variants' },
+  { path: '/algorithm/119', label: 'Algorithm', section: '/algorithm' },
+  { path: '/white-paper', label: 'White Paper', section: '/white-paper' },
 ] as const;
 type PagePath = (typeof PAGES)[number]['path'];
 
 const route = useRoute();
-const { theme, toggle } = useTheme();
-const { loadMetrics } = useMetrics();
-const { detailed } = useDetailedMode();
 
 /**
- * Re-validates the data bundle (runs, sweep and quick bench) against the server; the current
- * results stay on screen and only change if the bundle did.
+ * Whether the current route is the top-level page `path` or one of its nested pages (e.g.
+ * /variants/langs under /variants).
  */
-async function refresh() {
-  await loadMetrics(true);
+function onPage(path: string) {
+  const name = String(route.name);
+  return name === path || (path !== '/' && name.startsWith(path + '/'));
 }
+const dark = useMode('dark');
+const detailed = useMode('detailed');
 
 /**
  * Switches page (pushes a history entry); the target page starts with a clean query. Clicking the
@@ -32,7 +30,7 @@ async function refresh() {
  */
 function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path: PagePath) {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-  if (route.name === path) {
+  if (route.path.replace(/\/+$/, '') === path.replace(/\/+$/, '')) {
     e.preventDefault();
     return;
   }
@@ -41,12 +39,17 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
 </script>
 
 <template>
-  <div class="app-shell">
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-name">QSP</span>
+  <div class="mx-auto max-w-[1400px] px-24 pb-72">
+    <header
+      class="bg-bg nav-backdrop sticky top-0 z-40 flex h-(--nav-h) items-center gap-10 max-[600px]:flex-wrap max-[600px]:content-center max-[600px]:gap-y-6"
+    >
+      <div class="flex items-baseline gap-10 whitespace-nowrap">
+        <span class="text-18 font-bold tracking-[0.02em]">QSP</span>
       </div>
-      <nav class="pages" aria-label="Top-level pages">
+      <nav
+        class="ml-24 flex gap-22 self-stretch max-[900px]:ml-12 max-[900px]:gap-16 max-[600px]:order-10 max-[600px]:ml-0 max-[600px]:flex-[1_0_100%] max-[600px]:[scrollbar-width:none] max-[600px]:justify-between max-[600px]:gap-2 max-[600px]:self-auto max-[600px]:overflow-x-auto max-[340px]:-mx-12"
+        aria-label="Top-level pages"
+      >
         <RouterLink
           v-for="p in PAGES"
           :key="p.path"
@@ -56,158 +59,49 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
         >
           <a
             :href="href"
-            :class="{ active: route.name === p.path }"
-            :aria-current="route.name === p.path ? 'page' : undefined"
+            class="text-14 text-dim hover:text-fg max-[600px]:text-13 max-[380px]:text-12 flex items-center border-y-2 border-transparent font-semibold whitespace-nowrap max-[600px]:px-8 max-[600px]:py-4 max-[380px]:p-4"
+            :class="onPage(p.section) ? 'border-b-accent text-fg' : ''"
+            :aria-current="onPage(p.section) ? 'page' : undefined"
             @click="go($event, navigate, p.path)"
             >{{ p.label }}</a
           >
         </RouterLink>
       </nav>
-      <div class="spacer"></div>
+      <div class="flex-auto"></div>
       <button
-        v-if="route.name === '/'"
-        class="refresh-btn"
-        :class="{ 'is-hidden': !detailed }"
-        :aria-hidden="!detailed || undefined"
-        :tabindex="detailed ? 0 : -1"
-        title="Check for newly recorded runs, sweep and quick-bench results"
-        @click="refresh"
-      >
-        Refresh
-      </button>
-      <button
-        v-if="route.name === '/' || route.name === '/variants' || route.name === '/algorithm'"
-        class="detailed-toggle"
-        :class="{ active: detailed }"
-        :aria-pressed="detailed"
+        v-if="String(route.name) === '/' || onPage('/variants') || onPage('/algorithm')"
+        class="btn"
+        :class="{ 'btn-active': detailed.active }"
+        :aria-pressed="detailed.active"
         title="Detailed mode: show the extra filters, engineering notes and testing detail on Home and Variants, and the full explanations and callouts on Algorithm"
-        @click="setDetailedMode(!detailed)"
+        @click="detailed.toggle()"
       >
-        <span class="detailed-dot" aria-hidden="true"></span>
+        <!-- Fixed-size mark so the toggle does not shift when Detailed is switched. -->
+        <span
+          class="rounded-pill mr-6 inline-block size-8 border-[1.5px] border-current align-baseline"
+          :class="{ 'bg-current': detailed.active }"
+          aria-hidden="true"
+        ></span>
         Detailed
       </button>
       <button
-        class="theme-toggle"
-        :title="'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' theme'"
-        @click="toggle"
+        class="btn min-w-58"
+        :title="'Switch to ' + (dark.active ? 'light' : 'dark') + ' theme'"
+        @click="dark.toggle()"
       >
-        {{ theme === 'dark' ? 'Light' : 'Dark' }}
+        {{ dark.active ? 'Light' : 'Dark' }}
       </button>
     </header>
 
-    <RouterView />
+    <!-- Keep Home mounted while other pages are shown, so returning to it does not rebuild its
+         large DOM (most of it the hidden Detailed sections). Only Home is kept: the other pages
+         are small and are set up fresh on each visit, as before. -->
+    <RouterView v-slot="{ Component }">
+      <KeepAlive include="HomePage">
+        <component :is="Component" />
+      </KeepAlive>
+    </RouterView>
 
-    <SiteFooter />
+    <SiteFooter v-if="!onPage('/algorithm')" />
   </div>
 </template>
-
-<style scoped>
-.refresh-btn.is-hidden {
-  visibility: hidden;
-  pointer-events: none;
-}
-/* Fixed-size mark so the toggle does not shift when Detailed is switched. */
-.detailed-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 6px;
-  border: 1.5px solid currentColor;
-  border-radius: var(--radius-pill);
-  vertical-align: baseline;
-}
-.detailed-toggle.active .detailed-dot {
-  background: currentColor;
-}
-.theme-toggle {
-  min-width: 58px;
-}
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 20px 0 18px;
-}
-.brand {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  white-space: nowrap;
-}
-.brand-name {
-  font-size: var(--fs-18);
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-.pages {
-  display: flex;
-  align-self: stretch;
-  gap: 22px;
-  margin-left: 24px;
-}
-.pages a {
-  display: flex;
-  align-items: center;
-  border-top: 2px solid transparent;
-  border-bottom: 2px solid transparent;
-  color: var(--text-dim);
-  font-size: var(--fs-14);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.pages a:hover {
-  color: var(--text);
-}
-.pages a.active {
-  color: var(--text);
-  border-bottom-color: var(--accent);
-}
-@media (max-width: 900px) {
-  .pages {
-    gap: 16px;
-    margin-left: 12px;
-  }
-}
-/* Five nav items no longer fit on one row beside the brand and theme button on phones: on narrow
-   screens the nav moves to its own second row, and the fixed top-bar height grows to match. */
-@media (max-width: 600px) {
-  :global(:root) {
-    --nav-h: 96px;
-  }
-  .topbar {
-    flex-wrap: wrap;
-    align-content: center;
-    row-gap: 6px;
-  }
-  .refresh-btn.is-hidden {
-    display: none;
-  }
-  .pages {
-    order: 10;
-    flex: 1 0 100%;
-    align-self: auto;
-    justify-content: space-between;
-    gap: 2px;
-    margin-left: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .pages a {
-    padding: 4px 8px;
-    font-size: var(--fs-13);
-  }
-}
-@media (max-width: 340px) {
-  /* Use part of the shell's side padding so all five nav items fit. */
-  .pages {
-    margin-left: -12px;
-    margin-right: -12px;
-  }
-}
-@media (max-width: 380px) {
-  .pages a {
-    padding: 4px;
-    font-size: var(--fs-12);
-  }
-}
-</style>

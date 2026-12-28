@@ -173,10 +173,10 @@ const sliceText = computed(() =>
     <div class="st-head">
       <div>
         <div class="card-title">Where time goes</div>
-        <div v-if="hideControls" class="card-sub" style="margin: 0">
+        <div class="card-sub detail:hidden" style="margin: 0">
           Share of time spent in each stage, fastest to slowest
         </div>
-        <div v-else class="card-sub" style="margin: 0">
+        <div class="card-sub detail:block hidden" style="margin: 0">
           Share of stage time per runtime, fastest → slowest · {{ sliceText
           }}<template v-if="source === 'warm' && sweep?.tiers?.some((t) => t.trim)">
             · trimmed tiers drop fastest + slowest</template
@@ -236,96 +236,3 @@ const sliceText = computed(() =>
     </div>
   </div>
 </template>
-
-<style scoped>
-.st-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-}
-.st-rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--st-gap, 10px);
-}
-.st-row {
-  display: grid;
-  grid-template-columns: minmax(110px, 170px) 1fr minmax(84px, auto);
-  gap: 10px;
-  align-items: center;
-}
-.st-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--st-font, 12.5px);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.st-bar {
-  display: flex;
-  height: var(--st-bar-h, 24px);
-  transition: height 0.2s ease;
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--bg-elev-2);
-}
-.st-seg {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  transition: width 0.25s ease;
-}
-.st-seg + .st-seg {
-  box-shadow: inset 1px 0 0 var(--panel);
-}
-.st-in {
-  font-size: var(--st-in-font, 10.5px);
-  font-weight: 700;
-  color: #fff;
-  font-family: var(--font-mono);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  white-space: nowrap;
-}
-.st-total {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-.st-total b {
-  font-size: var(--st-font, 12.5px);
-}
-.st-bn {
-  font-size: 10.5px;
-  color: var(--text-faint);
-  white-space: nowrap;
-}
-@media (max-width: 560px) {
-  .st-row {
-    grid-template-columns: 1fr auto;
-  }
-  .st-bar {
-    grid-column: 1 / 3;
-  }
-}
-</style>
-
-<style scoped>
-/* Controls stay in the layout (invisible) while hidden so toggling them never changes the header
-   height on desktop. */
-.controls-hidden {
-  visibility: hidden;
-  pointer-events: none;
-}
-@media (max-width: 900px) {
-  .controls-hidden {
-    display: none;
-  }
-}
-</style>

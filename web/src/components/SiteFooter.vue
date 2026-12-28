@@ -1,97 +1,88 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
-import { FULL_DATASET_URL } from '@/useData';
-import { useDetailedMode } from '@/useDetailedMode';
+
+/**
+ * The downloadable complete dataset; only ever linked to, never fetched. Same path as the current
+ * site's FULL_DATASET_URL (web/src/useData.ts); the file itself is not emitted into _web yet.
+ */
+const FULL_DATASET_URL = `${import.meta.env.BASE_URL}data/qsp-dataset-full.json`;
 
 const route = useRoute();
-const { detailed } = useDetailedMode();
+
+/**
+ * The Variants page and its nested Langs and Logs pages.
+ */
+const onVariants = () => String(route.name).startsWith('/variants');
 </script>
 
 <template>
-  <footer class="foot">
-    <div class="foot-id">
-      <strong>QSP — Quadratic Sieve Portable</strong>
+  <footer
+    class="border-line text-12 text-dim mt-40 flex flex-wrap justify-between gap-x-32 gap-y-8 border-t pt-16 leading-[1.6]"
+  >
+    <div class="flex min-w-0 flex-col">
+      <strong class="text-fg font-semibold">QSP — Quadratic Sieve Portable</strong>
       <span>One Quadratic Sieve algorithm, ported across many language runtimes.</span>
       <span>MIT License · © 2026 Blake Meyer</span>
     </div>
-    <p v-if="route.name === '/' && detailed" class="foot-data">
-      <span class="foot-label">Data</span>
-      <code>metrics/runs.json</code> (<code>core/verify.py --record</code>) ·
-      <code>metrics/sweep.json</code> (<code>core/sweep.py --record</code>) ·
-      <code>metrics/sweep-quick.json</code> (<code>core/sweep.py --quick --record</code>) ·
-      <a :href="FULL_DATASET_URL" download="qsp-dataset-full.json" rel="noopener"
+    <p
+      v-if="route.name === '/'"
+      class="detail:block m-0 hidden max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
+    >
+      <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
+      <code class="text-fg">metrics/runs.json</code> (<code class="text-fg"
+        >core/verify.py --record</code
+      >) · <code class="text-fg">metrics/sweep.json</code> (<code class="text-fg"
+        >core/sweep.py --record</code
+      >) · <code class="text-fg">metrics/sweep-quick.json</code> (<code class="text-fg"
+        >core/sweep.py --quick --record</code
+      >) ·
+      <a
+        :href="FULL_DATASET_URL"
+        download="qsp-dataset-full.json"
+        class="underline underline-offset-2"
+        rel="noopener"
         >Download full dataset</a
       >
     </p>
-    <p v-else-if="route.name === '/'" class="foot-data">
-      <span class="foot-label">Data</span>
-      <a :href="FULL_DATASET_URL" download="qsp-dataset-full.json" rel="noopener"
+    <p
+      v-if="route.name === '/'"
+      class="detail:hidden m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
+    >
+      <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
+      <a
+        :href="FULL_DATASET_URL"
+        download="qsp-dataset-full.json"
+        class="underline underline-offset-2"
+        rel="noopener"
         >Download full dataset</a
       >
     </p>
-    <p v-else-if="route.name === '/algorithm'" class="foot-data">
-      <span class="foot-label">Data</span>
-      <code>metrics/traces.json</code> · regenerate with <code>core/trace.py</code> (real
-      <code>langs/python</code> runs)
+    <p
+      v-else-if="String(route.name).startsWith('/algorithm')"
+      class="m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
+    >
+      <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
+      <code class="text-fg">metrics/traces.json</code> · regenerate with
+      <code class="text-fg">core/trace.py</code> (real
+      <code class="text-fg">langs/python</code> runs)
     </p>
-    <p v-else-if="route.name === '/variants'" class="foot-data">
-      <span class="foot-label">Data</span>
-      <code>metrics/runs.json</code> · <code>metrics/sweep.json</code> · tree from
-      <code>core/langs.json</code> and <code>langs/*/build.sh</code>
+    <p v-else-if="onVariants()" class="m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere">
+      <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
+      <code class="text-fg">metrics/runs.json</code> ·
+      <code class="text-fg">metrics/sweep.json</code> · tree from
+      <code class="text-fg">core/langs.json</code> and <code class="text-fg">langs/*/build.sh</code>
     </p>
-    <p v-else-if="route.name === '/white-paper'" class="foot-data">
-      <span class="foot-label">Status</span>
+    <p
+      v-else-if="route.name === '/white-paper'"
+      class="m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere"
+    >
+      <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Status</span>
       Draft white-paper outline
     </p>
-    <p v-else class="foot-data">
-      <span class="foot-label">Data</span>
-      <code>metrics/changelog.json</code> · append with <code>core/log_entry.py</code>
+    <p v-else class="m-0 max-w-[640px] min-w-0 [flex:1_1_320px] wrap-anywhere">
+      <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
+      <code class="text-fg">metrics/changelog.json</code> · append with
+      <code class="text-fg">core/log_entry.py</code>
     </p>
   </footer>
 </template>
-
-<style scoped>
-.foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px 32px;
-  margin-top: 40px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-  color: var(--text-dim);
-  font-size: var(--fs-12);
-  line-height: 1.6;
-}
-.foot-id {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.foot-id strong {
-  color: var(--text);
-  font-weight: 600;
-}
-.foot-data {
-  flex: 1 1 320px;
-  max-width: 640px;
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.foot-label {
-  display: block;
-  color: var(--text-faint);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-weight: 600;
-}
-.foot a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.foot code {
-  color: var(--text);
-}
-</style>
