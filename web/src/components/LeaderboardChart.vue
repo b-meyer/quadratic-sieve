@@ -254,12 +254,12 @@ function tip(r: Row): string {
   <div class="card leaderboard">
     <div class="lb-head">
       <div>
-        <div v-if="hideControls" class="card-sub lb-line" style="margin: 0">
+        <div class="card-sub lb-line detail:hidden" style="margin: 0">
           Fastest to slowest<template v-if="ranked.length > 1">
             · slowest is {{ fmtRatio(spread) }} the fastest</template
           >
         </div>
-        <div v-else class="card-sub lb-line" style="margin: 0">
+        <div class="card-sub lb-line detail:block hidden" style="margin: 0">
           {{
             slice === 'geo'
               ? 'Geometric mean ' + metric + ' time per vector'
@@ -275,7 +275,7 @@ function tip(r: Row): string {
       <div class="spacer"></div>
       <div
         class="controls"
-        :class="{ hidden: hideControls }"
+        :class="{ 'controls-hidden': hideControls }"
         :aria-hidden="hideControls || undefined"
       >
         <div class="control-group" title="Which slice of the active data to rank by">
@@ -331,153 +331,3 @@ function tip(r: Row): string {
     <div v-else class="empty">No timings recorded for this source.</div>
   </div>
 </template>
-
-<style scoped>
-/* One subtitle line in both modes, so switching Simple/Detailed never changes the height. */
-.lb-line {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-@media (max-width: 900px) {
-  .lb-line {
-    white-space: normal;
-  }
-}
-.lb-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-}
-/* Controls stay in the layout (invisible) while hidden so toggling them never changes the header
-   height; compact padding keeps them no taller than the title + subtitle block. */
-.lb-head {
-  align-items: center;
-}
-.lb-head .controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: nowrap;
-}
-.lb-head .controls.hidden {
-  visibility: hidden;
-  pointer-events: none;
-}
-.lb-head .controls button {
-  padding-top: 3px;
-  padding-bottom: 3px;
-  font-size: 12.5px;
-}
-@media (max-width: 900px) {
-  .lb-head .controls {
-    flex-wrap: wrap;
-  }
-  .lb-head .controls.hidden {
-    display: none;
-  }
-}
-.lb-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.lb-row {
-  display: grid;
-  grid-template-columns: 22px minmax(120px, 190px) 1fr minmax(150px, auto);
-  grid-template-rows: auto auto;
-  column-gap: 12px;
-  align-items: center;
-  padding: 5px 8px;
-  border-radius: var(--radius-control);
-  cursor: default;
-}
-.lb-row:hover {
-  background: var(--bg-elev);
-}
-.lb-rank {
-  grid-row: 1 / 3;
-  color: var(--text-faint);
-  font-size: 12px;
-  text-align: right;
-}
-.lb-name {
-  grid-row: 1 / 3;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lb-track {
-  position: relative;
-  height: 18px;
-  border-radius: 6px;
-  background: var(--bg-elev-2);
-  overflow: hidden;
-}
-.lb-bar {
-  display: block;
-  height: 100%;
-  border-radius: 6px;
-  transition: width 0.25s ease;
-  opacity: 0.9;
-}
-.lb-val {
-  display: flex;
-  justify-content: flex-end;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 13px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.lb-val b {
-  font-weight: 700;
-}
-.lb-mult {
-  min-width: 52px;
-  text-align: right;
-  color: var(--text-dim);
-  font-size: 12px;
-}
-.lb-mult.lead {
-  color: var(--pass);
-  font-weight: 700;
-}
-.lb-none {
-  color: var(--text-faint);
-}
-.lb-sub {
-  grid-column: 4;
-  text-align: right;
-  font-size: 10.5px;
-  color: var(--text-faint);
-  white-space: nowrap;
-}
-@media (max-width: 720px) {
-  .lb-row {
-    grid-template-columns: 18px 1fr auto;
-  }
-  .lb-name {
-    grid-row: 1;
-    grid-column: 2;
-  }
-  .lb-val {
-    grid-row: 1;
-    grid-column: 3;
-  }
-  .lb-track {
-    grid-row: 2;
-    grid-column: 2 / 4;
-  }
-  .lb-sub {
-    grid-row: 3;
-    grid-column: 2 / 4;
-  }
-}
-</style>

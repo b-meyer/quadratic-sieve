@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useHead } from '@unhead/vue';
-import { computed, nextTick, onMounted, ref, watch, watchEffect } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import HistoryChart from '@/components/charts/HistoryChart.vue';
 import ScalingChart from '@/components/charts/ScalingChart.vue';
@@ -10,6 +10,7 @@ import LeaderboardChart from '@/components/LeaderboardChart.vue';
 import RunSelector from '@/components/RunSelector.vue';
 import StageBreakdownCard from '@/components/StageBreakdownCard.vue';
 import VectorTable from '@/components/VectorTable.vue';
+import { homeQuickSweep, homeRuns, homeSweep } from '@/lib/homeData';
 import { fmtDate, fmtRatio, langNames, shortCommit } from '@/metrics';
 import {
   allFamilies,
@@ -23,14 +24,19 @@ import {
   visibleLangs,
 } from '@/runtimes';
 import type { RuntimeView } from '@/runtimes';
+import '@/styles/home-page.css';
 import type { Metric, Sample, Source } from '@/sweepData';
 import { countedFromRun, countedFromSweep, geomean, parity, samplesFor } from '@/sweepData';
-import { useMetrics } from '@/useData';
-import { setDetailedMode, useDetailedMode } from '@/useDetailedMode';
+import { onModeHook, useMode } from '@/useModes';
 
-const { runs, loading, error, loadMetrics, sweep, quickSweep } = useMetrics();
+// Named so App.vue's KeepAlive can keep only this page alive.
+defineOptions({ name: 'HomePage' });
 
-const { detailed } = useDetailedMode();
+const runs = homeRuns;
+const sweep = homeSweep;
+const quickSweep = homeQuickSweep;
+
+const detailed = useMode('detailed');
 const route = useRoute();
 const router = useRouter();
 
@@ -39,10 +45,9 @@ const router = useRouter();
 type SourcePick = 'full' | 'quick' | 'cold';
 const picked = ref<SourcePick | null>(null);
 const source = computed<SourcePick>(() => {
-  const p = detailed.value ? picked.value : null;
-  if ((p === 'full' && sweep.value) || (p === 'quick' && quickSweep.value) || p === 'cold')
-    return p;
-  return sweep.value ? 'full' : quickSweep.value ? 'quick' : 'cold';
+  const p = detailed.active ? picked.value : null;
+  if ((p === 'full' && sweep) || (p === 'quick' && quickSweep) || p === 'cold') return p;
+  return sweep ? 'full' : quickSweep ? 'quick' : 'cold';
 });
 const chartSource = computed<Source>(() => (source.value === 'cold' ? 'cold' : 'warm'));
 const metric = ref<Metric>('inner');
@@ -59,35 +64,33 @@ useHead({
   ],
 });
 
-const latest = computed(() => (runs.value.length ? runs.value[runs.value.length - 1] : null));
+const latest = computed(() => (runs.length ? runs[runs.length - 1] : null));
 const current = computed(() =>
-  detailed.value && selectedId.value
-    ? (runs.value.find((r) => r.id === selectedId.value) ?? latest.value)
+  detailed.active && selectedId.value
+    ? (runs.find((r) => r.id === selectedId.value) ?? latest.value)
     : latest.value,
 );
 /**
  * The warm sweep behind the widgets: Quick bench file for "quick", metrics/sweep.json otherwise.
  */
-const activeSweep = computed(() =>
-  source.value === 'quick' ? quickSweep.value : (sweep.value ?? quickSweep.value),
-);
+const activeSweep = computed(() => (source.value === 'quick' ? quickSweep : (sweep ?? quickSweep)));
 
 const allLangs = computed(() => {
   const names = langNames(current.value);
-  for (const sw of [sweep.value, quickSweep.value])
+  for (const sw of [sweep, quickSweep])
     for (const n of Object.keys(sw?.languages ?? {})) if (!names.includes(n)) names.push(n);
   return names;
 });
-watchEffect(() => registerMeta(runs.value, activeSweep.value));
+watchEffect(() => registerMeta(runs, activeSweep.value));
 
 const families = computed(() => allFamilies(allLangs.value));
+const kpiSweep = computed(() => sweep ?? quickSweep);
 const hasData = computed(() => allLangs.value.length > 0 && !!kpiSweep.value);
 
 /**
  * Inner-time samples per runtime from the warm sweep (the same timings the Diagnostics leaderboard
  * ranks by).
  */
-const kpiSweep = computed(() => sweep.value ?? quickSweep.value);
 const samples = computed<Record<string, Sample[]>>(() =>
   kpiSweep.value ? samplesFor('warm', allLangs.value, latest.value, kpiSweep.value) : {},
 );
@@ -117,7 +120,9 @@ const scored = computed<Scored[]>(() => {
     .filter((s) => Number.isFinite(s.g))
     .sort((a, b) => a.g - b.g);
 });
-const scoreOf = (n: string) => scored.value.find((s) => s.name === n)?.g ?? NaN;
+function scoreOf(n: string): number {
+  return scored.value.find((s) => s.name === n)?.g ?? NaN;
+}
 
 /**
  * Plain duration, always in ms / s regardless of the Diagnostics unit toggle.
@@ -243,7 +248,7 @@ const bestByFamily = computed<Record<string, string>>(() => {
     const common = sets.length
       ? sets.reduce((x, y) => new Set([...x].filter((z) => y.has(z))))
       : new Set<string>();
-    const scored = members
+    const scoredMembers = members
       .map((n) => {
         const own = (data[n] ?? []).filter((x) => x.digits >= 12);
         const used = common.size
@@ -260,17 +265,21 @@ const bestByFamily = computed<Record<string, string>>(() => {
       })
       .filter((x) => Number.isFinite(x.g))
       .sort((x, y) => x.g - y.g);
-    const pick = scored[0]?.n ?? familyRepresentative(allLangs.value, f);
+    const pick = scoredMembers[0]?.n ?? familyRepresentative(allLangs.value, f);
     if (pick) out[f] = pick;
   }
   return out;
 });
 
-const bestOf = (f: string) => bestByFamily.value[f] ?? null;
+function bestOf(f: string): string | null {
+  return bestByFamily.value[f] ?? null;
+}
+
 /**
  * Series shown in the leaderboard and the three charts for the selected view.
  */
 const chartLangs = computed(() => visibleLangs(allLangs.value, view.value, bestOf));
+
 /**
  * Real runtime targets behind the view (Avg: every target), for the conformance matrix, test
  * vectors and status pills.
@@ -287,18 +296,9 @@ const viewCaption = computed(() => {
 type ChartTab = 'scaling' | 'speedup' | 'timings';
 const chartTab = ref<ChartTab>('scaling');
 const chartTabs: { id: ChartTab; label: string }[] = [
-  {
-    id: 'scaling',
-    label: 'Scaling',
-  },
-  {
-    id: 'speedup',
-    label: 'Performance',
-  },
-  {
-    id: 'timings',
-    label: 'Timings',
-  },
+  { id: 'scaling', label: 'Scaling' },
+  { id: 'speedup', label: 'Performance' },
+  { id: 'timings', label: 'Timings' },
 ];
 
 // --- Detailed mode: status strip ------------------------------------------------------------
@@ -351,21 +351,23 @@ function scrollToSection(id: string) {
 }
 
 // Snap back to the simple preset whenever Detailed mode is switched off.
-watch(detailed, (on) => {
-  if (on) return;
+const stopResetHook = onModeHook('detailed', 'off', () => {
   picked.value = null;
   metric.value = 'inner';
   homeView.value = 'best';
   selectedId.value = null;
 });
+onUnmounted(stopResetHook);
 
 // Links such as /?detailed=1#run-history (Logs "view in Metrics", old #metrics / /diagnostics
 // links) open Home in Detailed mode.
+// While Home is kept alive it stays mounted on other pages, so only act while Home is shown.
+const onHome = computed(() => route.name === '/');
 watch(
-  () => route.query.detailed,
+  () => (onHome.value ? route.query.detailed : undefined),
   (v) => {
     if (v !== '1') return;
-    setDetailedMode(true);
+    detailed.set(true);
     const hash = route.hash;
     const query = { ...route.query };
     delete query.detailed;
@@ -379,10 +381,6 @@ watch(
   },
   { immediate: true },
 );
-
-onMounted(() => {
-  void loadMetrics();
-});
 </script>
 
 <template>
@@ -398,17 +396,14 @@ onMounted(() => {
       </p>
     </section>
 
-    <div v-if="loading" class="card empty">Loading the latest results…</div>
-    <div v-else-if="!hasData" class="card empty">
-      Results are not available right now{{ error ? ' (' + error + ')' : '' }}.
-    </div>
+    <div v-if="!hasData" class="card empty">Results are not available right now.</div>
 
     <template v-else>
       <section class="kpis" aria-label="Headline results">
         <div class="card kpi">
           <div class="kpi-label">
             Languages &amp; Runtimes
-            <span v-if="detailed && current" class="kpi-meta mono"
+            <span v-if="current" class="kpi-meta mono detail:inline hidden"
               >Spec v{{ current.spec_version ?? '?' }}</span
             >
           </div>
@@ -433,8 +428,8 @@ onMounted(() => {
           <div class="kpi-label">
             Largest Numbers Factored
             <span
-              v-if="detailed && current"
-              class="kpi-meta mono"
+              v-if="current"
+              class="kpi-meta mono detail:inline hidden"
               :title="(current.git_subject ?? '') + ' · ' + fmtDate(current.recorded_at)"
               >run {{ shortCommit(current.git_commit) }}</span
             >
@@ -447,16 +442,18 @@ onMounted(() => {
         </div>
         <div
           class="card kpi"
-          :class="{ linked: detailed }"
-          :role="detailed ? 'link' : undefined"
-          :tabindex="detailed ? 0 : undefined"
-          :title="detailed ? 'Open the conformance matrix and test vectors below' : undefined"
-          @click="detailed && scrollToSection('conformance-matrix')"
-          @keydown.enter="detailed && scrollToSection('conformance-matrix')"
+          :class="{ linked: detailed.active }"
+          :role="detailed.active ? 'link' : undefined"
+          :tabindex="detailed.active ? 0 : undefined"
+          :title="
+            detailed.active ? 'Open the conformance matrix and test vectors below' : undefined
+          "
+          @click="detailed.active && scrollToSection('conformance-matrix')"
+          @keydown.enter="detailed.active && scrollToSection('conformance-matrix')"
         >
           <div class="kpi-label">
             Exact Agreement
-            <span v-if="detailed" class="kpi-meta">matrix &amp; vectors ↓</span>
+            <span class="kpi-meta detail:inline hidden">matrix &amp; vectors ↓</span>
           </div>
           <div class="kpi-value" :class="{ good: agreement.allOk && agreement.diffs === 0 }">
             {{ agreement.perTarget ? agreement.pct + '%' : '—' }}
@@ -475,7 +472,7 @@ onMounted(() => {
         <div class="charts-head title-row">
           <h2 id="board-title" class="card-title">Leaderboard</h2>
           <div class="spacer"></div>
-          <div v-if="detailed" class="inline-controls">
+          <div class="inline-controls detail:inline-flex hidden">
             <span class="label">Source</span>
             <div
               class="control-group source-switch"
@@ -535,7 +532,7 @@ onMounted(() => {
             :langs="chartLangs"
             :source="chartSource"
             :metric="metric"
-            :hide-controls="!detailed"
+            :hide-controls="!detailed.active"
             initial-scale="linear"
           />
         </div>
@@ -565,7 +562,7 @@ onMounted(() => {
             :sweep="activeSweep"
             :langs="chartLangs"
             :source="chartSource"
-            :hide-controls="!detailed"
+            :hide-controls="!detailed.active"
             :metric="metric"
           />
           <SpeedupRatioChart
@@ -574,7 +571,7 @@ onMounted(() => {
             :sweep="activeSweep"
             :langs="chartLangs"
             :source="chartSource"
-            :hide-controls="!detailed"
+            :hide-controls="!detailed.active"
             :metric="metric"
           />
           <StageBreakdownCard
@@ -583,14 +580,14 @@ onMounted(() => {
             :sweep="activeSweep"
             :langs="chartLangs"
             :source="chartSource"
-            :hide-controls="!detailed"
+            :hide-controls="!detailed.active"
           />
         </div>
       </section>
 
-      <template v-if="detailed && current">
+      <template v-if="current">
         <!-- Run history -->
-        <section id="run-history" class="card detail">
+        <section id="run-history" class="card detail-section detail:block hidden">
           <h2 class="card-title">Run history</h2>
           <p class="card-sub">
             How each language's speed changed from one recorded run to the next, as the algorithm
@@ -603,7 +600,7 @@ onMounted(() => {
         </section>
 
         <!-- Conformance matrix -->
-        <section id="conformance-matrix" class="card detail">
+        <section id="conformance-matrix" class="card detail-section detail:block hidden">
           <h2 class="card-title">
             Conformance matrix
             <span class="pill mono" :class="conformance.ok ? 'ok' : 'bad'">
@@ -624,7 +621,7 @@ onMounted(() => {
         </section>
 
         <!-- Test vectors -->
-        <section id="test-vectors" class="card detail">
+        <section id="test-vectors" class="card detail-section detail:block hidden">
           <h2 class="card-title">
             Test vectors
             <span class="pill mono" :class="parityPill.diffs ? 'warn' : 'ok'">
@@ -652,213 +649,3 @@ onMounted(() => {
     </template>
   </div>
 </template>
-
-<style scoped>
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 11px;
-  border-radius: 999px;
-  font-size: 12px;
-  border: 1px solid var(--border);
-  background: var(--bg-elev);
-  color: var(--text-dim);
-}
-button.pill {
-  cursor: pointer;
-}
-.pill.ok {
-  color: var(--pass);
-  background: var(--pass-bg);
-  border-color: transparent;
-}
-.pill.bad {
-  color: var(--fail);
-  background: var(--fail-bg);
-  border-color: transparent;
-}
-.pill.warn {
-  color: var(--xfail);
-  background: var(--xfail-bg);
-  border-color: transparent;
-}
-/* Detailed-mode controls slotted into existing header rows: never change row height. */
-.title-row {
-  min-height: 32px;
-  flex-wrap: nowrap;
-}
-.inline-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-.inline-controls .label {
-  font-size: 11px;
-  font-weight: 650;
-  color: var(--text-dim);
-}
-.inline-controls .control-group button {
-  padding: 3px 10px;
-  font-size: 12.5px;
-}
-.inline-controls .source-switch {
-  border-color: var(--accent);
-}
-.kpi-label {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-}
-.kpi-meta {
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--text-dim);
-  white-space: nowrap;
-}
-.kpi.linked {
-  cursor: pointer;
-}
-.kpi.linked:hover {
-  border-color: var(--accent);
-}
-@media (max-width: 900px) {
-  .title-row {
-    flex-wrap: wrap;
-  }
-}
-.detail {
-  scroll-margin-top: calc(var(--nav-h, 0px) + 80px);
-}
-.detail > .card-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: 0;
-  font-size: 18px;
-}
-.detail > .card-sub {
-  margin: 4px 0 12px;
-  color: var(--text-dim);
-}
-.detail .embedded :deep(h1) {
-  display: none;
-}
-.home {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
-.hero {
-  padding: 28px 4px 6px;
-}
-.hero h1 {
-  margin: 0 0 12px;
-  font-size: clamp(28px, 4.2vw, 42px);
-  line-height: 1.1;
-  letter-spacing: -0.025em;
-}
-.lede {
-  margin: 0;
-  font-size: 17px;
-  line-height: 1.55;
-  color: var(--text-dim);
-}
-
-.kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-.kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.kpi-label {
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-.kpi-value {
-  font-size: 22px;
-  font-weight: 750;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-}
-.kpi-value.good {
-  color: var(--pass);
-}
-.kpi {
-  min-height: 128px;
-}
-.kpi-note {
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--text-dim);
-  min-height: calc(2 * 1.45em);
-}
-
-.board h2 {
-  margin: 0;
-  font-size: 18px;
-}
-.board .card-sub {
-  margin-top: 4px;
-}
-
-.charts-head,
-.view-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.charts h2 {
-  margin: 0;
-  font-size: 18px;
-}
-.view-row {
-  margin-top: 12px;
-}
-.view-row .label {
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--text-dim);
-}
-.view-caption {
-  font-size: 12.5px;
-  color: var(--text-dim);
-}
-.embedded {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.embedded :deep(> .card),
-.embedded :deep(> * > .card) {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  padding: 0;
-  border-radius: 0;
-}
-
-@media (max-width: 900px) {
-  .kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 640px) {
-  .kpis {
-    grid-template-columns: 1fr;
-  }
-}
-</style>

@@ -1,46 +1,70 @@
 import { createSSGApp } from '@quickwire/qssg';
 import { routes } from 'vue-router/auto-routes';
 import App from './App.vue';
-import { legacyHashTarget } from './lib/legacyHash';
 import './styles/main.css';
+import { initModes } from './useModes';
 
-// A deploy replaces the hashed chunks an open tab still points at; reload once per session to pick
-// up the new build instead of leaving a page whose lazy routes fail to load.
-if (typeof window !== 'undefined') {
-  window.addEventListener('vite:preloadError', (event) => {
-    try {
-      if (window.sessionStorage.getItem('qsp:preload-reloaded')) return;
-      window.sessionStorage.setItem('qsp:preload-reloaded', '1');
-    } catch {
-      return; // no sessionStorage: do not risk a reload loop
-    }
-    event.preventDefault();
-    window.location.reload();
-  });
+// Resolve the mode classes on <html> before the app is created and renders or hydrates.
+initModes();
+
+function hashTarget(hash: string): HTMLElement | null {
+  if (hash.length < 2 || typeof document === 'undefined') return null;
+  let id = hash.slice(1);
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    // Keep the raw fragment when it is not valid percent-encoding.
+  }
+  return document.getElementById(id);
 }
 
 export const createApp = createSSGApp(
   App,
   {
     routes,
-    scrollBehavior(to, from, savedPosition) {
+    scrollBehavior(to, _from, savedPosition) {
       if (savedPosition) return savedPosition;
-      if (to.hash) return { el: to.hash, top: 80 };
-      // Query-only updates (filters, selected trace) must not jump the page.
-      if (to.path === from.path) return false;
+      if (hashTarget(to.hash)) {
+        // vue-router positions the element itself and ignores scroll-margin-top, so apply the
+        // same offset the sections already declare: the sticky header plus 24px.
+        const navH =
+          Number.parseFloat(
+            getComputedStyle(document.documentElement).getPropertyValue('--nav-h'),
+          ) || 0;
+        return { el: to.hash, top: navH + 24 };
+      }
       return { top: 0 };
     },
   },
-  ({ router, isClient }) => {
+  ({ isClient }) => {
     if (!isClient) return;
-    // Old bookmarks used hash routes (#algorithm?..., #log?..., #metrics/...): land on the path route.
-    router.beforeEach((to) => {
-      const legacy = legacyHashTarget(to.hash);
-      if (legacy) return legacy;
-      // The former /diagnostics page is now Home with Detailed mode on.
-      if (to.path.replace(/\/+$/, '') === '/diagnostics')
-        return { path: '/', query: { ...to.query, detailed: '1' }, hash: to.hash };
-      return true;
+    // In dev the page is rendered on the client after the router's first scroll, so a hash URL
+    // opened directly has no target yet at that point. Scroll to it once it has been rendered.
+    if (location.hash) {
+      let frames = 0;
+      const scrollToInitialHash = () => {
+        const el = hashTarget(location.hash);
+        if (el) el.scrollIntoView({ block: 'start' });
+        else if (++frames < 120) requestAnimationFrame(scrollToInitialHash);
+      };
+      requestAnimationFrame(scrollToInitialHash);
+    }
+    // Clicking a fragment link whose hash is already in the address does not navigate, so the
+    // browser may leave the page where it is. Scroll to that section again.
+    document.addEventListener('click', (event) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      const anchor = (event.target as Element | null)?.closest?.('a');
+      const href = anchor?.getAttribute('href');
+      if (!href || !href.startsWith('#') || href !== location.hash) return;
+      hashTarget(href)?.scrollIntoView({ block: 'start' });
     });
   },
 );

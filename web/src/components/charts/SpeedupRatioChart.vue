@@ -288,11 +288,11 @@ watch(
             }})</template
           >
         </div>
-        <div v-if="hideControls" class="card-sub sr-line" style="margin: 0">
+        <div class="card-sub sr-line detail:hidden" style="margin: 0">
           + % is faster and − % is slower than the baseline (0%) · crossovers show where a language
           overtakes
         </div>
-        <div v-else class="card-sub sr-line" style="margin: 0">
+        <div class="card-sub sr-line detail:block hidden" style="margin: 0">
           Paired per vector, median per digit count<template v-if="showBand"
             >, shaded min–max</template
           >
@@ -489,7 +489,7 @@ watch(
       >
     </div>
 
-    <div v-if="!hideControls && source === 'warm' && sweep?.tiers" class="method-note">
+    <div v-if="source === 'warm' && sweep?.tiers" class="method-note detail:block hidden">
       {{ sweep.anchor_digits?.length ? 'Quick bench anchors' : 'Tiers' }}:
       {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)">
         Trimmed buckets drop the fastest and slowest paired ratio.</template
@@ -506,40 +506,3 @@ watch(
     </div>
   </div>
 </template>
-<style scoped>
-.empty.single {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-</style>
-
-<style scoped>
-.sr-line {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* Controls stay in the layout (invisible) while hidden so toggling them never changes the header
-   height on desktop. */
-.controls-hidden {
-  visibility: hidden;
-  pointer-events: none;
-}
-/* Methodology note (Detailed only), placed below the legend so the chart itself never moves. */
-.method-note {
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--text-faint);
-}
-@media (max-width: 900px) {
-  .sr-line {
-    white-space: normal;
-  }
-  .controls-hidden {
-    display: none;
-  }
-}
-</style>

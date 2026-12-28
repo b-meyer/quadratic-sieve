@@ -1,88 +1,151 @@
-<script setup lang="ts">
-import { useHead } from '@unhead/vue';
-import { SITE } from '@/site';
-
-useHead({
-  title: `White Paper · ${SITE.name}`,
-  meta: [
-    {
-      name: 'description',
-      content:
-        'Draft outline of the QSP white paper on agentic algorithm adaptation and parity testing: one Self-Initializing Quadratic Sieve ported identically across 6 language families and 33 runtimes with automated parity verification.',
-    },
-  ],
-});
-
-const toc = [
-  { id: 'abstract', label: 'Abstract' },
-  { id: 's1', label: '1. Introduction & Motivation' },
-  { id: 's2', label: '2. Methodology: Agentic Algorithm Adaptation' },
-  { id: 's3', label: '3. Verification: Agentic Testing & Exact Parity' },
-  { id: 's4', label: '4. Key Findings & Runtime Takeaways' },
-  { id: 's5', label: '5. Scope, Limitations & Roadmap' },
-  { id: 's6', label: '6. References & Companion Artifacts' },
-];
-
-const meta = [
-  { k: 'Author', v: 'Blake Meyer' },
-  { k: 'Project', v: 'QSP — Quadratic Sieve Portable' },
-  { k: 'Baseline', v: 'Spec v3 (48d sweep)' },
-  { k: 'Status', v: 'Working outline · Dec 2026' },
-];
-</script>
-
 <template>
-  <div class="wp">
-    <aside class="toc" aria-label="Contents">
-      <nav class="toc-inner">
-        <div class="toc-title">Contents</div>
-        <ol class="toc-list">
-          <li v-for="t in toc" :key="t.id">
-            <a :href="'#' + t.id">{{ t.label }}</a>
+  <div
+    class="grid grid-cols-[210px_minmax(0,1fr)] items-start justify-center gap-28 max-[960px]:grid-cols-[minmax(0,1fr)] print:block"
+  >
+    <aside
+      class="sticky top-[calc(var(--nav-h)+20px)] min-w-0 max-[960px]:hidden print:hidden"
+      aria-label="Contents"
+    >
+      <nav>
+        <div
+          class="text-faint border-line-soft mb-8 border-b px-10 pb-8 text-[11px] font-bold !tracking-[0.08em] uppercase"
+        >
+          Contents
+        </div>
+        <ol
+          class="**:[&>a]:!text-dim **:[&>a]:hover:!text-accent **:[&>a]:hover:border-l-accent **:[&>a]:hover:bg-accent-soft m-0 flex list-none flex-col gap-2 p-0 **:[&>a]:block **:[&>a]:rounded-r-[6px] **:[&>a]:border-l-2 **:[&>a]:border-l-transparent **:[&>a]:px-10 **:[&>a]:py-5 **:[&>a]:text-[12.5px] **:[&>a]:leading-[1.4] **:[&>a]:no-underline"
+        >
+          <li>
+            <a href="#abstract">Abstract</a>
+          </li>
+          <li>
+            <a href="#s1">1. Introduction &amp; Motivation</a>
+          </li>
+          <li>
+            <a href="#s2">2. Methodology: Agentic Algorithm Adaptation</a>
+          </li>
+          <li>
+            <a href="#s3">3. Verification: Agentic Testing &amp; Exact Parity</a>
+          </li>
+          <li>
+            <a href="#s4">4. Key Findings &amp; Runtime Takeaways</a>
+          </li>
+          <li>
+            <a href="#s5">5. Scope, Limitations &amp; Roadmap</a>
+          </li>
+          <li>
+            <a href="#s6">6. References &amp; Companion Artifacts</a>
           </li>
         </ol>
-        <div class="toc-draft"><span class="pill">Draft outline</span></div>
+        <div class="px-10 pt-12">
+          <span
+            class="bg-xfail-bg text-xfail rounded-pill inline-flex items-center border border-transparent px-9 py-1 font-mono text-[11.5px] leading-[1.6] font-bold !tracking-[0.02em]"
+            >Draft outline</span
+          >
+        </div>
       </nav>
     </aside>
 
-    <article class="sheet">
-      <header class="title-block">
-        <div class="kicker-row">
-          <span class="kicker">Technical White Paper</span>
-          <span class="sep" aria-hidden="true">·</span>
-          <span class="pill">Draft outline</span>
+    <article
+      class="bg-panel border-line rounded-panel text-fg min-w-0 border px-48 pt-52 pb-60 text-[15px] leading-[1.68] shadow-none max-[721px]:px-24 max-[721px]:pt-32 max-[721px]:pb-40 max-[421px]:px-16 max-[421px]:pt-26 max-[421px]:pb-32 max-[421px]:text-[14.5px] print:max-w-none print:border-0 print:p-0 print:shadow-none"
+    >
+      <header class="border-line border-b-2 pb-26">
+        <div class="flex flex-wrap items-center gap-8">
+          <span class="text-faint text-[11.5px] font-bold !tracking-[0.12em] uppercase"
+            >Technical White Paper</span
+          >
+          <span class="text-faint" aria-hidden="true">·</span>
+          <span
+            class="bg-xfail-bg text-xfail rounded-pill inline-flex items-center border border-transparent px-9 py-1 font-mono text-[11.5px] leading-[1.6] font-bold !tracking-[0.02em]"
+            >Draft outline</span
+          >
         </div>
-        <h1 class="paper-title">
+        <h1
+          class="!mt-14 !mb-8 text-[clamp(24px,3vw,32px)] leading-[1.22] !font-[750] !tracking-[-0.015em]"
+        >
           Agentic Algorithm Adaptation and Parity Testing Across 33 Runtimes
         </h1>
-        <p class="paper-sub">
+        <p class="text-dim mt-0 mb-22 text-[16.5px] leading-[1.5] italic">
           A Controlled Cross-Language Study Using the Self-Initializing Quadratic Sieve (QSP)
         </p>
-        <dl class="meta">
-          <div v-for="m in meta" :key="m.k" class="meta-item">
-            <dt>{{ m.k }}</dt>
-            <dd>{{ m.v }}</dd>
+        <dl
+          class="border-line m-0 grid grid-cols-[repeat(4,minmax(0,1fr))] gap-x-18 gap-y-10 border-y py-12 *:min-w-0 max-[721px]:grid-cols-[repeat(2,minmax(0,1fr))] max-[421px]:grid-cols-1"
+        >
+          <div>
+            <dt class="text-faint text-[10.5px] font-bold !tracking-[0.08em] uppercase">Author</dt>
+            <dd class="text-fg text-13 mx-0 mt-2 mb-0 leading-[1.45]">Blake Meyer</dd>
+          </div>
+          <div>
+            <dt class="text-faint text-[10.5px] font-bold !tracking-[0.08em] uppercase">Project</dt>
+            <dd class="text-fg text-13 mx-0 mt-2 mb-0 leading-[1.45]">
+              QSP — Quadratic Sieve Portable
+            </dd>
+          </div>
+          <div>
+            <dt class="text-faint text-[10.5px] font-bold !tracking-[0.08em] uppercase">
+              Baseline
+            </dt>
+            <dd class="text-fg text-13 mx-0 mt-2 mb-0 leading-[1.45]">Spec v3 (48d sweep)</dd>
+          </div>
+          <div>
+            <dt class="text-faint text-[10.5px] font-bold !tracking-[0.08em] uppercase">Status</dt>
+            <dd class="text-fg text-13 mx-0 mt-2 mb-0 leading-[1.45]">
+              Working outline · Dec 2026
+            </dd>
           </div>
         </dl>
-        <p class="draft-notice" role="note">
-          <strong>Draft outline.</strong> Working outline — this document defines the structure,
-          claims, and planned figures for the QSP white paper. Full narrative prose and formal
-          citations are in progress.
+        <p
+          class="border-xfail bg-xfail-bg text-dim rounded-panel text-13 mt-18 mb-0 border border-dashed px-14 py-10 leading-[1.55]"
+          role="note"
+        >
+          <strong class="text-xfail">Draft outline.</strong> Working outline — this document defines
+          the structure, claims, and planned figures for the QSP white paper. Full narrative prose
+          and formal citations are in progress.
         </p>
       </header>
 
-      <details class="toc-mobile">
-        <summary>Contents</summary>
-        <ol class="toc-list">
-          <li v-for="t in toc" :key="t.id">
-            <a :href="'#' + t.id">{{ t.label }}</a>
+      <details
+        class="border-line-soft rounded-panel bg-elev mt-18 hidden border px-12 py-8 max-[960px]:block print:hidden"
+      >
+        <summary class="text-dim text-12 cursor-pointer font-bold !tracking-[0.06em] uppercase">
+          Contents
+        </summary>
+        <ol
+          class="**:[&>a]:!text-dim **:[&>a]:hover:!text-accent **:[&>a]:hover:border-l-accent **:[&>a]:hover:bg-accent-soft m-0 mt-6 flex list-none flex-col gap-2 p-0 **:[&>a]:block **:[&>a]:rounded-r-[6px] **:[&>a]:border-l-2 **:[&>a]:border-l-transparent **:[&>a]:px-10 **:[&>a]:py-5 **:[&>a]:text-[12.5px] **:[&>a]:leading-[1.4] **:[&>a]:no-underline"
+        >
+          <li>
+            <a href="#abstract">Abstract</a>
+          </li>
+          <li>
+            <a href="#s1">1. Introduction &amp; Motivation</a>
+          </li>
+          <li>
+            <a href="#s2">2. Methodology: Agentic Algorithm Adaptation</a>
+          </li>
+          <li>
+            <a href="#s3">3. Verification: Agentic Testing &amp; Exact Parity</a>
+          </li>
+          <li>
+            <a href="#s4">4. Key Findings &amp; Runtime Takeaways</a>
+          </li>
+          <li>
+            <a href="#s5">5. Scope, Limitations &amp; Roadmap</a>
+          </li>
+          <li>
+            <a href="#s6">6. References &amp; Companion Artifacts</a>
           </li>
         </ol>
       </details>
 
-      <section id="abstract" class="abstract" aria-labelledby="abstract-h">
-        <h2 id="abstract-h" class="abstract-h">Abstract</h2>
-        <p>
+      <section
+        id="abstract"
+        class="border-l-accent bg-accent-soft mt-28 scroll-mt-[calc(var(--nav-h)+24px)] rounded-r-[8px] border-l-[3px] px-20 pt-14 pb-6 print:break-inside-avoid"
+        aria-labelledby="abstract-h"
+      >
+        <h2 id="abstract-h" class="text-13 mt-0 !mb-6 !font-[750] !tracking-[0.1em] uppercase">
+          Abstract
+        </h2>
+        <p class="mt-0 mb-10 text-[14.5px]">
           This outline sets out a study of agentic algorithm adaptation: agentic software workflows
           port one compute-heavy algorithm, the Self-Initializing Quadratic Sieve (SIQS), faithfully
           and identically across 6 language families and 33 runtimes, with automated parity
@@ -91,33 +154,48 @@ const meta = [
           spread between the fastest and slowest language is ~10.9× on numbers of up to 48 digits,
           giving an apples-to-apples basis for comparing language and runtime performance.
         </p>
-        <p class="keywords">
-          <span class="kw-label">Keywords:</span> Agentic software engineering · Cross-language
-          benchmarking · Self-Initializing Quadratic Sieve · Deterministic parity testing · Runtime
-          performance
+        <p class="text-dim !text-13 mt-0 mb-10">
+          <span class="text-fg font-bold">Keywords:</span> Agentic software engineering ·
+          Cross-language benchmarking · Self-Initializing Quadratic Sieve · Deterministic parity
+          testing · Runtime performance
         </p>
       </section>
 
-      <hr class="rule" />
+      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
 
-      <section id="s1" class="sec" aria-labelledby="s1-h">
-        <h2 id="s1-h" class="sec-h">
-          <span class="sec-num">1.</span>Introduction &amp; Motivation
+      <section
+        id="s1"
+        class="scroll-mt-[calc(var(--nav-h)+24px)] pt-26 print:break-inside-avoid"
+        aria-labelledby="s1-h"
+      >
+        <h2
+          id="s1-h"
+          class="mt-0 !mb-12 flex gap-10 text-[21px] leading-[1.3] !font-bold !tracking-[-0.01em]"
+        >
+          <span class="text-accent flex-none tabular-nums">1.</span>Introduction &amp; Motivation
         </h2>
-        <h3 id="s1-1" class="sub-h">
-          <span class="sec-num">1.1</span>The Problem with Language Benchmarks
+        <h3
+          id="s1-1"
+          class="text-16 !mt-18 !mb-6 flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] !font-[650]"
+        >
+          <span class="text-accent flex-none tabular-nums">1.1</span>The Problem with Language
+          Benchmarks
         </h3>
-        <ul class="wp-outline">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
           <li>
             Why typical cross-language benchmarks are hard to trust: divergent algorithms, shortcuts
             and toy loops.
           </li>
           <li>What a controlled, identical-algorithm comparison requires.</li>
         </ul>
-        <h3 id="s1-2" class="sub-h">
-          <span class="sec-num">1.2</span>Why Integer Factorization (SIQS)
+        <h3
+          id="s1-2"
+          class="text-16 !mt-18 !mb-6 flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] !font-[650]"
+        >
+          <span class="text-accent flex-none tabular-nums">1.2</span>Why Integer Factorization
+          (SIQS)
         </h3>
-        <ul class="wp-outline">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
           <li>
             Why Quadratic Sieve is a strong stress test: memory-bandwidth sieving, big-integer
             arithmetic, modular math and GF(2) linear algebra.
@@ -125,68 +203,118 @@ const meta = [
         </ul>
       </section>
 
-      <hr class="rule" />
+      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
 
-      <section id="s2" class="sec" aria-labelledby="s2-h">
-        <h2 id="s2-h" class="sec-h">
-          <span class="sec-num">2.</span>Methodology: Agentic Algorithm Adaptation
+      <section
+        id="s2"
+        class="scroll-mt-[calc(var(--nav-h)+24px)] pt-26 print:break-inside-avoid"
+        aria-labelledby="s2-h"
+      >
+        <h2
+          id="s2-h"
+          class="mt-0 !mb-12 flex gap-10 text-[21px] leading-[1.3] !font-bold !tracking-[-0.01em]"
+        >
+          <span class="text-accent flex-none tabular-nums">2.</span>Methodology: Agentic Algorithm
+          Adaptation
         </h2>
-        <h3 id="s2-1" class="sub-h">
-          <span class="sec-num">2.1</span>Spec-First Architecture (Spec v3)
+        <h3
+          id="s2-1"
+          class="text-16 !mt-18 !mb-6 flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] !font-[650]"
+        >
+          <span class="text-accent flex-none tabular-nums">2.1</span>Spec-First Architecture (Spec
+          v3)
         </h3>
-        <ul class="wp-outline">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
           <li>Spec-first architecture built on Spec v3 as the single source of truth.</li>
         </ul>
-        <h3 id="s2-2" class="sub-h">
-          <span class="sec-num">2.2</span>Multi-Runtime Porting in Lockstep
+        <h3
+          id="s2-2"
+          class="text-16 !mt-18 !mb-6 flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] !font-[650]"
+        >
+          <span class="text-accent flex-none tabular-nums">2.2</span>Multi-Runtime Porting in
+          Lockstep
         </h3>
-        <ul class="wp-outline">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
           <li>Keeping 33 runtimes across C, Rust, C#, Go, JS and Python evolving in lockstep.</li>
         </ul>
-        <h3 id="s2-3" class="sub-h"><span class="sec-num">2.3</span>Guardrails Against Drift</h3>
-        <ul class="wp-outline">
+        <h3
+          id="s2-3"
+          class="text-16 !mt-18 !mb-6 flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] !font-[650]"
+        >
+          <span class="text-accent flex-none tabular-nums">2.3</span>Guardrails Against Drift
+        </h3>
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
           <li>Separating algorithmic upgrades from runtime-specific tuning.</li>
         </ul>
       </section>
 
-      <hr class="rule" />
+      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
 
-      <section id="s3" class="sec" aria-labelledby="s3-h">
-        <h2 id="s3-h" class="sec-h">
-          <span class="sec-num">3.</span>Verification: Agentic Testing &amp; Exact Parity
+      <section
+        id="s3"
+        class="scroll-mt-[calc(var(--nav-h)+24px)] pt-26 print:break-inside-avoid"
+        aria-labelledby="s3-h"
+      >
+        <h2
+          id="s3-h"
+          class="mt-0 !mb-12 flex gap-10 text-[21px] leading-[1.3] !font-bold !tracking-[-0.01em]"
+        >
+          <span class="text-accent flex-none tabular-nums">3.</span>Verification: Agentic Testing
+          &amp; Exact Parity
         </h2>
-        <h3 id="s3-1" class="sub-h">
-          <span class="sec-num">3.1</span>Two-Layer Conformance (44/44)
+        <h3
+          id="s3-1"
+          class="text-16 !mt-18 !mb-6 flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] !font-[650]"
+        >
+          <span class="text-accent flex-none tabular-nums">3.1</span>Two-Layer Conformance (44/44)
         </h3>
-        <ul class="wp-outline">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
           <li>Layer one: 44/44 correctness conformance for every runtime.</li>
         </ul>
-        <h3 id="s3-2" class="sub-h">
-          <span class="sec-num">3.2</span>The 7-Counter Parity Contract
+        <h3
+          id="s3-2"
+          class="text-16 !mt-18 !mb-6 flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] !font-[650]"
+        >
+          <span class="text-accent flex-none tabular-nums">3.2</span>The 7-Counter Parity Contract
         </h3>
-        <ul class="wp-outline">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
           <li>
             Layer two: 7-counter parity (factor base, polynomials, sieve hits, relations, matrix
             work).
           </li>
           <li>Turning "it passes" into a deterministic contract.</li>
         </ul>
-        <div class="placeholder" role="note">
-          <span class="ph-label">Table 1 (planned)</span> — Seven-counter parity contract and
-          verification tolerances
+        <div
+          class="border-line bg-elev text-dim text-13 mt-18 mb-4 rounded-[6px] border border-dashed px-16 py-18 text-center leading-[1.5] print:break-inside-avoid"
+          role="note"
+        >
+          <span class="text-fg font-bold">Table 1 (planned)</span> — Seven-counter parity contract
+          and verification tolerances
         </div>
       </section>
 
-      <hr class="rule" />
+      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
 
-      <section id="s4" class="sec" aria-labelledby="s4-h">
-        <h2 id="s4-h" class="sec-h">
-          <span class="sec-num">4.</span>Key Findings &amp; Runtime Takeaways
+      <section
+        id="s4"
+        class="scroll-mt-[calc(var(--nav-h)+24px)] pt-26 print:break-inside-avoid"
+        aria-labelledby="s4-h"
+      >
+        <h2
+          id="s4-h"
+          class="mt-0 !mb-12 flex gap-10 text-[21px] leading-[1.3] !font-bold !tracking-[-0.01em]"
+        >
+          <span class="text-accent flex-none tabular-nums">4.</span>Key Findings &amp; Runtime
+          Takeaways
         </h2>
-        <h3 id="s4-1" class="sub-h">
-          <span class="sec-num">4.1</span>Cross-Family &amp; Within-Family Spread
+        <h3
+          id="s4-1"
+          class="text-16 !mt-18 !mb-6 flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] !font-[650]"
+        >
+          <span class="text-accent flex-none tabular-nums">4.1</span>Cross-Family &amp;
+          Within-Family Spread
         </h3>
-        <ul class="wp-outline">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
           <li>
             Highlights from the current sweep: fastest runtimes, family spreads and within-family
             compiler/runtime differences.
@@ -196,71 +324,111 @@ const meta = [
             CPU/memory-bound workloads.
           </li>
         </ul>
-        <h3 id="s4-2" class="sub-h"><span class="sec-num">4.2</span>Stage-Level Bottlenecks</h3>
-        <ul class="wp-outline">
+        <h3
+          id="s4-2"
+          class="text-16 !mt-18 !mb-6 flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] !font-[650]"
+        >
+          <span class="text-accent flex-none tabular-nums">4.2</span>Stage-Level Bottlenecks
+        </h3>
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
           <li>Stage bottlenecks: which stage of the algorithm dominates for each language.</li>
         </ul>
-        <h3 id="s4-3" class="sub-h">
-          <span class="sec-num">4.3</span>What This Study Does — and Does Not — Measure
+        <h3
+          id="s4-3"
+          class="text-16 !mt-18 !mb-6 flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] !font-[650]"
+        >
+          <span class="text-accent flex-none tabular-nums">4.3</span>What This Study Does — and Does
+          Not — Measure
         </h3>
-        <ul class="wp-outline">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
           <li>
             What is intentionally out of scope: startup-only scripts, I/O and multi-threading.
           </li>
         </ul>
-        <div class="placeholder" role="note">
-          <span class="ph-label">Figure 1 (planned)</span> — Live runtime leaderboard, scaling
-          curves, and stage breakdown (see <RouterLink to="/">Home</RouterLink>)
+        <div
+          class="border-line bg-elev text-dim text-13 mt-18 mb-4 rounded-[6px] border border-dashed px-16 py-18 text-center leading-[1.5] print:break-inside-avoid"
+          role="note"
+        >
+          <span class="text-fg font-bold">Figure 1 (planned)</span> — Live runtime leaderboard,
+          scaling curves, and stage breakdown (see
+          <RouterLink to="/" class="text-accent font-semibold">Home</RouterLink>)
         </div>
       </section>
 
-      <hr class="rule" />
+      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
 
-      <section id="s5" class="sec" aria-labelledby="s5-h">
-        <h2 id="s5-h" class="sec-h">
-          <span class="sec-num">5.</span>Scope, Limitations &amp; Roadmap
+      <section
+        id="s5"
+        class="scroll-mt-[calc(var(--nav-h)+24px)] pt-26 print:break-inside-avoid"
+        aria-labelledby="s5-h"
+      >
+        <h2
+          id="s5-h"
+          class="mt-0 !mb-12 flex gap-10 text-[21px] leading-[1.3] !font-bold !tracking-[-0.01em]"
+        >
+          <span class="text-accent flex-none tabular-nums">5.</span>Scope, Limitations &amp; Roadmap
         </h2>
-        <h3 id="s5-1" class="sub-h"><span class="sec-num">5.1</span>Current Experimental Scope</h3>
-        <ul class="wp-outline">
+        <h3
+          id="s5-1"
+          class="text-16 !mt-18 !mb-6 flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] !font-[650]"
+        >
+          <span class="text-accent flex-none tabular-nums">5.1</span>Current Experimental Scope
+        </h3>
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
           <li>
             Current scope: single-threaded Spec v3 up to 48 digits, controlled hardware and
             trimmed-tier timing.
           </li>
         </ul>
-        <h3 id="s5-2" class="sub-h">
-          <span class="sec-num">5.2</span>Planned Phases: Multi-Threading &amp; Beyond 60 Digits
+        <h3
+          id="s5-2"
+          class="text-16 !mt-18 !mb-6 flex scroll-mt-[calc(var(--nav-h)+24px)] gap-10 leading-[1.4] !font-[650]"
+        >
+          <span class="text-accent flex-none tabular-nums">5.2</span>Planned Phases: Multi-Threading
+          &amp; Beyond 60 Digits
         </h3>
-        <ul class="wp-outline">
+        <ul class="text-dim marker:text-faint mt-0 mb-4 pl-24 *:my-3">
           <li>Multi-threaded SIQS across all 6 families with an ST/MT comparison.</li>
           <li>2-large-prime, ECM and Block Lanczos.</li>
         </ul>
       </section>
 
-      <hr class="rule" />
+      <hr class="border-line-soft mt-30 mb-0 border-0 border-t" />
 
-      <section id="s6" class="sec" aria-labelledby="s6-h">
-        <h2 id="s6-h" class="sec-h">
-          <span class="sec-num">6.</span>References &amp; Companion Artifacts
+      <section
+        id="s6"
+        class="scroll-mt-[calc(var(--nav-h)+24px)] pt-26 print:break-inside-avoid"
+        aria-labelledby="s6-h"
+      >
+        <h2
+          id="s6-h"
+          class="mt-0 !mb-12 flex gap-10 text-[21px] leading-[1.3] !font-bold !tracking-[-0.01em]"
+        >
+          <span class="text-accent flex-none tabular-nums">6.</span>References &amp; Companion
+          Artifacts
         </h2>
-        <ol class="refs">
+        <ol
+          class="text-dim m-0 flex list-none flex-col gap-8 p-0 text-[14.5px] *:grid *:grid-cols-[34px_1fr] *:gap-4"
+        >
           <li>
-            <span class="ref-num">[1]</span>
+            <span class="text-faint font-mono">[1]</span>
             <span
-              ><RouterLink to="/">Home</RouterLink> — results, leaderboard and performance
-              charts.</span
+              ><RouterLink to="/" class="text-accent font-semibold">Home</RouterLink> — results,
+              leaderboard and performance charts.</span
             >
           </li>
           <li>
-            <span class="ref-num">[2]</span>
+            <span class="text-faint font-mono">[2]</span>
             <span
-              ><RouterLink to="/algorithm">Algorithm</RouterLink> — the full walkthrough of the
-              Quadratic Sieve.</span
+              ><RouterLink to="/algorithm" class="text-accent font-semibold">Algorithm</RouterLink>
+              — the full walkthrough of the Quadratic Sieve.</span
             >
           </li>
           <li>
-            <span class="ref-num">[3]</span>
+            <span class="text-faint font-mono">[3]</span>
             <span
-              ><RouterLink to="/log">Logs</RouterLink> — the algorithm and language changelog.</span
+              ><RouterLink to="/variants/logs" class="text-accent font-semibold">Logs</RouterLink> —
+              the algorithm and language changelog.</span
             >
           </li>
         </ol>
@@ -268,341 +436,3 @@ const meta = [
     </article>
   </div>
 </template>
-
-<style scoped>
-.wp {
-  display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  gap: 28px;
-  justify-content: center;
-  align-items: start;
-}
-
-/* ---- Contents sidebar ---- */
-.toc {
-  position: sticky;
-  top: calc(var(--nav-h, 56px) + 20px);
-  min-width: 0;
-}
-.toc-title {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-faint);
-  font-weight: 700;
-  padding: 0 10px 8px;
-  border-bottom: 1px solid var(--border-soft);
-  margin-bottom: 8px;
-}
-.toc-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.toc-list a {
-  display: block;
-  padding: 5px 10px;
-  border-left: 2px solid transparent;
-  border-radius: 0 6px 6px 0;
-  color: var(--text-dim);
-  font-size: 12.5px;
-  line-height: 1.4;
-  text-decoration: none;
-}
-.toc-list a:hover {
-  color: var(--accent);
-  border-left-color: var(--accent);
-  background: var(--accent-soft);
-}
-.toc-draft {
-  padding: 12px 10px 0;
-}
-.toc-mobile {
-  display: none;
-  margin: 18px 0 0;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-panel);
-  padding: 8px 12px;
-  background: var(--bg-elev);
-}
-.toc-mobile summary {
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-dim);
-}
-.toc-mobile .toc-list {
-  margin-top: 6px;
-}
-
-/* ---- Document sheet ---- */
-.sheet {
-  min-width: 0;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow);
-  padding: 52px 48px 60px;
-  color: var(--text);
-  font-size: 15px;
-  line-height: 1.68;
-}
-.kicker-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.kicker {
-  font-size: 11.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  font-weight: 700;
-  color: var(--text-faint);
-}
-.sep {
-  color: var(--text-faint);
-}
-.pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 9px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  background: var(--xfail-bg);
-  color: var(--xfail);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  line-height: 1.6;
-}
-.paper-title {
-  font-size: clamp(24px, 3vw, 32px);
-  line-height: 1.22;
-  letter-spacing: -0.015em;
-  margin: 14px 0 8px;
-  font-weight: 750;
-}
-.paper-sub {
-  margin: 0 0 22px;
-  font-size: 16.5px;
-  font-style: italic;
-  color: var(--text-dim);
-  line-height: 1.5;
-}
-.meta {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px 18px;
-  margin: 0;
-  padding: 12px 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-.meta-item {
-  min-width: 0;
-}
-.meta dt {
-  font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-weight: 700;
-  color: var(--text-faint);
-}
-.meta dd {
-  margin: 2px 0 0;
-  font-size: 13px;
-  color: var(--text);
-  line-height: 1.45;
-}
-.draft-notice {
-  margin: 18px 0 0;
-  padding: 10px 14px;
-  border: 1px dashed var(--xfail);
-  border-radius: var(--radius-panel);
-  background: var(--xfail-bg);
-  color: var(--text-dim);
-  font-size: 13px;
-  line-height: 1.55;
-}
-.draft-notice strong {
-  color: var(--xfail);
-}
-.title-block {
-  padding-bottom: 26px;
-  border-bottom: 2px solid var(--border);
-}
-
-/* ---- Abstract ---- */
-.abstract {
-  margin: 28px 0 0;
-  padding: 14px 20px 6px;
-  border-left: 3px solid var(--accent);
-  background: var(--accent-soft);
-  border-radius: 0 8px 8px 0;
-}
-.abstract-h {
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  margin: 0 0 6px;
-  font-weight: 750;
-}
-.abstract p {
-  margin: 0 0 10px;
-  font-size: 14.5px;
-}
-.keywords {
-  color: var(--text-dim);
-  font-size: 13px !important;
-}
-.kw-label {
-  font-weight: 700;
-  color: var(--text);
-}
-
-/* ---- Body ---- */
-.rule {
-  border: 0;
-  border-top: 1px solid var(--border-soft);
-  margin: 30px 0 0;
-}
-.sec {
-  padding-top: 26px;
-}
-#abstract,
-.sec,
-.sub-h {
-  scroll-margin-top: calc(var(--nav-h, 56px) + 24px);
-}
-.sec-h {
-  display: flex;
-  gap: 10px;
-  font-size: 21px;
-  line-height: 1.3;
-  margin: 0 0 12px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-.sub-h {
-  display: flex;
-  gap: 10px;
-  font-size: 16px;
-  line-height: 1.4;
-  margin: 18px 0 6px;
-  font-weight: 650;
-}
-.sec-num {
-  flex: 0 0 auto;
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-}
-.wp-outline {
-  margin: 0 0 4px;
-  padding-left: 24px;
-  color: var(--text-dim);
-}
-.wp-outline li {
-  margin: 3px 0;
-}
-.wp-outline li::marker {
-  color: var(--text-faint);
-}
-.placeholder {
-  margin: 18px 0 4px;
-  padding: 18px 16px;
-  border: 1px dashed var(--border);
-  border-radius: 6px;
-  background: var(--bg-elev);
-  color: var(--text-dim);
-  font-size: 13px;
-  text-align: center;
-  line-height: 1.5;
-}
-.ph-label {
-  font-weight: 700;
-  color: var(--text);
-}
-.placeholder a,
-.refs a {
-  color: var(--accent);
-  font-weight: 600;
-}
-.refs {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  color: var(--text-dim);
-  font-size: 14.5px;
-}
-.refs li {
-  display: grid;
-  grid-template-columns: 34px 1fr;
-  gap: 4px;
-}
-.ref-num {
-  font-family: var(--font-mono);
-  color: var(--text-faint);
-}
-
-/* ---- Responsive ---- */
-@media (max-width: 959px) {
-  .wp {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .toc {
-    display: none;
-  }
-  .toc-mobile {
-    display: block;
-  }
-}
-@media (max-width: 720px) {
-  .sheet {
-    padding: 32px 24px 40px;
-  }
-  .meta {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 420px) {
-  .sheet {
-    padding: 26px 16px 32px;
-    font-size: 14.5px;
-  }
-  .meta {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* ---- Print ---- */
-@media print {
-  .wp {
-    display: block;
-  }
-  .toc,
-  .toc-mobile {
-    display: none;
-  }
-  .sheet {
-    border: 0;
-    box-shadow: none;
-    padding: 0;
-    max-width: none;
-  }
-  .sec,
-  .abstract,
-  .placeholder {
-    break-inside: avoid;
-  }
-}
-</style>

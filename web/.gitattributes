@@ -1,5 +1,5 @@
 * text=auto eol=lf
-pnpm-lock.yaml -diff
+package-lock.json -diff
 
 # Binary assets must be exempt from eol normalization. `text=auto` above misdetects
 # some of these as text, and git then strips `\r` bytes on checkout, corrupting them
@@ -23,4 +23,3 @@ pnpm-lock.yaml -diff
 *.mp4  binary
 *.webm binary
 *.zip  binary
-*.tgz  binary

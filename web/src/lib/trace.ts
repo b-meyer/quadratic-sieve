@@ -1,6 +1,6 @@
 // Types + loader for metrics/traces.json (written by core/trace.py from the real Python implementation).
 // The dashboard only replays this data — there is no Quadratic Sieve solver in the browser.
-import { ref, shallowRef } from 'vue';
+import tracesRaw from '../../../metrics/traces.json';
 
 export interface FbPrime {
   p: number;
@@ -115,30 +115,21 @@ export interface TraceDoc {
   traces: Trace[];
 }
 
-const doc = shallowRef<TraceDoc | null>(null);
-const loading = ref(false);
-const error = ref<string | null>(null);
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- static JSON import matches TraceDoc schema.
+const traceDoc = tracesRaw as unknown as TraceDoc;
 
 /**
- * Loads metrics/traces.json. The file is compiled into the site as a content-hashed lazy chunk
- * (served from /assets with immutable caching), so there is no runtime fetch.
+ * All traces from metrics/traces.json, imported statically so every route prerenders with full
+ * data.
  */
-export async function loadTraces(): Promise<void> {
-  loading.value = true;
-  error.value = null;
-  try {
-    const mod = await import('../../../metrics/traces.json');
-    doc.value = (mod.default ?? mod) as unknown as TraceDoc;
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e);
-    doc.value = null;
-  } finally {
-    loading.value = false;
-  }
-}
+export const TRACES: readonly Trace[] = traceDoc.traces;
 
-export function useTraces() {
-  return { doc, loading, error, loadTraces };
+/**
+ * Look up a trace by its id (e.g. "n-119").
+ */
+export function traceById(id: string | undefined): Trace | null {
+  if (!id) return null;
+  return TRACES.find((t) => t.id === id) ?? null;
 }
 
 /**

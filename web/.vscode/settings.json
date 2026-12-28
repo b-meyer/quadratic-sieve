@@ -13,7 +13,7 @@
   "explorer.fileNesting.expand": false,
   "explorer.fileNesting.patterns": {
     ".env": ".env*",
-    "package.json": "pnpm*.yaml",
+    "package.json": "package-lock.json, pnpm*.yaml",
     ".gitignore": ".gitattributes",
     "vite.config.*": "env.d.ts, index.html, tsconfig*, *.md, *.yml, .npmrc",
     "*.vue": "${capture}.*.ts",
