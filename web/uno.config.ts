@@ -216,6 +216,22 @@ export default defineConfig({
     'td-num': 'td-cell text-right font-mono tabular-nums',
     'm-cell': 'min-w-16 h-22 rounded-[4px] cursor-default',
 
+    // Algorithm stages (the numbered traces and the symbolic N)
+    'asm-side': 'absolute bottom-0 z-5 overflow-hidden bg-elev-2/55 border-line-soft',
+    'asm-side-wide': 'top-0 border-l px-18 pt-18 pb-16',
+    'asm-side-narrow': 'left-0 right-0 border-t px-14 py-10',
+    'asm-panel': 'flex flex-col border border-line rounded-[12px] bg-panel',
+    'asm-title': 'text-12.5 uppercase tracking-[0.12em] text-faint font-extrabold',
+    'asm-note':
+      'asm-panel gap-5 px-12 py-9 text-12.5 leading-[1.5] text-dim [&>b]:text-13 [&>b]:text-fg',
+    // A labelled figure: a <span> label over a <b> value.
+    'asm-stat':
+      'flex flex-col gap-3 min-w-0 border rounded-[12px] px-12 [&>span]:text-12 [&>span]:text-dim [&>span]:leading-[1.25] [&>b]:text-fg [&>b]:font-mono [&>b]:tabular-nums',
+    'asm-finale':
+      'absolute inset-0 z-9 flex flex-col items-center justify-center gap-12 bg-elev/88 [backdrop-filter:blur(3px)]',
+    'asm-finale-label': 'text-14 uppercase tracking-[0.16em] text-pass font-extrabold',
+    'asm-fade': '[transition:opacity_.16s_ease] motion-reduce:[transition:none]',
+
     // White Paper
     'wp-h2': 'flex gap-10 text-[21px] leading-[1.3] font-bold tracking-[-0.01em]',
     'wp-h3': 'flex gap-10 text-16 leading-[1.4] font-[650] scroll-mt-[calc(var(--nav-h)+24px)]',
