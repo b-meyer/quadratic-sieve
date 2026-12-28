@@ -427,8 +427,8 @@
           <li>
             <span class="text-faint font-mono">[3]</span>
             <span
-              ><RouterLink to="/log" class="text-accent font-semibold">Logs</RouterLink> — the
-              algorithm and language changelog.</span
+              ><RouterLink to="/variants/logs" class="text-accent font-semibold">Logs</RouterLink> —
+              the algorithm and language changelog.</span
             >
           </li>
         </ol>

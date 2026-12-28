@@ -25,12 +25,6 @@ const dark = useMode('dark');
 const detailed = useMode('detailed');
 
 /**
- * Home data is compiled in at build time with no runtime bundle fetch, so Refresh is kept as header
- * chrome matching the original site and does nothing.
- */
-function refresh() {}
-
-/**
  * Switches page (pushes a history entry); the target page starts with a clean query. Clicking the
  * current page's link does nothing; modified clicks (new tab, new window) are left to the browser.
  */
@@ -74,14 +68,6 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
         </RouterLink>
       </nav>
       <div class="flex-auto"></div>
-      <button
-        v-if="route.name === '/'"
-        class="btn detail:pointer-events-auto detail:visible max-[600px]:detail:inline-block pointer-events-none invisible max-[600px]:hidden"
-        title="Check for newly recorded runs, sweep and quick-bench results"
-        @click="refresh"
-      >
-        Refresh
-      </button>
       <button
         v-if="String(route.name) === '/' || onPage('/variants') || onPage('/algorithm')"
         class="btn"
