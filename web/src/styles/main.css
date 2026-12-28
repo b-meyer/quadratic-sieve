@@ -36,94 +36,74 @@
 /*
  * Element defaults in @layer base so Tailwind utilities override them cleanly without !important.
  * Site-wide typography and colour are set once on body and inherited everywhere.
+ * Declarations are Tailwind @apply utilities; where no built-in utility exists, an arbitrary one.
  */
 @layer base {
   * {
-    box-sizing: border-box;
+    @apply box-border;
   }
 
   html,
   body {
-    margin: 0;
-    padding: 0;
+    @apply m-0 p-0;
   }
 
   body {
-    background: var(--color-bg);
-    color: var(--color-fg);
-    font-family: var(--font-sans);
-    font-size: var(--text-14);
-    line-height: 1.5;
-    -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
+    @apply text-fg text-14 font-sans [line-height:1.5] [-webkit-font-smoothing:antialiased] [background:var(--color-bg)] [text-rendering:optimizeLegibility];
   }
 
   #app {
-    min-height: 100vh;
+    @apply min-h-screen;
   }
 
   h1,
   h2,
   h3 {
-    margin: 0;
-    font-weight: 600;
-    letter-spacing: 0;
+    @apply m-0 [font-weight:600] [letter-spacing:0];
   }
 
   a {
-    color: var(--color-accent);
-    text-decoration: none;
+    @apply text-accent [text-decoration:none];
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
+    @apply [outline:2px_solid_var(--color-accent)] outline-offset-2;
   }
 
   code {
-    font-family: var(--font-mono);
+    @apply font-mono;
   }
 
   button {
-    font-family: inherit;
+    @apply [font-family:inherit];
   }
 
   select,
   input[type='text'],
   input[type='search'] {
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-control);
-    background: var(--color-elev);
-    padding: 6px 10px;
-    color: var(--color-fg);
-    font-family: inherit;
-    font-size: var(--text-13);
+    @apply rounded-control text-fg text-13 [padding:6px_10px] [font-family:inherit] [background:var(--color-elev)] [border:1px_solid_var(--color-line)];
   }
   select:focus-visible,
   input:focus-visible {
-    border-color: var(--color-accent);
+    @apply border-accent;
   }
 
   input[type='range'] {
-    accent-color: var(--color-accent);
+    @apply accent-accent;
   }
 
   ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    @apply h-10 w-10;
   }
   ::-webkit-scrollbar-thumb {
-    border-radius: var(--radius-control);
-    background: var(--color-line);
+    @apply rounded-control [background:var(--color-line)];
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-faint);
+    @apply [background:var(--color-faint)];
   }
 
   table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: var(--text-13);
+    @apply text-13 w-full border-collapse;
   }
 }
 
@@ -135,49 +115,41 @@
 @custom-variant short (@media (max-height: 860px));
 
 /*
+ * Left-border dashed style. Tailwind has no `border-l-dashed` utility (only the all-sides
+ * `border-dashed`), so the Phase 5 "not built yet" callout needs this one defined.
+ */
+@utility border-l-dashed {
+  @apply [border-left-style:dashed];
+}
+
+/*
  * Shared control look for buttons (header toggles and page controls).
  */
 @utility btn {
-  cursor: pointer;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-control);
-  background: var(--color-elev);
-  padding: 6px 12px;
-  color: var(--color-fg);
-  font-family: inherit;
-  font-size: var(--text-13);
-  transition:
-    background 0.12s,
-    border-color 0.12s,
-    color 0.12s;
+  @apply rounded-control text-fg text-13 cursor-pointer [padding:6px_12px] [font-family:inherit] [background:var(--color-elev)] [border:1px_solid_var(--color-line)];
+  @apply [transition:background_0.12s,border-color_0.12s,color_0.12s];
   &:hover {
-    border-color: var(--color-faint);
+    @apply border-faint;
   }
   &:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
+    @apply cursor-not-allowed opacity-45;
   }
   &:disabled:hover {
-    border-color: var(--color-line);
+    @apply border-line;
   }
 }
 
 /* Pressed / selected state of a button (e.g. the Detailed toggle). */
 @utility btn-active {
-  border-color: var(--color-accent);
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
+  @apply border-accent text-accent [background:var(--color-accent-soft)];
 }
 
 /*
  * Sticky top bar backdrop: extends the solid background edge to edge (shadows add no scrollable
- * overflow) plus a 1px hairline under it. A custom utility because Tailwind drops the last value
- * of the arbitrary property [clip-path:inset(0_-100vmax_-1px_-100vmax)]. The minified
- * inset(0 -100vmax -1px) is equivalent: a missing left value defaults to the right value.
+ * overflow) plus a 1px hairline under it. Arbitrary properties because the shadow utilities compose
+ * box-shadow through --tw-* ring variables, and the clip-path keeps all four inset values.
  */
 @utility nav-backdrop {
-  box-shadow:
-    0 0 0 100vmax var(--color-bg),
-    0 1px 0 100vmax var(--color-line-soft);
-  clip-path: inset(0 -100vmax -1px -100vmax);
+  @apply [box-shadow:0_0_0_100vmax_var(--color-bg),0_1px_0_100vmax_var(--color-line-soft)];
+  @apply [clip-path:inset(0_-100vmax_-1px_-100vmax)];
 }
