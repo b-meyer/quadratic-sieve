@@ -6,10 +6,9 @@ files in [`../metrics/`](../metrics/), which the runners under `../core/` record
 
 ## Stack
 
-Built from the static-site SWA template: Vite+ (`vp`), Vue 3 (`<script setup>`, TS strict), Tailwind v4
+Built from the shared static-site template: Vite+ (`vp`), Vue 3 (`<script setup>`, TS strict), Tailwind v4
 (CSS-first), file-based routing (`unplugin-vue-router`), `@unhead/vue` for per-page title and
-description, and `@quickwire/qssg` to prerender every route to static HTML. It deploys to an Azure Static
-Web App. `@quickwire/qssg` is vendored in `vendor/` and installed from that file. The short
+description, and `@quickwire/qssg` to prerender every route to static HTML. It is published to GitHub Pages. `@quickwire/qssg` is vendored in `vendor/` and installed from that file. The short
 version of the toolchain rules is below.
 
 ## Develop / build
@@ -99,7 +98,7 @@ Three classes of data:
 3. **`qsp-dataset-full.json`, a download only.** Every `metrics/*.json` intact in one file, linked from the Home
    footer. It is never fetched while rendering and never stored in `localStorage`.
 
-Both files are built into the SWA and served from `/data/`. `vite.config.ts` generates them from the current
+Both files are built into the site and served from `/data/`. `vite.config.ts` generates them from the current
 `../metrics/*.json` and serves them at `/data/*` in `vp dev` (with `ETag` and `304`, regenerated when a metrics
 file changes), and emits them into `dist/data/` at build time.
 
@@ -122,22 +121,24 @@ vp run data:test # round-trip test: decode the slim bundle and compare to metric
 
 [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs `pnpm exec vp check`,
 `pnpm run data:test` and `pnpm exec vp run build` (all in `web/`) on pull requests targeting `main` and on pushes to
-`main`/`release`.
-It deploys the prebuilt `web/dist/` to `stapp-qsp-prod` (in `rg-qsp-prod`) on pushes to `release` or manual
-`workflow_dispatch` runs, using the repository secret `AZURE_STATIC_WEB_APPS_API_TOKEN`.
-`public/staticwebapp.config.json` sets the SPA fallback, caching, and a self-only CSP with
-`'unsafe-inline'` for styles (Vue `:style` bindings and the SVG charts need it).
+`main`. Pull requests only check and build. On pushes to `main`, and on manual `workflow_dispatch` runs on `main`,
+it publishes the prebuilt `web/dist/` to GitHub Pages with `actions/configure-pages`,
+`actions/upload-pages-artifact` and `actions/deploy-pages`.
 
-Resources follow Azure Cloud Adoption Framework (CAF) naming (`rg-qsp-prod` / `stapp-qsp-prod`, region
-`centralus`, `Free` SKU). `infra/main.bicep` and `infra/main.bicepparam` provision the Static Web App:
+The site is a project Pages site, served at <https://b-meyer.github.io/quadratic-sieve/>. The workflow therefore
+builds with `QSP_BASE=/quadratic-sieve/`, which `vite.config.ts` uses as Vite's `base`, so asset, route, font,
+favicon and `/data/` URLs are written under that subpath. Local `vp dev`, `vp preview` and plain builds leave
+`QSP_BASE` unset and stay at `/`. The workflow also adds `dist/.nojekyll` (Pages otherwise drops files whose names
+start with `_`, such as `assets/_plugin-vue_export-helper-*.js`) and copies `dist/index.html` to `dist/404.html`,
+so unknown paths and the `/diagnostics` redirect still reach the router. Every real route is prerendered and has
+its own HTML.
 
-```bash
-az group create -n rg-qsp-prod -l centralus
-az deployment group create -g rg-qsp-prod -f infra/main.bicep -p infra/main.bicepparam
-az staticwebapp secrets list -g rg-qsp-prod -n stapp-qsp-prod --query "properties.apiKey" -o tsv | gh secret set AZURE_STATIC_WEB_APPS_API_TOKEN
-```
+GitHub Pages cannot set response headers, so the caching, HSTS, CSP and other security headers a host config could
+add are not set on Pages; browsers use their default caching.
 
-The production origin used for the sitemap is `SITE.url` in `src/site.ts`; update it if the hostname changes.
+Publishing needs Pages enabled once in the repository settings with **Source: GitHub Actions**. The production
+origin used for the sitemap is `SITE.url` in `src/site.ts` (`https://b-meyer.github.io`); the sitemap generator
+appends the base path, giving `https://b-meyer.github.io/quadratic-sieve/...`.
 
 `.vite-hooks/pre-commit` (`vp staged`) is carried over from the template but is not installed
 automatically: `web/` is a subfolder of the repo, and `vp config` would point the whole repository's

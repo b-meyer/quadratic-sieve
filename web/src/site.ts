@@ -8,7 +8,8 @@ export const SITE = {
    */
   name: 'QSP',
   /**
-   * Production origin: scheme + host, no trailing slash (the Static Web App default hostname).
+   * Production origin: scheme + host, no trailing slash (GitHub Pages). The site itself is served
+   * under the /quadratic-sieve/ base path, which the sitemap generator appends after this origin.
    */
-  url: 'https://purple-dune-055a73910.5.azurestaticapps.net',
+  url: 'https://b-meyer.github.io',
 } as const;
