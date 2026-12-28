@@ -44,11 +44,11 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       Record<never, never>,
       | '/algorithm/'
-      | '/algorithm/10002200057'
-      | '/algorithm/50203957'
-      | '/algorithm/62400206200153'
-      | '/algorithm/99301'
-      | '/algorithm/n'
+      | '/algorithm/b'
+      | '/algorithm/bxm'
+      | '/algorithm/fill'
+      | '/algorithm/gf2'
+      | '/algorithm/pq'
     >,
     '/algorithm/': RouteRecordInfo<
       '/algorithm/',
@@ -57,37 +57,37 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    '/algorithm/10002200057': RouteRecordInfo<
-      '/algorithm/10002200057',
-      '/algorithm/10002200057',
+    '/algorithm/b': RouteRecordInfo<
+      '/algorithm/b',
+      '/algorithm/b',
       Record<never, never>,
       Record<never, never>,
       | never
     >,
-    '/algorithm/50203957': RouteRecordInfo<
-      '/algorithm/50203957',
-      '/algorithm/50203957',
+    '/algorithm/bxm': RouteRecordInfo<
+      '/algorithm/bxm',
+      '/algorithm/bxm',
       Record<never, never>,
       Record<never, never>,
       | never
     >,
-    '/algorithm/62400206200153': RouteRecordInfo<
-      '/algorithm/62400206200153',
-      '/algorithm/62400206200153',
+    '/algorithm/fill': RouteRecordInfo<
+      '/algorithm/fill',
+      '/algorithm/fill',
       Record<never, never>,
       Record<never, never>,
       | never
     >,
-    '/algorithm/99301': RouteRecordInfo<
-      '/algorithm/99301',
-      '/algorithm/99301',
+    '/algorithm/gf2': RouteRecordInfo<
+      '/algorithm/gf2',
+      '/algorithm/gf2',
       Record<never, never>,
       Record<never, never>,
       | never
     >,
-    '/algorithm/n': RouteRecordInfo<
-      '/algorithm/n',
-      '/algorithm/n',
+    '/algorithm/pq': RouteRecordInfo<
+      '/algorithm/pq',
+      '/algorithm/pq',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -154,11 +154,11 @@ declare module 'vue-router/auto-routes' {
       routes:
         | '/algorithm'
         | '/algorithm/'
-        | '/algorithm/10002200057'
-        | '/algorithm/50203957'
-        | '/algorithm/62400206200153'
-        | '/algorithm/99301'
-        | '/algorithm/n'
+        | '/algorithm/b'
+        | '/algorithm/bxm'
+        | '/algorithm/fill'
+        | '/algorithm/gf2'
+        | '/algorithm/pq'
       views:
         | 'default'
       pathParamNames:
@@ -172,41 +172,41 @@ declare module 'vue-router/auto-routes' {
       pathParamNames:
         | never
     }
-    'src/pages/algorithm/10002200057.vue': {
+    'src/pages/algorithm/b.vue': {
       routes:
-        | '/algorithm/10002200057'
+        | '/algorithm/b'
       views:
         | never
       pathParamNames:
         | never
     }
-    'src/pages/algorithm/50203957.vue': {
+    'src/pages/algorithm/bxm.vue': {
       routes:
-        | '/algorithm/50203957'
+        | '/algorithm/bxm'
       views:
         | never
       pathParamNames:
         | never
     }
-    'src/pages/algorithm/62400206200153.vue': {
+    'src/pages/algorithm/fill.vue': {
       routes:
-        | '/algorithm/62400206200153'
+        | '/algorithm/fill'
       views:
         | never
       pathParamNames:
         | never
     }
-    'src/pages/algorithm/99301.vue': {
+    'src/pages/algorithm/gf2.vue': {
       routes:
-        | '/algorithm/99301'
+        | '/algorithm/gf2'
       views:
         | never
       pathParamNames:
         | never
     }
-    'src/pages/algorithm/n.vue': {
+    'src/pages/algorithm/pq.vue': {
       routes:
-        | '/algorithm/n'
+        | '/algorithm/pq'
       views:
         | never
       pathParamNames:

@@ -9,10 +9,8 @@ initModes();
 
 export const createApp = createSSGApp(App, {
   routes,
-  scrollBehavior(to, _from, savedPosition) {
+  scrollBehavior(_to, _from, savedPosition) {
     if (savedPosition) return savedPosition;
-    // In-page anchors are plain links: leave the scrolling to the browser.
-    if (to.hash) return false;
     return { top: 0 };
   },
 });

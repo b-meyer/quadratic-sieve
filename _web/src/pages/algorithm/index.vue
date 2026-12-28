@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { TRACES } from '@/algorithmTraces';
-import AlgoTrace from '@/components/AlgoTrace.vue';
+import { STATIONS } from '@/algorithmData';
+import AlgoStation from '@/components/AlgoStation.vue';
 </script>
 
 <template>
-  <AlgoTrace :trace="TRACES['119']" />
+  <AlgoStation :station="STATIONS[0]" />
 </template>
