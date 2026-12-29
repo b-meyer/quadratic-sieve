@@ -657,11 +657,12 @@ class MaxProcess(BatchProcess):
                 self.err.append(line)
 
     def ask_watched(self, n: str, timeout: float, mem_limit_mb: float):
-        """(out, wall_ms, failure, peak_rss_mb): failure None | 'timeout' | 'crash' | 'oom-cap' | 'oom-machine'.
+        """(out, wall_ms, failure, peak_rss_mb): failure None | 'timeout' | 'crash' | 'oom-cap' | 'oom-machine' | 'oom-runtime'.
 
         oom-cap: the harness killed the solver because its RSS passed mem_limit_mb.
         oom-machine: the harness killed it because MemAvailable fell below MAX_MEM_GUARD_MB, or it died on its own
-        with an out-of-memory error / SIGKILL."""
+        with SIGKILL (kernel OOM killer).
+        oom-runtime: the solver died on its own reporting an out-of-memory error (e.g. the V8 heap limit in Deno)."""
         result: dict = {}
 
         def run():
@@ -692,8 +693,10 @@ class MaxProcess(BatchProcess):
                 pass
             rc = self.proc.returncode
             text = "".join(self.err).lower()
-            if rc in (-9, 137) or any(m in text for m in _OOM_MARKERS):
-                failure = "oom-machine"
+            if any(m in text for m in _OOM_MARKERS):
+                failure = "oom-runtime"  # the runtime itself ran out of heap (e.g. V8 heap limit, MemoryError)
+            elif rc in (-9, 137):
+                failure = "oom-machine"  # killed by the kernel OOM killer
         return out, wall_ms, failure, peak
 
 
@@ -739,7 +742,9 @@ def run_max_family(family: str, name: str, lang: dict, seeds: list[int], args) -
             if failure:
                 row.update(status=failure, reason=failure)
                 if failure == "crash" or failure.startswith("oom"):
-                    tail = "".join(proc.err).strip().splitlines()[-3:]
+                    err_lines = "".join(proc.err).strip().splitlines()
+                    oom_lines = [ln.strip() for ln in err_lines if any(m in ln.lower() for m in _OOM_MARKERS)][:1]
+                    tail = oom_lines + err_lines[-2:] if failure == "oom-runtime" else err_lines[-3:]
                     row["detail"] = f"exit {rc}" + (": " + " | ".join(t[:300] for t in tail) if tail else "")
                     if failure == "oom-cap":
                         row["detail"] = f"RSS passed the {args.mem_limit_mb:g} MB per-process cap; " + row["detail"]
