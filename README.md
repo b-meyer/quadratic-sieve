@@ -15,6 +15,7 @@ implementation** sits beside it, ready to grow to N languages.
 | [`web/`](web/README.md) | The Vite+ / Vue 3 dashboard. Its routes are the files in [`web/src/pages/`](web/src/pages/). |
 | [`scripts/`](scripts/) | Helpers to set up runtimes and build every compiled target. |
 | [`docs/upgrades.md`](docs/upgrades.md) | Roadmap and history of algorithm upgrades. |
+| [`docs/paper-readiness.md`](docs/paper-readiness.md) | Evidence and checklists for preparing a peer-reviewed QSP paper. |
 | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) | CI: check and build of the dashboard, and its publish to GitHub Pages. |
 
 `core/` is the single source of truth for *what* the algorithm does and *which inputs* it
