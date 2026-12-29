@@ -57,6 +57,12 @@ and the result is the highest size that passed. The climb stops at 90 digits. Fa
 vector gets a fresh warm batch process. With `--record` the result goes to `metrics/sweep-max.json`. Each result
 carries `threading: "st"` and `threads: 1`, so a later multi-threaded run of the same target can sit beside it under
 the key `<target>@mt`. `--merge`, `--all` and `--headline` are not supported in max mode. Quick and Full are unchanged.
+Memory is recorded too: every vector stores `peak_rss_mb` (peak resident memory of the solver process). The harness
+kills a solver whose RSS passes `--mem-limit-mb` (default: total RAM minus 4 GB) and records `oom-cap`; it kills a
+solver when the machine's `MemAvailable` drops below 768 MB, or when the kernel OOM killer ends it, and records
+`oom-machine`; a solver that dies on its own with an out-of-memory error (for example Deno's V8 heap limit) is
+`oom-runtime`. Each family result records the `mem_limit_mb` it ran with. There is no `--merge` for max mode, so
+re-running single families means merging their entries into `metrics/sweep-max.json` afterwards.
 
 ```
 python3 core/sweep.py --mode max --select          # Max: chosen target per family, with every variant's score
