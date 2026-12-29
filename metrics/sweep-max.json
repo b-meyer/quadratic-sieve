@@ -1,10 +1,10 @@
 {
  "schema_version": 1,
  "id": "20261229T161915-96d7a6",
- "recorded_at": "2026-12-29T23:08:04+00:00",
- "git_commit": "be5924cc7db3e3af14b6690ec2050a7955ea86c3",
+ "recorded_at": "2026-12-29T23:25:50+00:00",
+ "git_commit": "c95efdde6ffcef20056dfa01a7de5b6dffcab6e7",
  "spec_version": 3,
- "note": "Max test: highest digit count per language family within 60 s inner time, best Full-sweep variant per family, single-threaded. Merged from the first run (8192 MB cap) and re-runs of csharp-net10-aot (11000 MB), go-1.27-pgo and js-deno (12000 MB) on the same seeds; see runs and mem_limits_mb.",
+ "note": "Max test: highest digit count per language family within 60 s inner time, best Full-sweep variant per family, single-threaded. Merged from the first run (8192 MB cap) and re-runs of csharp-net10-aot (11000 MB), go-1.27-pgo and js-deno (12000 MB) on the same seeds; see runs and mem_limits_mb. A later js-deno re-run raised the V8 heap limit (see runtime_settings).",
  "machine": {
   "os": "Linux 6.12.115+",
   "arch": "x86_64",
@@ -173,7 +173,7 @@
   "fresh_process_per_vector": true
  },
  "mem_limit_mb": null,
- "total_wall_s": 2479.4,
+ "total_wall_s": 2795.7,
  "threading_modes": [
   "st"
  ],
@@ -5937,11 +5937,17 @@
    "threads": 1,
    "mem_limit_mb": 12000.0,
    "mem_guard_mb": 768,
+   "runtime_settings": {
+    "args": [
+     "--v8-flags=--max-old-space-size=10976"
+    ],
+    "v8_max_old_space_size_mb": 10976
+   },
    "max_digits": 58,
    "ceiling_reached": false,
    "first_fail_digits": 59,
    "first_fail_reasons": [
-    "oom-runtime"
+    "timeout"
    ],
    "refined_digits": [
     59
@@ -5959,15 +5965,15 @@
        "digits": 50,
        "seed": 17830109,
        "n": "99815699620891327952141676262247591860199642369363",
-       "wall_ms": 4792.726,
-       "peak_rss_mb": 922.7,
-       "elapsed_ms": 4792.293265,
+       "wall_ms": 5521.526,
+       "peak_rss_mb": 923.1,
+       "elapsed_ms": 5521.13231,
        "stage_ms": {
-        "guards": 0.039519,
-        "factor_base": 38.736047,
-        "sieve": 3884.382147,
-        "gf2": 755.094797,
-        "extract": 104.743354
+        "guards": 0.03423,
+        "factor_base": 38.22849,
+        "sieve": 4382.759847,
+        "gf2": 981.883399,
+        "extract": 109.059898
        },
        "counters": {
         "B": 119085,
@@ -5987,15 +5993,15 @@
        "digits": 50,
        "seed": 76636926,
        "n": "92686217878477333740902886303463593811214051059289",
-       "wall_ms": 2533.859,
-       "peak_rss_mb": 582.3,
-       "elapsed_ms": 2533.483268,
+       "wall_ms": 3167.322,
+       "peak_rss_mb": 582.7,
+       "elapsed_ms": 3166.89507,
        "stage_ms": {
-        "guards": 0.046151,
-        "factor_base": 53.715303,
-        "sieve": 2120.471681,
-        "gf2": 324.913322,
-        "extract": 28.672237
+        "guards": 0.037245,
+        "factor_base": 36.425964,
+        "sieve": 2658.683171,
+        "gf2": 434.640161,
+        "extract": 30.060803
        },
        "counters": {
         "B": 118544,
@@ -6015,15 +6021,15 @@
        "digits": 50,
        "seed": 34029607,
        "n": "95764351843662788299216042814343721484955660830141",
-       "wall_ms": 3486.771,
-       "peak_rss_mb": 749.3,
-       "elapsed_ms": 3486.280882,
+       "wall_ms": 4436.762,
+       "peak_rss_mb": 751.8,
+       "elapsed_ms": 4436.380921,
        "stage_ms": {
-        "guards": 0.036232,
-        "factor_base": 37.095005,
-        "sieve": 2866.935,
-        "gf2": 469.957017,
-        "extract": 105.390478
+        "guards": 0.035824,
+        "factor_base": 36.559615,
+        "sieve": 3592.262953,
+        "gf2": 691.426319,
+        "extract": 107.889472
        },
        "counters": {
         "B": 118783,
@@ -6040,16 +6046,16 @@
       }
      ],
      "elapsed_ms": {
-      "median": 3486.280882,
-      "mean": 3604.019138,
-      "min": 2533.483268,
-      "max": 4792.293265
+      "median": 4436.380921,
+      "mean": 4374.802767,
+      "min": 3166.89507,
+      "max": 5521.13231
      },
      "wall_ms": {
-      "median": 3486.771,
-      "mean": 3604.452,
-      "min": 2533.859,
-      "max": 4792.726
+      "median": 4436.762,
+      "mean": 4375.203333,
+      "min": 3167.322,
+      "max": 5521.526
      }
     },
     {
@@ -6064,15 +6070,15 @@
        "digits": 52,
        "seed": 17830109,
        "n": "1239158376907731808006957003609666900771941776872537",
-       "wall_ms": 3596.981,
-       "peak_rss_mb": 643.1,
-       "elapsed_ms": 3596.547933,
+       "wall_ms": 3945.184,
+       "peak_rss_mb": 643.2,
+       "elapsed_ms": 3944.725413,
        "stage_ms": {
-        "guards": 0.037,
-        "factor_base": 44.0798,
-        "sieve": 2996.392228,
-        "gf2": 508.434881,
-        "extract": 39.190662
+        "guards": 0.035694,
+        "factor_base": 44.367632,
+        "sieve": 3246.614886,
+        "gf2": 607.170349,
+        "extract": 37.511705
        },
        "counters": {
         "B": 138922,
@@ -6092,15 +6098,15 @@
        "digits": 52,
        "seed": 76636926,
        "n": "1404334723737236047247507256098823103298459749375127",
-       "wall_ms": 5613.106,
-       "peak_rss_mb": 908.4,
-       "elapsed_ms": 5612.538066,
+       "wall_ms": 5736.324,
+       "peak_rss_mb": 906.5,
+       "elapsed_ms": 5735.918856,
        "stage_ms": {
-        "guards": 0.058261,
-        "factor_base": 46.526186,
-        "sieve": 4563.619803,
-        "gf2": 915.68221,
-        "extract": 77.358225
+        "guards": 0.03623,
+        "factor_base": 44.157186,
+        "sieve": 4653.110708,
+        "gf2": 951.932211,
+        "extract": 75.896924
        },
        "counters": {
         "B": 139984,
@@ -6120,15 +6126,15 @@
        "digits": 52,
        "seed": 34029607,
        "n": "1052425732105550411607573940265305266677750113042373",
-       "wall_ms": 5519.667,
-       "peak_rss_mb": 874.4,
-       "elapsed_ms": 5519.263369,
+       "wall_ms": 5702.398,
+       "peak_rss_mb": 876.0,
+       "elapsed_ms": 5701.970134,
        "stage_ms": {
-        "guards": 0.059807,
-        "factor_base": 68.744652,
-        "sieve": 4587.036783,
-        "gf2": 806.599944,
-        "extract": 45.531711
+        "guards": 0.038235,
+        "factor_base": 44.531376,
+        "sieve": 4663.499025,
+        "gf2": 932.600471,
+        "extract": 48.577437
        },
        "counters": {
         "B": 137547,
@@ -6145,16 +6151,16 @@
       }
      ],
      "elapsed_ms": {
-      "median": 5519.263369,
-      "mean": 4909.449789,
-      "min": 3596.547933,
-      "max": 5612.538066
+      "median": 5701.970134,
+      "mean": 5127.538134,
+      "min": 3944.725413,
+      "max": 5735.918856
      },
      "wall_ms": {
-      "median": 5519.667,
-      "mean": 4909.918,
-      "min": 3596.981,
-      "max": 5613.106
+      "median": 5702.398,
+      "mean": 5127.968667,
+      "min": 3945.184,
+      "max": 5736.324
      }
     },
     {
@@ -6169,15 +6175,15 @@
        "digits": 54,
        "seed": 17830109,
        "n": "807081086575538757201635622426240431062053851146857881",
-       "wall_ms": 9780.898,
-       "peak_rss_mb": 1204.0,
-       "elapsed_ms": 9780.460606,
+       "wall_ms": 9456.663,
+       "peak_rss_mb": 1205.6,
+       "elapsed_ms": 9456.260798,
        "stage_ms": {
-        "guards": 0.039555,
-        "factor_base": 66.049189,
-        "sieve": 7381.664062,
-        "gf2": 2167.456907,
-        "extract": 149.239369
+        "guards": 0.038457,
+        "factor_base": 75.762626,
+        "sieve": 7335.861773,
+        "gf2": 1912.042692,
+        "extract": 120.366425
        },
        "counters": {
         "B": 205163,
@@ -6197,15 +6203,15 @@
        "digits": 54,
        "seed": 76636926,
        "n": "767470103343179710002391641635079762066781368191587477",
-       "wall_ms": 10534.816,
-       "peak_rss_mb": 1155.7,
-       "elapsed_ms": 10534.372665,
+       "wall_ms": 8603.665,
+       "peak_rss_mb": 1157.0,
+       "elapsed_ms": 8603.151844,
        "stage_ms": {
-        "guards": 0.069008,
-        "factor_base": 81.008902,
-        "sieve": 7205.209045,
-        "gf2": 1703.110426,
-        "extract": 1531.930938
+        "guards": 0.050925,
+        "factor_base": 70.380999,
+        "sieve": 5908.788408,
+        "gf2": 1180.276918,
+        "extract": 1433.506753
        },
        "counters": {
         "B": 204550,
@@ -6225,15 +6231,15 @@
        "digits": 54,
        "seed": 34029607,
        "n": "998141207963338234868391603868992396888713916719223221",
-       "wall_ms": 11159.754,
-       "peak_rss_mb": 1426.8,
-       "elapsed_ms": 11159.215975,
+       "wall_ms": 10466.603,
+       "peak_rss_mb": 1427.0,
+       "elapsed_ms": 10466.154498,
        "stage_ms": {
-        "guards": 0.043626,
-        "factor_base": 71.103636,
-        "sieve": 8678.033058,
-        "gf2": 2248.467676,
-        "extract": 144.104501
+        "guards": 0.03999,
+        "factor_base": 68.551062,
+        "sieve": 8197.839004,
+        "gf2": 2047.840311,
+        "extract": 136.258625
        },
        "counters": {
         "B": 207772,
@@ -6250,16 +6256,16 @@
       }
      ],
      "elapsed_ms": {
-      "median": 10534.372665,
-      "mean": 10491.349749,
-      "min": 9780.460606,
-      "max": 11159.215975
+      "median": 9456.260798,
+      "mean": 9508.52238,
+      "min": 8603.151844,
+      "max": 10466.154498
      },
      "wall_ms": {
-      "median": 10534.816,
-      "mean": 10491.822667,
-      "min": 9780.898,
-      "max": 11159.754
+      "median": 9456.663,
+      "mean": 9508.977,
+      "min": 8603.665,
+      "max": 10466.603
      }
     },
     {
@@ -6274,15 +6280,15 @@
        "digits": 56,
        "seed": 17830109,
        "n": "98301506390601832988549709922680750982366335390165934241",
-       "wall_ms": 14356.277,
-       "peak_rss_mb": 1872.4,
-       "elapsed_ms": 14355.766592,
+       "wall_ms": 13187.358,
+       "peak_rss_mb": 1873.1,
+       "elapsed_ms": 13186.882435,
        "stage_ms": {
-        "guards": 0.04456,
-        "factor_base": 103.324235,
-        "sieve": 10705.667562,
-        "gf2": 3429.819984,
-        "extract": 98.565821
+        "guards": 0.040442,
+        "factor_base": 98.241432,
+        "sieve": 9881.030288,
+        "gf2": 3089.267006,
+        "extract": 103.894812
        },
        "counters": {
         "B": 272368,
@@ -6302,15 +6308,15 @@
        "digits": 56,
        "seed": 76636926,
        "n": "18377893692101537643195002306723783840555894425437964091",
-       "wall_ms": 14865.423,
-       "peak_rss_mb": 2478.2,
-       "elapsed_ms": 14865.016662,
+       "wall_ms": 14746.356,
+       "peak_rss_mb": 2477.0,
+       "elapsed_ms": 14745.793606,
        "stage_ms": {
-        "guards": 0.041101,
-        "factor_base": 93.601577,
-        "sieve": 12070.370664,
-        "gf2": 2346.711023,
-        "extract": 337.155264
+        "guards": 0.045361,
+        "factor_base": 89.151346,
+        "sieve": 11584.326082,
+        "gf2": 2710.707922,
+        "extract": 344.084494
        },
        "counters": {
         "B": 246840,
@@ -6330,15 +6336,15 @@
        "digits": 56,
        "seed": 34029607,
        "n": "10081850125548790502880960187702259382258681682424343991",
-       "wall_ms": 10936.295,
-       "peak_rss_mb": 1881.7,
-       "elapsed_ms": 10935.768616,
+       "wall_ms": 11657.652,
+       "peak_rss_mb": 1881.5,
+       "elapsed_ms": 11657.210652,
        "stage_ms": {
-        "guards": 0.042113,
-        "factor_base": 85.162383,
-        "sieve": 8336.158331,
-        "gf2": 2332.025429,
-        "extract": 165.446627
+        "guards": 0.066759,
+        "factor_base": 135.329654,
+        "sieve": 9037.292292,
+        "gf2": 2307.985303,
+        "extract": 162.277092
        },
        "counters": {
         "B": 238261,
@@ -6355,16 +6361,16 @@
       }
      ],
      "elapsed_ms": {
-      "median": 14355.766592,
-      "mean": 13385.51729,
-      "min": 10935.768616,
-      "max": 14865.016662
+      "median": 13186.882435,
+      "mean": 13196.628898,
+      "min": 11657.210652,
+      "max": 14745.793606
      },
      "wall_ms": {
-      "median": 14356.277,
-      "mean": 13385.998333,
-      "min": 10936.295,
-      "max": 14865.423
+      "median": 13187.358,
+      "mean": 13197.122,
+      "min": 11657.652,
+      "max": 14746.356
      }
     },
     {
@@ -6379,15 +6385,15 @@
        "digits": 58,
        "seed": 17830109,
        "n": "4328799487934680682479442454433847021592229761567307197313",
-       "wall_ms": 19645.265,
-       "peak_rss_mb": 2233.3,
-       "elapsed_ms": 19644.748057,
+       "wall_ms": 16580.253,
+       "peak_rss_mb": 2232.5,
+       "elapsed_ms": 16579.857615,
        "stage_ms": {
-        "guards": 0.040582,
-        "factor_base": 134.900159,
-        "sieve": 13378.762895,
-        "gf2": 5953.957907,
-        "extract": 153.079113
+        "guards": 0.040905,
+        "factor_base": 130.511442,
+        "sieve": 12734.039069,
+        "gf2": 3553.374112,
+        "extract": 140.503005
        },
        "counters": {
         "B": 339433,
@@ -6407,15 +6413,15 @@
        "digits": 58,
        "seed": 76636926,
        "n": "8473752253313513943872723885535099241520670632606687766463",
-       "wall_ms": 28223.9,
-       "peak_rss_mb": 3000.9,
-       "elapsed_ms": 28223.31092,
+       "wall_ms": 24173.515,
+       "peak_rss_mb": 2994.2,
+       "elapsed_ms": 24173.122061,
        "stage_ms": {
-        "guards": 0.054619,
-        "factor_base": 143.386744,
-        "sieve": 19500.571349,
-        "gf2": 8381.757399,
-        "extract": 162.719442
+        "guards": 0.047699,
+        "factor_base": 136.158451,
+        "sieve": 16971.041452,
+        "gf2": 6875.482744,
+        "extract": 163.914851
        },
        "counters": {
         "B": 352854,
@@ -6435,15 +6441,15 @@
        "digits": 58,
        "seed": 34029607,
        "n": "2318784755337653024570325374540379000239081766439292382281",
-       "wall_ms": 24946.999,
-       "peak_rss_mb": 2914.1,
-       "elapsed_ms": 24946.490403,
+       "wall_ms": 17915.963,
+       "peak_rss_mb": 2931.7,
+       "elapsed_ms": 17915.513012,
        "stage_ms": {
-        "guards": 0.042662,
-        "factor_base": 129.724967,
-        "sieve": 18288.380801,
-        "gf2": 6355.088408,
-        "extract": 142.849711
+        "guards": 0.039175,
+        "factor_base": 124.64362,
+        "sieve": 14046.082699,
+        "gf2": 3583.602246,
+        "extract": 141.281642
        },
        "counters": {
         "B": 327393,
@@ -6460,16 +6466,16 @@
       }
      ],
      "elapsed_ms": {
-      "median": 24946.490403,
-      "mean": 24271.51646,
-      "min": 19644.748057,
-      "max": 28223.31092
+      "median": 17915.513012,
+      "mean": 19556.164229,
+      "min": 16579.857615,
+      "max": 24173.122061
      },
      "wall_ms": {
-      "median": 24946.999,
-      "mean": 24272.054667,
-      "min": 19645.265,
-      "max": 28223.9
+      "median": 17915.963,
+      "mean": 19556.577,
+      "min": 16580.253,
+      "max": 24173.515
      }
     },
     {
@@ -6478,7 +6484,7 @@
      "solved": 0,
      "total": 3,
      "failures": [
-      "oom-runtime"
+      "timeout"
      ],
      "vectors": [
       {
@@ -6486,11 +6492,10 @@
        "digits": 59,
        "seed": 17830109,
        "n": "14134411971066329295488326383142026460163226791161885805891",
-       "wall_ms": 31591.191,
-       "peak_rss_mb": 4269.7,
-       "status": "oom-runtime",
-       "reason": "oom-runtime",
-       "detail": "exit -5: # Fatal JavaScript out of memory: Ineffective mark-compacts near heap limit |  |     /home/box/.deno/bin/deno(+0x2949eae) [0x563349015eae]"
+       "wall_ms": 60000.0,
+       "peak_rss_mb": 7155.2,
+       "status": "timeout",
+       "reason": "timeout"
       },
       {
        "id": "max-59d-2",
@@ -6513,10 +6518,10 @@
     {
      "digits": 60,
      "passed": false,
-     "solved": 0,
+     "solved": 1,
      "total": 3,
      "failures": [
-      "oom-runtime"
+      "timeout"
      ],
      "vectors": [
       {
@@ -6524,19 +6529,38 @@
        "digits": 60,
        "seed": 17830109,
        "n": "864850211604015234201746450545257391370052402687298316769989",
-       "wall_ms": 40494.902,
-       "peak_rss_mb": 4273.7,
-       "status": "oom-runtime",
-       "reason": "oom-runtime",
-       "detail": "exit -5: # Fatal JavaScript out of memory: Ineffective mark-compacts near heap limit |  |     /home/box/.deno/bin/deno(+0x2949eae) [0x55cba1203eae]"
+       "wall_ms": 35789.089,
+       "peak_rss_mb": 5099.8,
+       "elapsed_ms": 35788.633792,
+       "stage_ms": {
+        "guards": 0.064987,
+        "factor_base": 183.560613,
+        "sieve": 26179.702773,
+        "gf2": 8478.932522,
+        "extract": 906.800267
+       },
+       "counters": {
+        "B": 459822,
+        "fb_size": 19181,
+        "relations": 16766,
+        "deps_tried": 4,
+        "partial_relations": 9353,
+        "combined_relations": 450,
+        "polys": 5976
+       },
+       "p": "1089754570166798663100012855919",
+       "q": "793619256372231229301871083531",
+       "status": "ok"
       },
       {
        "id": "max-60d-2",
        "digits": 60,
        "seed": 76636926,
        "n": "322625667204478728273424711162247335232600561752494202738403",
-       "status": "skipped",
-       "reason": "60d already failed"
+       "wall_ms": 60000.0,
+       "peak_rss_mb": 9176.2,
+       "status": "timeout",
+       "reason": "timeout"
       },
       {
        "id": "max-60d-3",
@@ -6546,13 +6570,25 @@
        "status": "skipped",
        "reason": "60d already failed"
       }
-     ]
+     ],
+     "elapsed_ms": {
+      "median": 35788.633792,
+      "mean": 35788.633792,
+      "min": 35788.633792,
+      "max": 35788.633792
+     },
+     "wall_ms": {
+      "median": 35789.089,
+      "mean": 35789.089,
+      "min": 35789.089,
+      "max": 35789.089
+     }
     }
    ],
-   "sweep_wall_s": 246.6,
+   "sweep_wall_s": 316.3,
    "chosen_because": "sweep.json",
-   "git_commit": "be5924cc7db3e3af14b6690ec2050a7955ea86c3",
-   "run_id": "20261229T170358-f0034d"
+   "git_commit": "c95efdde6ffcef20056dfa01a7de5b6dffcab6e7",
+   "run_id": "20261229T172033-0675b3"
   }
  },
  "mem_limits_mb": {
@@ -6616,7 +6652,32 @@
     "js-deno"
    ],
    "total_wall_s": 246.6,
-   "note": "re-run; stopped by the Deno V8 heap limit (oom-runtime)"
+   "note": "re-run; stopped by the Deno V8 heap limit (oom-runtime)",
+   "runtime_settings": {},
+   "superseded_result": {
+    "target": "js-deno",
+    "max_digits": 58,
+    "first_fail_digits": 59,
+    "first_fail_reasons": [
+     "oom-runtime"
+    ]
+   }
+  },
+  {
+   "id": "20261229T172033-0675b3",
+   "git_commit": "c95efdde6ffcef20056dfa01a7de5b6dffcab6e7",
+   "mem_limit_mb": 12000.0,
+   "targets": [
+    "js-deno"
+   ],
+   "total_wall_s": 316.3,
+   "runtime_settings": {
+    "args": [
+     "--v8-flags=--max-old-space-size=10976"
+    ],
+    "v8_max_old_space_size_mb": 10976
+   },
+   "note": "re-run with the raised V8 heap; max 58d, first failure 59d timeout"
   }
  ]
 }
