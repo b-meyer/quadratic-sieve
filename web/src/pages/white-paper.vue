@@ -25,7 +25,7 @@
             <a href="#s2">2. Background</a>
           </li>
           <li>
-            <a href="#s3">3. Related Work</a>
+            <a href="#s3">3. Sources Used</a>
           </li>
           <li>
             <a href="#s4">4. Study Design / Methodology</a>
@@ -113,15 +113,14 @@
           class="border-xfail bg-xfail-bg text-dim rounded-panel text-13 mt-18 mb-0 border border-dashed px-14 py-10 leading-[1.55]"
           role="note"
         >
-          <strong class="text-xfail">Draft outline.</strong> Working outline for a peer-reviewed
-          empirical software engineering paper, aimed at academic reviewers rather than business and
-          IT readers. It follows the journal-style structure recommended in the research on
+          <strong class="text-xfail">Draft outline.</strong> Working outline for a paper on using AI
+          agents to port code across languages and runtimes. Notes on the paper are collected in
           <a
             href="https://github.com/b-meyer/quadratic-sieve/issues/40"
             class="text-accent font-semibold"
             >issue #40</a
-          >: about 12,000–15,000 words in total, excluding references. Each section states its
-          purpose, what it will cover, and its target length. Items marked
+          >. Each section states its purpose, what it will cover, and a rough target length. These
+          lengths are guides only and can change as the paper is written. Items marked
           <strong class="text-xfail">TODO (pending)</strong> depend on evidence that is not yet
           recorded, and figures and tables are planned placeholders. Full narrative prose and formal
           citations are in progress.
@@ -147,7 +146,7 @@
             <a href="#s2">2. Background</a>
           </li>
           <li>
-            <a href="#s3">3. Related Work</a>
+            <a href="#s3">3. Sources Used</a>
           </li>
           <li>
             <a href="#s4">4. Study Design / Methodology</a>
@@ -188,10 +187,9 @@
           Target length: 150–250 words
         </p>
         <p class="mt-0 mb-10 text-[14.5px]">
-          The abstract will state the context, the gap, the method, the main results, and the
-          implication, in that order. The current draft text below is kept as a starting point and
-          will be rewritten once the repeated-run measurements and their confidence intervals are
-          available.
+          The abstract will state the context, the method, the main results, and the implication, in
+          that order. The current draft text below is kept as a starting point and will be rewritten
+          once the repeated-run measurements and their confidence intervals are available.
         </p>
         <p class="mt-0 mb-10 text-[14.5px]">
           This outline sets out a study of agentic algorithm adaptation: agentic software workflows
@@ -202,7 +200,10 @@
           every one of the 10,560 Full sweep results. The spread between the fastest runtime of each
           language family is ~10.9× on the 230 Full sweep vectors from 12 to 48 digits (PyPy 13.403
           ms divided by C with Clang 1.233 ms, each a geometric mean of inner time), giving a
-          controlled basis for comparing language and runtime performance.
+          controlled basis for comparing language and runtime performance. The study asks five
+          research questions: whether the ports are correct, whether they perform the same
+          algorithmic work, how their performance differs, where their runtime goes, and how much
+          human steering the agents needed and what mistakes they made.
         </p>
         <ul>
           <li>
@@ -233,8 +234,9 @@
           Target length: ~1,000–1,500 words
         </p>
         <p>
-          The introduction motivates a controlled cross-language comparison, states the research
-          questions and contributions, and ends with a short outline of the paper.
+          The introduction describes the goal of using AI agents to port code, motivates a
+          controlled cross-language comparison, states the five research questions and the
+          contributions, and ends with a short outline of the paper.
         </p>
         <h3 id="s1-1">
           <span class="text-accent flex-none tabular-nums">1.1</span>The Problem with Language
@@ -281,8 +283,8 @@
             and does the stage profile explain the differences in RQ3?
           </li>
           <li>
-            <strong class="text-xfail">TODO (pending):</strong> Confirm or revise these four
-            candidate research questions.
+            <strong>RQ5 (human steering and agent mistakes):</strong> How much human steering did
+            each port need, and what kinds of mistakes did the agents make?
           </li>
         </ul>
         <h3 id="s1-4"><span class="text-accent flex-none tabular-nums">1.4</span>Contributions</h3>
@@ -300,15 +302,17 @@
             compute-heavy workload.
           </li>
           <li>
-            (4) A documented account of the agentic porting and maintenance process, limited to what
-            the provenance record supports. <strong class="text-xfail">TODO (pending):</strong> The
-            repository does not yet record which agents and models wrote the ports, with what
-            instructions, or what the human author did.
+            (4) A documented account of the agentic porting and maintenance process (RQ5): how much
+            human steering each port needed, the mistakes the agents made, and how those mistakes
+            were caught, limited to what the chat transcripts and the git and PR history support.
           </li>
         </ul>
         <h3 id="s1-5"><span class="text-accent flex-none tabular-nums">1.5</span>Paper Outline</h3>
         <ul>
-          <li>One or two sentences per remaining section.</li>
+          <li>
+            One or two sentences per remaining section, including which section answers each of
+            RQ1–RQ5.
+          </li>
         </ul>
       </section>
 
@@ -369,27 +373,33 @@
         class="scroll-mt-[calc(var(--nav-h)+24px)] pt-26 print:break-inside-avoid"
         aria-labelledby="s3-h"
       >
-        <h2 id="s3-h"><span class="text-accent flex-none tabular-nums">3.</span>Related Work</h2>
+        <h2 id="s3-h"><span class="text-accent flex-none tabular-nums">3.</span>Sources Used</h2>
         <p class="text-faint text-12 mt-0 mb-8 font-bold tracking-[0.06em]! uppercase">
-          Target length: ~1,200–1,800 words
+          Target length: ~300–500 words
         </p>
         <p>
-          Related work positions QSP against published research and states the gap it addresses. It
-          replaces the earlier references section, which listed only three internal site pages.
+          This short section describes only the sources actually used to build QSP. The paper does
+          not add a literature review assembled afterward.
         </p>
         <ul>
-          <li>The quadratic sieve, SIQS, and large-prime variations.</li>
           <li>
-            Cross-language performance and energy studies and their critiques, including the
-            Computer Language Benchmarks Game.
+            The agents worked mainly from the project’s own specification,
+            <code>core/spec/algorithm.md</code> and <code>core/spec/cli.md</code>, and from their
+            own prior knowledge. The roadmap in <code>docs/upgrades.md</code> records how the
+            specification evolved [4], [5], [6].
           </li>
-          <li>Benchmarking methodology and statistically rigorous performance evaluation.</li>
-          <li>LLM and agent code translation, porting and migration.</li>
-          <li>Specification-driven, differential and conformance-based testing.</li>
-          <li>The gap: a fixed, checkable algorithm compared across many runtimes.</li>
           <li>
-            <strong class="text-xfail">TODO (pending):</strong> Collect about 45–70 peer-reviewed
-            references and check every entry against the actual publication.
+            The specification names Contini (1999) for the SIQS design, and the README links the
+            Wikipedia article “Quadratic sieve” for a general description of the algorithm [1], [2].
+          </li>
+          <li>
+            <code>docs/upgrades.md</code> mentions msieve as a point of comparison when discussing
+            possible future upgrades to the linear algebra stage [3].
+          </li>
+          <li>
+            How the ports were actually produced is recorded in the agent chat transcripts and the
+            repository’s commit and pull request history, which are the primary record for this
+            paper [7], [8].
           </li>
         </ul>
       </section>
@@ -410,14 +420,18 @@
         <p>
           The methodology describes the study in enough detail to reproduce it: the specification
           and implementations, the verification contract, the benchmark protocol, the environment,
-          the agent workflow, and the statistics.
+          the agent workflow and human steering, and the statistics.
         </p>
         <h3 id="s4-1">
           <span class="text-accent flex-none tabular-nums">4.1</span>Implementations and
           Specification
         </h3>
         <ul>
-          <li>Spec-first architecture built on Spec v3 as the single source of truth.</li>
+          <li>
+            Spec-first architecture built on Spec v3 as the single source of truth:
+            <code>core/spec/algorithm.md</code> defines the algorithm and
+            <code>core/spec/cli.md</code> defines the command-line contract.
+          </li>
           <li>Keeping 33 runtimes across C, Rust, C#, Go, JS and Python evolving in lockstep.</li>
           <li>
             The 33 targets come from seven implementation directories; several targets in a family
@@ -484,9 +498,13 @@
             for 3–20 digits.
           </li>
           <li>
-            Inner <code>elapsed_ms</code> versus <code>wall_ms</code>: which is primary and which is
-            the check. <strong class="text-xfail">TODO (pending):</strong> Agree on the primary
-            timing measure.
+            <strong>Primary measure:</strong> inner time (<code>elapsed_ms</code>), collected over
+            repeated independent runs and reported with confidence intervals. All reported
+            performance comparisons, tables and figures use this measure.
+          </li>
+          <li>
+            <strong>Sanity check only:</strong> <code>wall_ms</code>, which also includes process
+            and runtime startup, is used only to check that the inner timings are plausible.
           </li>
           <li>
             The Quick bench is a separate, smaller sample and is not mixed with the Full sweep
@@ -507,9 +525,12 @@
             target’s runtime or compiler version.
           </li>
           <li>
-            <strong class="text-xfail">TODO (pending):</strong> Capture the exact CPU model, core
-            count, memory, frequency governor, CPU pinning, OS distribution, and every runtime,
-            compiler and library version, including NumPy.
+            <strong class="text-xfail">TODO (pending):</strong> Complete the environment record.
+            Partial record of the box, not yet saved with the benchmark results: 8 vCPU Intel Xeon
+            (1 thread per core, running in a container on a VM) and 15 GB RAM. Save these details
+            with the results, along with the exact CPU model, frequency governor, CPU pinning, OS
+            distribution, build flags, and every runtime, compiler and library version, including
+            NumPy.
           </li>
         </ul>
         <div
@@ -527,10 +548,26 @@
             tests), how their output was checked, and what the human author wrote, reviewed and
             corrected.
           </li>
+          <li>
+            Primary record for RQ5: the agent chat transcripts from Dec 16, 2026 onward, together
+            with the repository’s 42+ commits and its pull requests.
+          </li>
+          <li>
+            Analysis plan for RQ5: match each port to its transcripts, commits and pull requests;
+            count human interventions per port; group agent mistakes into categories, separating
+            those caught by the conformance and parity checks from those the human author pointed
+            out; and count the iterations each port took to reach 44/44 conformance.
+          </li>
+          <li>
+            The agents worked mainly from the specification and their own prior knowledge (see
+            Section 3).
+          </li>
           <li>Whether some languages received more runtime-specific tuning than others.</li>
           <li>
-            <strong class="text-xfail">TODO (pending):</strong> Record agent provenance; the
-            repository currently holds no such record, and Git history is only partial evidence.
+            <strong class="text-xfail">TODO (pending):</strong> Extract agent provenance for RQ5
+            from the chat transcripts and the git and PR history: which agents and models wrote each
+            port, with what instructions, how much human steering each port needed, and which
+            mistakes occurred.
           </li>
         </ul>
         <h3 id="s4-6">
@@ -549,12 +586,12 @@
           </li>
           <li>
             <strong class="text-xfail">TODO (pending):</strong> Run repeated independent
-            measurements and report confidence or bootstrap intervals that separate run-to-run
-            variation from variation across inputs.
+            measurements of inner time (<code>elapsed_ms</code>) and report confidence or bootstrap
+            intervals that separate run-to-run variation from variation across inputs.
           </li>
           <li>
-            <strong class="text-xfail">TODO (pending):</strong> Generate every reported statistic
-            with a script.
+            <strong class="text-xfail">TODO (pending):</strong> Write a script that generates every
+            reported statistic and all tables and figures from <code>metrics/</code>.
           </li>
         </ul>
       </section>
@@ -646,6 +683,27 @@
           versions v1 to v3, if the paper discusses how the algorithm evolved (see
           <RouterLink to="/variants/logs" class="text-accent font-semibold">Logs</RouterLink>)
         </div>
+        <h3 id="s5-5">
+          <span class="text-accent flex-none tabular-nums">5.5</span>RQ5: Human Steering and Agent
+          Mistakes
+        </h3>
+        <ul>
+          <li>
+            Data source: the agent chat transcripts from Dec 16, 2026 onward, together with the git
+            and pull request history.
+          </li>
+          <li>Number of human interventions per port, and what prompted them.</li>
+          <li>
+            Categories and counts of agent mistakes caught by the conformance and counter-parity
+            checks, and mistakes the human author caught.
+          </li>
+          <li>Number of iterations each port needed to reach 44/44 conformance.</li>
+          <li>
+            <strong class="text-xfail">TODO (pending):</strong> Extract these counts from the chat
+            transcripts and the git and PR history (see Section 4.5).
+          </li>
+          <li>Short answer to RQ5.</li>
+        </ul>
       </section>
 
       <hr />
@@ -671,6 +729,14 @@
           <li>
             Implications for agentic porting: what conformance and counter parity can and cannot
             establish.
+          </li>
+          <li>
+            What RQ5 shows about human steering: which kinds of guidance the agents needed, which
+            mistakes the automated checks caught, and which still required the human author.
+          </li>
+          <li>
+            How the process findings (RQ5) relate to correctness and identical work (RQ1 and RQ2)
+            and to performance (RQ3 and RQ4).
           </li>
           <li>
             What is intentionally out of scope: startup-only scripts, I/O and multi-threading.
@@ -707,9 +773,14 @@
             Do equal counter values prove identical algorithmic work? Counters show counts, not the
             cost of each operation.
           </li>
+
           <li>
             Is SIQS representative of compute-heavy workloads in general? Are inner timings the
             right measure?
+          </li>
+          <li>
+            RQ5: what counts as a human intervention, an agent mistake, and an iteration; different
+            definitions could change the counts.
           </li>
         </ul>
         <h3 id="s7-2">
@@ -726,6 +797,10 @@
             The conformance and parity checks were used during development; consider a held-out
             input set.
           </li>
+          <li>
+            RQ5: some ports may have built on earlier ports, so their intervention and error counts
+            may not be independent.
+          </li>
         </ul>
         <h3 id="s7-3">
           <span class="text-accent flex-none tabular-nums">7.3</span>External Validity
@@ -735,6 +810,10 @@
             One algorithm, one recorded machine and CPU architecture, inputs up to 48 digits,
             single-threaded only, six language families, and one development process with one set of
             agents.
+          </li>
+          <li>
+            RQ5: one human author directing the agents; the amount of steering may differ with other
+            authors or agents.
           </li>
         </ul>
         <h3 id="s7-4">
@@ -749,9 +828,9 @@
             Shared source code across targets, and selecting the fastest variant on the same data.
           </li>
           <li>
-            Agentic-process validity: without logs of agent sessions, claims about how the ports
-            were produced rest on the author’s account.
-            <strong class="text-xfail">TODO (pending):</strong> Depends on the provenance record.
+            RQ5: the agent chat transcripts and the git and PR history are the primary record, but
+            they may not capture every interaction, and classifying interventions and mistakes
+            involves the author’s judgment.
           </li>
         </ul>
       </section>
@@ -769,12 +848,9 @@
         <p class="text-faint text-12 mt-0 mb-8 font-bold tracking-[0.06em]! uppercase">
           Target length: ~300–500 words
         </p>
-        <p>
-          The conclusion summarizes the answers to the research questions and briefly lists future
-          work.
-        </p>
+        <p>The conclusion summarizes the answers to RQ1–RQ5 and briefly lists future work.</p>
         <ul>
-          <li>Summary of findings per research question.</li>
+          <li>Summary of findings for each research question, RQ1–RQ5.</li>
           <li>Multi-threaded SIQS across all 6 families with an ST/MT comparison.</li>
           <li>2-large-prime, ECM and Block Lanczos.</li>
         </ul>
@@ -792,8 +868,15 @@
           Target length: 1 paragraph
         </p>
         <p>
-          One paragraph stating where the specification, code, vectors, harness and raw metrics are,
-          pinned to a fixed commit or an archived DOI.
+          The specification, code, vectors, harness and raw metrics are available in the public
+          repository at a specific commit:
+          <a
+            href="https://github.com/b-meyer/quadratic-sieve/tree/1006becedc92e5e84984e2a13ffcdd1dac40d6b1"
+            class="text-accent font-semibold"
+            >b-meyer/quadratic-sieve at 1006bec</a
+          >
+          (the <code>main</code> baseline). The finished paper will pin this link to the commit or
+          tag that contains the data it reports.
         </p>
         <ul>
           <li>
@@ -804,11 +887,6 @@
             (the full walkthrough of the Quadratic Sieve) and
             <RouterLink to="/variants/logs" class="text-accent font-semibold">Logs</RouterLink> (the
             algorithm and language changelog).
-          </li>
-          <li>
-            <strong class="text-xfail">TODO (pending):</strong> Decide what to release, plan an
-            archived DOI (for example Zenodo) and a CITATION.cff, and prepare an anonymized copy if
-            the venue uses double-blind review; the repository is currently public.
           </li>
         </ul>
       </section>
@@ -825,16 +903,13 @@
           Target length: 1 paragraph
         </p>
         <p>
-          One paragraph disclosing AI and agent use in developing QSP and in any data analysis,
-          figures, literature search, drafting or editing, placed where the venue requires.
+          The use of AI is the subject of this paper, which is why this disclosure is part of it: AI
+          agents ported the algorithm across the language families under the human author’s
+          direction, and the automated conformance and counter-parity checks verified their output.
+          This section will be one short paragraph, summarizing that work, any AI assistance in
+          writing the paper, and the human author’s role, based on the record described in Section
+          4.5.
         </p>
-        <ul>
-          <li>
-            <strong class="text-xfail">TODO (pending):</strong> Write the disclosure once the agent
-            provenance is recorded: tool and model, what it did, the sections affected, and the
-            human review.
-          </li>
-        </ul>
       </section>
 
       <hr />
@@ -845,17 +920,76 @@
         aria-labelledby="refs-h"
       >
         <h2 id="refs-h">References</h2>
-        <p class="text-faint text-12 mt-0 mb-8 font-bold tracking-[0.06em]! uppercase">
-          Target length: ~45–70 references
-        </p>
         <p>
-          Peer-reviewed literature and primary sources, not site pages. The three internal site
-          pages previously listed here are now companion links under Data Availability.
+          Only sources actually used in the work: the external sources named in the repository, the
+          project’s own specifications and roadmap, and the primary record of the porting process.
         </p>
         <ul>
           <li>
-            <strong class="text-xfail">TODO (pending):</strong> Collect and verify the references;
-            several venues desk-reject papers with fabricated or unverifiable references.
+            [1] Contini (1999). SIQS thesis, named in <code>core/spec/algorithm.md</code> and
+            <code>docs/upgrades.md</code>.
+          </li>
+          <li>
+            [2] Wikipedia.
+            <a
+              href="https://en.wikipedia.org/wiki/Quadratic_sieve"
+              class="text-accent font-semibold"
+              >“Quadratic sieve”</a
+            >. Linked in <code>README.md</code>.
+          </li>
+          <li>
+            [3] msieve. Mentioned in <code>docs/upgrades.md</code> as a comparison for possible
+            future upgrades.
+          </li>
+          <li>
+            [4] QSP project. <code>core/spec/algorithm.md</code>, “Quadratic Sieve — Abstracted
+            Algorithm (spec_version 3)”.
+            <a
+              href="https://github.com/b-meyer/quadratic-sieve/blob/1006becedc92e5e84984e2a13ffcdd1dac40d6b1/core/spec/algorithm.md"
+              class="text-accent font-semibold"
+              >View at 1006bec</a
+            >
+          </li>
+          <li>
+            [5] QSP project. <code>core/spec/cli.md</code>, “CLI contract”.
+            <a
+              href="https://github.com/b-meyer/quadratic-sieve/blob/1006becedc92e5e84984e2a13ffcdd1dac40d6b1/core/spec/cli.md"
+              class="text-accent font-semibold"
+              >View at 1006bec</a
+            >
+          </li>
+          <li>
+            [6] QSP project. <code>docs/upgrades.md</code>, “QSP Algorithm &amp; Platform Upgrade
+            Roadmap”.
+            <a
+              href="https://github.com/b-meyer/quadratic-sieve/blob/1006becedc92e5e84984e2a13ffcdd1dac40d6b1/docs/upgrades.md"
+              class="text-accent font-semibold"
+              >View at 1006bec</a
+            >
+          </li>
+          <li>
+            [7] QSP project. Agent chat transcripts, Dec 16, 2026 onward. Primary record of the
+            porting process.
+          </li>
+          <li>
+            [8] QSP project.
+            <a
+              href="https://github.com/b-meyer/quadratic-sieve/commits/main"
+              class="text-accent font-semibold"
+              >Commit history</a
+            >
+            and
+            <a
+              href="https://github.com/b-meyer/quadratic-sieve/pulls"
+              class="text-accent font-semibold"
+              >pull requests</a
+            >
+            in the public repository. Primary record of the porting process.
+          </li>
+          <li>
+            <strong class="text-xfail">TODO (pending):</strong> Add the exact bibliographic details
+            for the external sources (full author names, titles, publication details and, where
+            relevant, the version consulted) after verifying them.
           </li>
         </ul>
       </section>
