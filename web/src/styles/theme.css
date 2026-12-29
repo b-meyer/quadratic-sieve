@@ -1,8 +1,8 @@
 /*
  * Design tokens, defined once. Tailwind v4 turns each `@theme` token into a CSS variable of the
  * same name (`--color-*`, `--text-*`, `--font-*`, `--radius-*`, `--shadow-*`) on `:root`, and
- * utilities read those variables. The remaining plain CSS (base.css, the custom utilities in
- * main.css) reads the same variables, so there is no second set of names.
+ * utilities read those variables. Base rules and custom utilities in main.css read the same
+ * variables, so there is no second set of names.
  *
  * Not `@theme inline`: `inline` would copy literal values into each utility, and the dark theme
  * below could no longer override them. `static` emits every token even before a page uses it, so
@@ -54,12 +54,17 @@
   /* Pixel-literal scale: p-20 = 20px, text-14 = 14px. */
   --spacing: 1px;
   --text-*: initial;
+  --text-10: 10px;
+  --text-11: 11px;
   --text-12: 12px;
   --text-13: 13px;
   --text-14: 14px;
+  --text-15: 15px;
   --text-16: 16px;
   --text-18: 18px;
+  --text-20: 20px;
   --text-22: 22px;
+  --text-24: 24px;
   --text-28: 28px;
   --text-36: 36px;
 

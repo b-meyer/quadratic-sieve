@@ -140,11 +140,11 @@ const sorted = computed(() => {
 });
 
 const statusClass: Record<string, string> = {
-  PASS: 'PASS',
-  XPASS: 'PASS',
-  XFAIL: 'XFAIL',
-  FAIL: 'FAIL',
-  TIMEOUT: 'TIMEOUT',
+  PASS: 'bg-pass-bg text-pass',
+  XPASS: 'bg-pass-bg text-pass',
+  XFAIL: 'bg-xfail-bg text-xfail',
+  FAIL: 'bg-fail-bg text-fail',
+  TIMEOUT: 'bg-timeout-bg text-timeout',
 };
 
 function arrow(k: SortKey) {
@@ -153,29 +153,30 @@ function arrow(k: SortKey) {
 </script>
 
 <template>
-  <div class="card">
-    <div class="row" style="margin-bottom: 14px">
+  <div>
+    <div class="mb-14 flex flex-wrap items-center gap-12">
       <div>
-        <div class="card-title">Vector comparison</div>
-        <div class="card-sub" style="margin: 0">
+        <div class="text-16 mb-2 font-semibold">Vector comparison</div>
+        <div class="text-13 text-dim m-0">
           {{ sorted.length }} of {{ rows.length }} vectors · {{ langs.length }} language(s)
         </div>
       </div>
-      <div class="spacer"></div>
-      <div class="controls">
-        <div class="control-group">
-          <button :class="{ active: source === 'conf' }" @click="source = 'conf'">
+      <div class="flex-auto"></div>
+      <div class="flex flex-wrap items-center gap-8">
+        <div class="seg">
+          <button class="btn" :class="{ 'btn-active': source === 'conf' }" @click="source = 'conf'">
             Conformance
           </button>
           <button
-            :class="{ active: source === 'sweep' }"
+            class="btn"
+            :class="{ 'btn-active': source === 'sweep' }"
             :disabled="!sweep"
             @click="source = 'sweep'"
           >
             {{ sweep?.mode === 'quick' ? 'Quick bench' : 'Full sweep' }}
           </button>
         </div>
-        <input v-model="search" type="search" placeholder="Search id / N…" style="width: 180px" />
+        <input v-model="search" type="search" placeholder="Search id / N…" class="w-180" />
         <select v-model="tier">
           <option v-for="t in tiers" :key="t" :value="t">
             {{ t === 'all' ? 'All tiers' : t }}
@@ -196,50 +197,66 @@ function arrow(k: SortKey) {
       </div>
     </div>
 
-    <div class="table-wrap">
+    <div class="rounded-panel border-line-soft max-h-560 overflow-auto border">
       <table>
-        <thead>
+        <thead
+          class="text-dim **:[th]:border-line **:[th]:bg-elev **:[th]:sticky **:[th]:top-0 **:[th]:z-1 **:[th]:border-b **:[th]:px-12 **:[th]:py-9 **:[th]:text-left **:[th]:font-semibold **:[th]:whitespace-nowrap **:[th]:select-none"
+        >
           <tr>
-            <th class="sortable" @click="setSort('id')">Vector{{ arrow('id') }}</th>
+            <th class="hover:text-fg cursor-pointer" @click="setSort('id')">
+              Vector{{ arrow('id') }}
+            </th>
             <th>N</th>
-            <th class="sortable num" @click="setSort('digits')">Digits{{ arrow('digits') }}</th>
-            <th class="sortable" @click="setSort('kind')">Kind{{ arrow('kind') }}</th>
-            <th class="sortable" @click="setSort('tier')">Tier{{ arrow('tier') }}</th>
+            <th
+              class="hover:text-fg cursor-pointer text-right font-mono tabular-nums"
+              @click="setSort('digits')"
+            >
+              Digits{{ arrow('digits') }}
+            </th>
+            <th class="hover:text-fg cursor-pointer" @click="setSort('kind')">
+              Kind{{ arrow('kind') }}
+            </th>
+            <th class="hover:text-fg cursor-pointer" @click="setSort('tier')">
+              Tier{{ arrow('tier') }}
+            </th>
             <template v-for="l in langs" :key="l">
               <th>{{ langLabel(l) }}</th>
-              <th class="sortable num" @click="setSort('ms:' + l)">
+              <th
+                class="hover:text-fg cursor-pointer text-right font-mono tabular-nums"
+                @click="setSort('ms:' + l)"
+              >
                 {{ langLabel(l) }} {{ timeUnit }}{{ arrow('ms:' + l) }}
               </th>
             </template>
-            <th class="sortable num" title="slowest ÷ fastest inner time" @click="setSort('ratio')">
+            <th
+              class="hover:text-fg cursor-pointer text-right font-mono tabular-nums"
+              title="slowest ÷ fastest inner time"
+              @click="setSort('ratio')"
+            >
               Speedup{{ arrow('ratio') }}
             </th>
             <th title="B, |FB|, M, deps identical across languages?">Parity</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody
+          class="*:hover:bg-elev **:[td]:border-line-soft **:[td]:border-b **:[td]:px-12 **:[td]:py-8"
+        >
           <tr v-for="r in sorted" :key="r.id">
-            <td class="mono">{{ r.id }}</td>
+            <td class="font-mono">{{ r.id }}</td>
             <td
-              class="mono"
+              class="max-w-160 overflow-hidden font-mono text-ellipsis whitespace-nowrap"
               :title="r.n"
-              style="
-                max-width: 160px;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-              "
             >
               {{ r.n || '(empty)' }}
             </td>
-            <td class="num">{{ r.digits ?? '—' }}</td>
+            <td class="text-right font-mono tabular-nums">{{ r.digits ?? '—' }}</td>
             <td>{{ r.kind }}</td>
             <td>{{ r.tier }}</td>
             <template v-for="l in langs" :key="l">
               <td>
                 <span
                   v-if="r.cells[l].status"
-                  class="badge"
+                  class="rounded-pill text-12 inline-flex min-w-52 items-center justify-center px-8 py-2 font-mono font-bold tracking-[0.03em]"
                   :class="statusClass[r.cells[l].status!]"
                   :title="
                     r.cells[l].factors
@@ -248,10 +265,14 @@ function arrow(k: SortKey) {
                   "
                   >{{ r.cells[l].status }}</span
                 >
-                <span v-else class="badge none">—</span>
+                <span
+                  v-else
+                  class="rounded-pill bg-elev-2 text-12 text-faint inline-flex min-w-52 items-center justify-center px-8 py-2 font-mono font-bold tracking-[0.03em]"
+                  >—</span
+                >
               </td>
               <td
-                class="num time"
+                class="text-right font-mono whitespace-nowrap tabular-nums"
                 :title="
                   r.cells[l].inner_ms != null
                     ? 'inner ' +
@@ -265,23 +286,34 @@ function arrow(k: SortKey) {
                 {{ fmtMs(r.cells[l].inner_ms) }}
               </td>
             </template>
-            <td class="num time" :title="r.lead ? langLabel(r.lead) + ' is fastest' : ''">
+            <td
+              class="text-right font-mono whitespace-nowrap tabular-nums"
+              :title="r.lead ? langLabel(r.lead) + ' is fastest' : ''"
+            >
               <template v-if="r.ratio != null"
-                ><span class="lead">{{ langLabel(r.lead!) }}</span>
+                ><span class="text-11 text-dim mr-4">{{ langLabel(r.lead!) }}</span>
                 {{ fmtRatio(r.ratio) }}</template
               ><template v-else>—</template>
             </td>
             <td>
               <span
-                class="badge"
-                :class="r.parity === 'match' ? 'PASS' : r.parity === 'diff' ? 'XFAIL' : 'none'"
+                class="rounded-pill text-12 inline-flex min-w-52 items-center justify-center px-8 py-2 font-mono font-bold tracking-[0.03em]"
+                :class="
+                  r.parity === 'match'
+                    ? 'bg-pass-bg text-pass'
+                    : r.parity === 'diff'
+                      ? 'bg-xfail-bg text-xfail'
+                      : 'bg-elev-2 text-faint'
+                "
                 :title="r.parityText"
                 >{{ r.parity === 'match' ? '=' : r.parity === 'diff' ? '≠ diff' : '—' }}</span
               >
             </td>
           </tr>
           <tr v-if="!sorted.length">
-            <td :colspan="7 + langs.length * 2" class="empty">No vectors match the filters.</td>
+            <td :colspan="7 + langs.length * 2" class="text-13 text-faint p-24 text-center">
+              No vectors match the filters.
+            </td>
           </tr>
         </tbody>
       </table>

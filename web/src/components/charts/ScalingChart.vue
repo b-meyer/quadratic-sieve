@@ -377,14 +377,18 @@ watch(
 </script>
 
 <template>
-  <div class="card">
-    <div class="row" style="margin-bottom: 10px">
+  <div>
+    <div class="mb-10 flex flex-wrap items-center gap-12">
       <div>
-        <div class="card-title">Scaling: time vs digits of N</div>
-        <div class="card-sub sc-line detail:hidden" style="margin: 0">
+        <div class="text-16 mb-2 font-semibold">Scaling: time vs digits of N</div>
+        <div
+          class="text-13 text-dim detail:hidden m-0 overflow-hidden text-ellipsis whitespace-nowrap max-[901px]:whitespace-normal"
+        >
           Median time per number size ({{ yMode }} scale)
         </div>
-        <div class="card-sub sc-line detail:block hidden" style="margin: 0">
+        <div
+          class="text-13 text-dim detail:block m-0 hidden overflow-hidden text-ellipsis whitespace-nowrap max-[901px]:whitespace-normal"
+        >
           Median per digit count<template v-if="showBand">, shaded min–max</template> ·
           {{
             source === 'warm'
@@ -394,27 +398,39 @@ watch(
           · {{ metric }} time
         </div>
       </div>
-      <div class="spacer"></div>
+      <div class="flex-auto"></div>
       <div
-        class="controls"
-        :class="{ 'controls-hidden': hideControls }"
+        class="flex flex-wrap items-center gap-8"
+        :class="{ 'pointer-events-none invisible max-[901px]:hidden': hideControls }"
         :aria-hidden="hideControls || undefined"
         :inert="hideControls || undefined"
       >
-        <div class="control-group">
-          <button :class="{ active: yMode === 'log' }" @click="yMode = 'log'">Log</button>
-          <button :class="{ active: yMode === 'linear' }" @click="yMode = 'linear'">Linear</button>
+        <div class="seg">
+          <button class="btn" :class="{ 'btn-active': yMode === 'log' }" @click="yMode = 'log'">
+            Log
+          </button>
+          <button
+            class="btn"
+            :class="{ 'btn-active': yMode === 'linear' }"
+            @click="yMode = 'linear'"
+          >
+            Linear
+          </button>
         </div>
-        <button :class="{ active: showBand }" @click="showBand = !showBand">Min–max band</button>
+        <button class="btn" :class="{ 'btn-active': showBand }" @click="showBand = !showBand">
+          Min–max band
+        </button>
         <button
-          :class="{ active: showTheory }"
+          class="btn"
+          :class="{ 'btn-active': showTheory }"
           title="Piecewise theory: low-N overhead floor, then c · L_N[½, 1] anchored on the sieve-dominated tail of the shown data"
           @click="showTheory = !showTheory"
         >
           Theory (piecewise)
         </button>
         <button
-          :class="{ active: showFit }"
+          class="btn"
+          :class="{ 'btn-active': showFit }"
           title="Empirical best fit L_N[½, α]: OLS regression of ln(time) on √(ln N · ln ln N) over the tail of the shown data"
           @click="showFit = !showFit"
         >
@@ -425,7 +441,7 @@ watch(
 
     <svg
       v-if="shown.length"
-      class="chart-svg"
+      class="block h-auto w-full overflow-visible"
       :viewBox="`0 0 ${W} ${H}`"
       @mousemove="onMove"
       @mouseleave="tip.show = false"
@@ -435,49 +451,33 @@ watch(
           <rect :x="M.l" :y="M.t" :width="plotW" :height="plotH" />
         </clipPath>
       </defs>
-      <line
-        v-for="t in yTicks"
-        :key="'g' + t"
-        class="grid-line"
-        :x1="M.l"
-        :x2="W - M.r"
-        :y1="y(t)"
-        :y2="y(t)"
-      />
-      <text
-        v-for="t in yTicks"
-        :key="'yt' + t"
-        class="axis-text"
-        :x="M.l - 8"
-        :y="y(t) + 3"
-        text-anchor="end"
-      >
-        {{ fmtTimeTick(t) }}
-      </text>
-      <text
-        v-for="t in xTicks"
-        :key="'xt' + t"
-        class="axis-text"
-        :x="x(t)"
-        :y="M.t + plotH + 16"
-        text-anchor="middle"
-      >
-        {{ t }}
-      </text>
-      <text class="axis-title" :x="M.l + plotW / 2" :y="H - 6" text-anchor="middle">
-        digits of N
-      </text>
-      <text
-        class="axis-title"
-        :x="-(M.t + plotH / 2)"
-        :y="13"
-        transform="rotate(-90)"
-        text-anchor="middle"
-      >
-        {{ ylabel }}
-      </text>
-      <line class="axis-line" :x1="M.l" :x2="M.l" :y1="M.t" :y2="M.t + plotH" />
-      <line class="axis-line" :x1="M.l" :x2="W - M.r" :y1="M.t + plotH" :y2="M.t + plotH" />
+      <g class="stroke-grid stroke-1">
+        <line v-for="t in yTicks" :key="'g' + t" :x1="M.l" :x2="W - M.r" :y1="y(t)" :y2="y(t)" />
+      </g>
+      <g class="fill-faint font-mono text-[10.5px]">
+        <text v-for="t in yTicks" :key="'yt' + t" :x="M.l - 8" :y="y(t) + 3" text-anchor="end">
+          {{ fmtTimeTick(t) }}
+        </text>
+        <text
+          v-for="t in xTicks"
+          :key="'xt' + t"
+          :x="x(t)"
+          :y="M.t + plotH + 16"
+          text-anchor="middle"
+        >
+          {{ t }}
+        </text>
+      </g>
+      <g class="fill-dim text-11 font-semibold">
+        <text :x="M.l + plotW / 2" :y="H - 6" text-anchor="middle">digits of N</text>
+        <text :x="-(M.t + plotH / 2)" :y="13" transform="rotate(-90)" text-anchor="middle">
+          {{ ylabel }}
+        </text>
+      </g>
+      <g class="stroke-line stroke-1">
+        <line :x1="M.l" :x2="M.l" :y1="M.t" :y2="M.t + plotH" />
+        <line :x1="M.l" :x2="W - M.r" :y1="M.t + plotH" :y2="M.t + plotH" />
+      </g>
 
       <g v-for="c in cutoffs" :key="'co' + c.lang">
         <line
@@ -516,19 +516,19 @@ watch(
           :cy="y(Math.max(b.med, yLo))"
           r="3.2"
           :fill="colors[l]"
-          stroke="var(--panel)"
+          stroke="var(--color-panel)"
           stroke-width="1.2"
           @mouseenter="onEnter($event, l, b)"
         />
       </template>
 
       <!-- Reference curves drawn last so they sit on top of the runtime lines; pointer-events none keeps data-dot hover working. -->
-      <g class="ref-curves" pointer-events="none" clip-path="url(#scaling-plot-clip)">
+      <g pointer-events="none" clip-path="url(#scaling-plot-clip)">
         <template v-if="showTheory && theory">
           <polyline
             :points="polyline(theory.curve.map((p) => [x(p.digits), y(p.ms)]))"
             fill="none"
-            stroke="var(--panel)"
+            stroke="var(--color-panel)"
             stroke-width="5"
             stroke-linejoin="round"
             opacity="0.9"
@@ -536,7 +536,7 @@ watch(
           <polyline
             :points="polyline(theory.curve.map((p) => [x(p.digits), y(p.ms)]))"
             fill="none"
-            stroke="var(--text)"
+            stroke="var(--color-fg)"
             stroke-width="2.4"
             stroke-dasharray="6 4"
             stroke-linejoin="round"
@@ -546,7 +546,7 @@ watch(
           <polyline
             :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))"
             fill="none"
-            stroke="var(--panel)"
+            stroke="var(--color-panel)"
             stroke-width="5.2"
             stroke-linecap="round"
             opacity="0.9"
@@ -554,7 +554,7 @@ watch(
           <polyline
             :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))"
             fill="none"
-            stroke="var(--accent)"
+            stroke="var(--color-accent)"
             stroke-width="2.8"
             stroke-dasharray="1.5 4"
             stroke-linecap="round"
@@ -562,25 +562,27 @@ watch(
         </template>
       </g>
     </svg>
-    <div v-else class="empty">
+    <div v-else class="text-13 text-faint p-24 text-center">
       No {{ source }} timings recorded{{
         source === 'warm' ? ' — run python3 core/sweep.py --record' : ''
       }}.
     </div>
 
-    <div class="legend">
-      <span v-for="l in shown" :key="l" class="legend-item"
-        ><span class="dot" :style="{ background: colors[l] }"></span> {{ langLabel(l) }}</span
+    <div
+      class="text-12 text-dim mt-10 flex flex-wrap gap-14 select-none *:inline-flex *:items-center *:gap-6"
+    >
+      <span v-for="l in shown" :key="l" class="cursor-pointer"
+        ><span class="inline-block size-9 rounded-full" :style="{ background: colors[l] }"></span>
+        {{ langLabel(l) }}</span
       >
-      <span v-for="c in cutoffs" :key="'lg' + c.lang" class="legend-item" style="cursor: default"
+      <span v-for="c in cutoffs" :key="'lg' + c.lang" class="cursor-default"
         ><b :style="{ color: colors[c.lang] }">✕</b> {{ langLabel(c.lang) }} ceiling:
         {{ sweep?.languages[c.lang]?.max_digits_solved ?? '?' }}d, timed out at
         {{ c.digits }}d</span
       >
       <span
         v-if="showTheory && theory"
-        class="legend-item"
-        style="cursor: default"
+        class="cursor-default"
         :title="
           'Representative series: ' +
           repLabel +
@@ -594,7 +596,7 @@ watch(
             x2="22"
             y1="4"
             y2="4"
-            stroke="var(--text)"
+            stroke="var(--color-fg)"
             stroke-width="2.4"
             stroke-dasharray="6 4"
           />
@@ -609,8 +611,7 @@ watch(
       >
       <span
         v-if="showFit && fit"
-        class="legend-item"
-        style="cursor: default"
+        class="cursor-default"
         :title="
           'OLS fit of ln(time) = β₀ + α · √(ln N · ln ln N) on ' +
           fit.n +
@@ -623,7 +624,7 @@ watch(
             x2="22"
             y1="4"
             y2="4"
-            stroke="var(--accent)"
+            stroke="var(--color-accent)"
             stroke-width="2.8"
             stroke-dasharray="1.5 4"
             stroke-linecap="round"
@@ -635,7 +636,10 @@ watch(
       >
     </div>
 
-    <div v-if="source === 'warm' && sweep?.tiers" class="method-note detail:block hidden">
+    <div
+      v-if="source === 'warm' && sweep?.tiers"
+      class="text-12 text-faint detail:block mt-8 hidden"
+    >
       {{ sweep.anchor_digits?.length ? 'Quick bench anchors' : 'Tiers' }}:
       {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)">
         Trimmed buckets drop the single fastest and slowest vector (ranked by inner time) so
@@ -643,9 +647,13 @@ watch(
       >
     </div>
 
-    <div v-if="tip.show" class="tooltip" :style="tipStyle">
-      <div class="t-title">{{ tip.title }}</div>
-      <div v-for="r in tip.rows" :key="r" class="t-row">{{ r }}</div>
+    <div
+      v-if="tip.show"
+      class="rounded-control border-line bg-elev-2 text-12 shadow-pop pointer-events-none fixed z-50 max-w-280 border px-10 py-8"
+      :style="tipStyle"
+    >
+      <div class="mb-2 font-[650]">{{ tip.title }}</div>
+      <div v-for="r in tip.rows" :key="r" class="text-dim font-mono">{{ r }}</div>
     </div>
   </div>
 </template>

@@ -232,51 +232,65 @@ const metricLabel = computed(() =>
 </script>
 
 <template>
-  <div class="card">
-    <div class="row" style="margin-bottom: 10px">
+  <div>
+    <div class="mb-10 flex flex-wrap items-center gap-12">
       <div>
-        <div class="card-title">Run history — speedup over commits</div>
-        <div class="card-sub" style="margin: 0">
+        <div class="text-16 mb-2 font-semibold">Run history — speedup over commits</div>
+        <div class="text-13 text-dim m-0">
           Track {{ metricLabel }} across recorded runs as the algorithm is tuned.
         </div>
       </div>
-      <div class="spacer"></div>
-      <div class="controls">
+      <div class="flex-auto"></div>
+      <div class="flex flex-wrap items-center gap-8">
         <select v-model="metric">
           <option value="total">Total inner time</option>
           <option v-for="v in vectorOptions" :key="v" :value="v">{{ v }}</option>
         </select>
-        <div class="control-group">
-          <button :class="{ active: yScaleMode === 'log' }" @click="yScaleMode = 'log'">Log</button>
-          <button :class="{ active: yScaleMode === 'linear' }" @click="yScaleMode = 'linear'">
+        <div class="seg">
+          <button
+            class="btn"
+            :class="{ 'btn-active': yScaleMode === 'log' }"
+            @click="yScaleMode = 'log'"
+          >
+            Log
+          </button>
+          <button
+            class="btn"
+            :class="{ 'btn-active': yScaleMode === 'linear' }"
+            @click="yScaleMode = 'linear'"
+          >
             Linear
           </button>
         </div>
       </div>
     </div>
 
-    <svg class="chart-svg" :viewBox="`0 0 ${W} ${H}`" @mousemove="onMove" @mouseleave="onLeave">
-      <line
-        v-for="t in yTicks"
-        :key="'g' + t"
-        class="grid-line"
-        :x1="M.l"
-        :x2="W - M.r"
-        :y1="y(t)"
-        :y2="y(t)"
-      />
+    <svg
+      class="block h-auto w-full overflow-visible"
+      :viewBox="`0 0 ${W} ${H}`"
+      @mousemove="onMove"
+      @mouseleave="onLeave"
+    >
+      <g class="stroke-grid stroke-1">
+        <line v-for="t in yTicks" :key="'g' + t" :x1="M.l" :x2="W - M.r" :y1="y(t)" :y2="y(t)" />
+      </g>
+      <g class="fill-faint font-mono text-[10.5px]">
+        <text v-for="t in yTicks" :key="'yt' + t" :x="M.l - 8" :y="y(t) + 3" text-anchor="end">
+          {{ fmtTimeTick(t) }}
+        </text>
+        <text
+          v-for="p in points"
+          :key="'x' + p.i"
+          :x="x(p.i)"
+          :y="M.t + plotH + 14"
+          text-anchor="end"
+          :transform="`rotate(-35 ${x(p.i)} ${M.t + plotH + 14})`"
+        >
+          {{ p.label }}
+        </text>
+      </g>
       <text
-        v-for="t in yTicks"
-        :key="'yt' + t"
-        class="axis-text"
-        :x="M.l - 8"
-        :y="y(t) + 3"
-        text-anchor="end"
-      >
-        {{ fmtTimeTick(t) }}
-      </text>
-      <text
-        class="axis-title"
+        class="fill-dim text-11 font-semibold"
         :x="-(M.t + plotH / 2)"
         :y="14"
         transform="rotate(-90)"
@@ -284,20 +298,10 @@ const metricLabel = computed(() =>
       >
         inner time ({{ timeUnit }})
       </text>
-      <line class="axis-line" :x1="M.l" :x2="M.l" :y1="M.t" :y2="M.t + plotH" />
-      <line class="axis-line" :x1="M.l" :x2="W - M.r" :y1="M.t + plotH" :y2="M.t + plotH" />
-
-      <text
-        v-for="p in points"
-        :key="'x' + p.i"
-        class="axis-text"
-        :x="x(p.i)"
-        :y="M.t + plotH + 14"
-        text-anchor="end"
-        :transform="`rotate(-35 ${x(p.i)} ${M.t + plotH + 14})`"
-      >
-        {{ p.label }}
-      </text>
+      <g class="stroke-line stroke-1">
+        <line :x1="M.l" :x2="M.l" :y1="M.t" :y2="M.t + plotH" />
+        <line :x1="M.l" :x2="W - M.r" :y1="M.t + plotH" :y2="M.t + plotH" />
+      </g>
 
       <template v-for="lang in langs" :key="lang">
         <polyline
@@ -314,30 +318,33 @@ const metricLabel = computed(() =>
           :cy="y(Math.max(p.vals[lang]!, yFloor))"
           r="4"
           :fill="colors[lang]"
-          stroke="var(--panel)"
+          stroke="var(--color-panel)"
           stroke-width="1.2"
           @mouseenter="onEnter($event, lang, p.label, p.vals[lang], p.i)"
         />
       </template>
     </svg>
 
-    <div class="legend">
-      <span v-for="l in langs" :key="l" class="legend-item"
-        ><span class="dot" :style="{ background: colors[l] }"></span> {{ seriesLabel(l) }}</span
+    <div
+      class="text-12 text-dim mt-10 flex flex-wrap gap-14 select-none *:inline-flex *:cursor-pointer *:items-center *:gap-6"
+    >
+      <span v-for="l in langs" :key="l"
+        ><span class="inline-block size-9 rounded-full" :style="{ background: colors[l] }"></span>
+        {{ seriesLabel(l) }}</span
       >
     </div>
-    <div v-if="runs.length === 1" class="card-sub" style="margin-top: 10px">
+    <div v-if="runs.length === 1" class="text-13 text-dim mt-10 mb-16">
       Only one run recorded so far. Record more with <code>core/verify.py --record</code> to see the
       trend.
     </div>
 
     <div
       v-if="tip.show"
-      class="tooltip"
+      class="rounded-control border-line bg-elev-2 text-12 shadow-pop pointer-events-none fixed z-50 max-w-280 border px-10 py-8"
       :style="{ left: tip.x + 14 + 'px', top: tip.y + 14 + 'px' }"
     >
-      <div class="t-title">{{ tip.title }}</div>
-      <div v-for="r in tip.rows" :key="r" class="t-row">{{ r }}</div>
+      <div class="mb-2 font-[650]">{{ tip.title }}</div>
+      <div v-for="r in tip.rows" :key="r" class="text-dim font-mono">{{ r }}</div>
     </div>
   </div>
 </template>

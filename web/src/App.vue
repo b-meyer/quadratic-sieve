@@ -47,7 +47,7 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
         <span class="text-18 font-bold tracking-[0.02em]">QSP</span>
       </div>
       <nav
-        class="ml-24 flex gap-22 self-stretch max-[900px]:ml-12 max-[900px]:gap-16 max-[600px]:order-10 max-[600px]:ml-0 max-[600px]:flex-[1_0_100%] max-[600px]:[scrollbar-width:none] max-[600px]:justify-between max-[600px]:gap-2 max-[600px]:self-auto max-[600px]:overflow-x-auto max-[340px]:-mx-12"
+        class="ml-24 flex gap-22 self-stretch max-[900px]:ml-12 max-[900px]:gap-16 max-[600px]:order-10 max-[600px]:ml-0 max-[600px]:flex-[1_0_100%] max-[600px]:scrollbar-none max-[600px]:justify-between max-[600px]:gap-2 max-[600px]:self-auto max-[600px]:overflow-x-auto max-[340px]:-mx-12"
         aria-label="Top-level pages"
       >
         <RouterLink
@@ -59,8 +59,8 @@ function go(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>, path:
         >
           <a
             :href="href"
-            class="text-14 text-dim hover:text-fg max-[600px]:text-13 max-[380px]:text-12 flex items-center border-y-2 border-transparent font-semibold whitespace-nowrap max-[600px]:px-8 max-[600px]:py-4 max-[380px]:p-4"
-            :class="onPage(p.section) ? 'border-b-accent text-fg' : ''"
+            class="text-14 hover:text-fg max-[600px]:text-13 max-[380px]:text-12 flex items-center border-y-2 border-transparent font-semibold whitespace-nowrap max-[600px]:px-8 max-[600px]:py-4 max-[380px]:p-4"
+            :class="onPage(p.section) ? 'border-b-accent text-fg' : 'text-dim'"
             :aria-current="onPage(p.section) ? 'page' : undefined"
             @click="go($event, navigate, p.path)"
             >{{ p.label }}</a

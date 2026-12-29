@@ -24,7 +24,6 @@ import {
   visibleLangs,
 } from '@/runtimes';
 import type { RuntimeView } from '@/runtimes';
-import '@/styles/home-page.css';
 import type { Metric, Sample, Source } from '@/sweepData';
 import { countedFromRun, countedFromSweep, geomean, parity, samplesFor } from '@/sweepData';
 import { onModeHook, useMode } from '@/useModes';
@@ -167,7 +166,7 @@ const familyRows = computed<FamilyRow[]>(() => {
     return {
       family: f,
       label: familyLabel(f),
-      color: rep ? colorFor(allLangs.value, rep) : 'var(--accent)',
+      color: rep ? colorFor(allLangs.value, rep) : 'var(--color-accent)',
       count: members.length,
       best,
       bestLabel: best ? langLabel(best) : '—',
@@ -384,10 +383,12 @@ watch(
 </script>
 
 <template>
-  <div class="home">
-    <section class="hero">
-      <h1>QSP — Quadratic Sieve Portable</h1>
-      <p class="lede">
+  <div class="flex flex-col gap-22">
+    <section class="px-4 pt-28 pb-6">
+      <h1 class="mb-12 text-[clamp(28px,4.2vw,42px)] leading-[1.1] tracking-[-0.025em]">
+        QSP — Quadratic Sieve Portable
+      </h1>
+      <p class="text-dim m-0 text-[17px] leading-[1.55]">
         Agentic algorithm adaptation &amp; testing: one compute-heavy factoring algorithm ported
         identically across
         <template v-if="hasData"
@@ -396,26 +397,46 @@ watch(
       </p>
     </section>
 
-    <div v-if="!hasData" class="card empty">Results are not available right now.</div>
+    <div
+      v-if="!hasData"
+      class="rounded-panel border-line bg-panel text-13 text-faint border p-24 text-center"
+    >
+      Results are not available right now.
+    </div>
 
     <template v-else>
-      <section class="kpis" aria-label="Headline results">
-        <div class="card kpi">
-          <div class="kpi-label">
+      <section
+        class="*:rounded-panel *:border-line *:bg-panel grid grid-cols-4 gap-14 *:flex *:min-h-128 *:flex-col *:gap-6 *:border *:p-20 max-[901px]:grid-cols-2 max-[641px]:grid-cols-1"
+        aria-label="Headline results"
+      >
+        <div>
+          <div
+            class="text-12 text-faint flex items-baseline justify-between gap-8 font-[650] tracking-[0.04em] uppercase"
+          >
             Languages &amp; Runtimes
-            <span v-if="current" class="kpi-meta mono detail:inline hidden"
+            <span
+              v-if="current"
+              class="text-11 text-dim detail:inline hidden font-mono font-medium tracking-normal whitespace-nowrap normal-case"
               >Spec v{{ current.spec_version ?? '?' }}</span
             >
           </div>
-          <div class="kpi-value">
+          <div class="text-22 leading-[1.2] font-[750] tracking-[-0.02em]">
             {{ families.length }} families · {{ allLangs.length }} runtimes
           </div>
-          <div class="kpi-note">One identical algorithm, faithfully ported</div>
+          <div class="text-13 text-dim min-h-[calc(2*1.45em)] leading-[1.45]">
+            One identical algorithm, faithfully ported
+          </div>
         </div>
-        <div class="card kpi">
-          <div class="kpi-label">Fastest Runtime</div>
-          <div class="kpi-value">{{ fastest ? langLabel(fastest.name) : '—' }}</div>
-          <div class="kpi-note" v-if="fastest">
+        <div>
+          <div
+            class="text-12 text-faint flex items-baseline justify-between gap-8 font-[650] tracking-[0.04em] uppercase"
+          >
+            Fastest Runtime
+          </div>
+          <div class="text-22 leading-[1.2] font-[750] tracking-[-0.02em]">
+            {{ fastest ? langLabel(fastest.name) : '—' }}
+          </div>
+          <div v-if="fastest" class="text-13 text-dim min-h-[calc(2*1.45em)] leading-[1.45]">
             {{ fmtDur(fastest.g) }} per number<template
               v-if="slowestFamilyBest && slowestFamilyBest.best !== fastest.name"
             >
@@ -424,25 +445,28 @@ watch(
             >
           </div>
         </div>
-        <div class="card kpi">
-          <div class="kpi-label">
+        <div>
+          <div
+            class="text-12 text-faint flex items-baseline justify-between gap-8 font-[650] tracking-[0.04em] uppercase"
+          >
             Largest Numbers Factored
             <span
               v-if="current"
-              class="kpi-meta mono detail:inline hidden"
+              class="text-11 text-dim detail:inline hidden font-mono font-medium tracking-normal whitespace-nowrap normal-case"
               :title="(current.git_subject ?? '') + ' · ' + fmtDate(current.recorded_at)"
               >run {{ shortCommit(current.git_commit) }}</span
             >
           </div>
-          <div class="kpi-value">
+          <div class="text-22 leading-[1.2] font-[750] tracking-[-0.02em]">
             <template v-if="largest">Up to {{ largest.digits }} digits</template
             ><template v-else>—</template>
           </div>
-          <div class="kpi-note" v-if="largest">Across {{ largest.vectors }} test numbers</div>
+          <div v-if="largest" class="text-13 text-dim min-h-[calc(2*1.45em)] leading-[1.45]">
+            Across {{ largest.vectors }} test numbers
+          </div>
         </div>
         <div
-          class="card kpi"
-          :class="{ linked: detailed.active }"
+          :class="{ 'hover:border-accent cursor-pointer': detailed.active }"
           :role="detailed.active ? 'link' : undefined"
           :tabindex="detailed.active ? 0 : undefined"
           :title="
@@ -451,14 +475,22 @@ watch(
           @click="detailed.active && scrollToSection('conformance-matrix')"
           @keydown.enter="detailed.active && scrollToSection('conformance-matrix')"
         >
-          <div class="kpi-label">
+          <div
+            class="text-12 text-faint flex items-baseline justify-between gap-8 font-[650] tracking-[0.04em] uppercase"
+          >
             Exact Agreement
-            <span class="kpi-meta detail:inline hidden">matrix &amp; vectors ↓</span>
+            <span
+              class="text-11 text-dim detail:inline hidden font-medium tracking-normal whitespace-nowrap normal-case"
+              >matrix &amp; vectors ↓</span
+            >
           </div>
-          <div class="kpi-value" :class="{ good: agreement.allOk && agreement.diffs === 0 }">
+          <div
+            class="text-22 leading-[1.2] font-[750] tracking-[-0.02em]"
+            :class="{ 'text-pass': agreement.allOk && agreement.diffs === 0 }"
+          >
             {{ agreement.perTarget ? agreement.pct + '%' : '—' }}
           </div>
-          <div class="kpi-note">
+          <div class="text-13 text-dim min-h-[calc(2*1.45em)] leading-[1.45]">
             <template v-if="agreement.perTarget"
               >{{ agreement.perPass }}/{{ agreement.perTarget }} tests passed ·
               {{ agreement.diffs }} difference{{ agreement.diffs === 1 ? '' : 's' }} across
@@ -468,64 +500,91 @@ watch(
         </div>
       </section>
 
-      <section class="card board" aria-labelledby="board-title">
-        <div class="charts-head title-row">
-          <h2 id="board-title" class="card-title">Leaderboard</h2>
-          <div class="spacer"></div>
-          <div class="inline-controls detail:inline-flex hidden">
-            <span class="label">Source</span>
+      <section class="rounded-panel border-line bg-panel border p-20" aria-labelledby="board-title">
+        <div class="flex min-h-32 flex-nowrap items-center gap-10 max-[901px]:flex-wrap">
+          <h2 id="board-title" class="text-18 m-0 font-semibold">Leaderboard</h2>
+          <div class="flex-auto"></div>
+          <div class="detail:inline-flex hidden items-center gap-8 whitespace-nowrap">
+            <span class="text-11 text-dim font-[650] tracking-[0.06em] uppercase">Source</span>
             <div
-              class="control-group source-switch"
+              class="seg border-accent *:px-10 *:py-3 *:text-[12.5px]"
               title="Full sweep: warm ladder of test numbers. Quick bench: a few anchor sizes, about a minute. Conformance: a fresh process per test case."
             >
               <button
-                :class="{ active: source === 'full' }"
+                class="btn"
+                :class="{ 'btn-active': source === 'full' }"
                 :disabled="!sweep"
                 @click="picked = 'full'"
               >
                 Full sweep
               </button>
               <button
-                :class="{ active: source === 'quick' }"
+                class="btn"
+                :class="{ 'btn-active': source === 'quick' }"
                 :disabled="!quickSweep"
                 @click="picked = 'quick'"
               >
                 Quick bench
               </button>
-              <button :class="{ active: source === 'cold' }" @click="picked = 'cold'">
+              <button
+                class="btn"
+                :class="{ 'btn-active': source === 'cold' }"
+                @click="picked = 'cold'"
+              >
                 Conformance
               </button>
             </div>
-            <span class="label">Timing</span>
+            <span class="text-11 text-dim font-[650] tracking-[0.06em] uppercase">Timing</span>
             <div
-              class="control-group"
+              class="seg *:px-10 *:py-3 *:text-[12.5px]"
               title="Inner: timed inside the process around parsing and factoring. Wall: the time seen by the caller, including process start-up."
             >
-              <button :class="{ active: metric === 'inner' }" @click="metric = 'inner'">
+              <button
+                class="btn"
+                :class="{ 'btn-active': metric === 'inner' }"
+                @click="metric = 'inner'"
+              >
                 Inner
               </button>
-              <button :class="{ active: metric === 'wall' }" @click="metric = 'wall'">Wall</button>
+              <button
+                class="btn"
+                :class="{ 'btn-active': metric === 'wall' }"
+                @click="metric = 'wall'"
+              >
+                Wall
+              </button>
             </div>
           </div>
         </div>
-        <div class="view-row">
-          <span class="label">View</span>
-          <div class="control-group" aria-label="Which runtimes to show">
-            <button :class="{ active: view === 'best' }" @click="homeView = 'best'">Best</button>
-            <button :class="{ active: view === 'avg' }" @click="homeView = 'avg'">Avg</button>
-            <button :class="{ active: view === 'all' }" @click="homeView = 'all'">All</button>
+        <div class="mt-12 flex flex-wrap items-center gap-10">
+          <span class="text-12 text-dim font-[650] tracking-[0.06em] uppercase">View</span>
+          <div class="seg" aria-label="Which runtimes to show">
             <button
+              class="btn"
+              :class="{ 'btn-active': view === 'best' }"
+              @click="homeView = 'best'"
+            >
+              Best
+            </button>
+            <button class="btn" :class="{ 'btn-active': view === 'avg' }" @click="homeView = 'avg'">
+              Avg
+            </button>
+            <button class="btn" :class="{ 'btn-active': view === 'all' }" @click="homeView = 'all'">
+              All
+            </button>
+            <button
+              class="btn"
               v-for="f in families"
               :key="f"
-              :class="{ active: view === 'family:' + f }"
+              :class="{ 'btn-active': view === 'family:' + f }"
               @click="homeView = ('family:' + f) as RuntimeView"
             >
               {{ familyLabel(f) }}
             </button>
           </div>
-          <span class="view-caption">{{ viewCaption }}</span>
+          <span class="text-dim text-[12.5px]">{{ viewCaption }}</span>
         </div>
-        <div class="embedded">
+        <div class="flex flex-col gap-14">
           <LeaderboardChart
             :run="current"
             :sweep="activeSweep"
@@ -538,24 +597,28 @@ watch(
         </div>
       </section>
 
-      <section class="card charts" aria-labelledby="charts-title">
-        <div class="charts-head">
-          <h2 id="charts-title" class="card-title">Performance charts</h2>
-          <div class="spacer"></div>
-          <div class="control-group" role="tablist" aria-label="Chart">
+      <section
+        class="rounded-panel border-line bg-panel border p-20"
+        aria-labelledby="charts-title"
+      >
+        <div class="flex flex-wrap items-center gap-10">
+          <h2 id="charts-title" class="text-18 m-0 font-semibold">Performance charts</h2>
+          <div class="flex-auto"></div>
+          <div class="seg" role="tablist" aria-label="Chart">
             <button
+              class="btn"
               v-for="t in chartTabs"
               :key="t.id"
               role="tab"
               :aria-selected="chartTab === t.id"
-              :class="{ active: chartTab === t.id }"
+              :class="{ 'btn-active': chartTab === t.id }"
               @click="chartTab = t.id"
             >
               {{ t.label }}
             </button>
           </div>
         </div>
-        <div class="embedded">
+        <div class="flex flex-col gap-14">
           <ScalingChart
             v-if="chartTab === 'scaling'"
             :run="current"
@@ -587,33 +650,42 @@ watch(
 
       <template v-if="current">
         <!-- Run history -->
-        <section id="run-history" class="card detail-section detail:block hidden">
-          <h2 class="card-title">Run history</h2>
-          <p class="card-sub">
+        <section
+          id="run-history"
+          class="rounded-panel border-line bg-panel detail:block hidden scroll-mt-[calc(var(--nav-h,0px)+80px)] border p-20"
+        >
+          <h2 class="text-18 m-0 flex flex-wrap items-center gap-10 font-semibold">Run history</h2>
+          <p class="text-13 text-dim mt-4 mb-12">
             How each language's speed changed from one recorded run to the next, as the algorithm
             and its ports were improved. Pick a recorded run to inspect it in the sections below.
           </p>
-          <div class="embedded">
+          <div class="flex flex-col gap-14">
             <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
             <HistoryChart :runs="runs" />
           </div>
         </section>
 
         <!-- Conformance matrix -->
-        <section id="conformance-matrix" class="card detail-section detail:block hidden">
-          <h2 class="card-title">
+        <section
+          id="conformance-matrix"
+          class="rounded-panel border-line bg-panel detail:block hidden scroll-mt-[calc(var(--nav-h,0px)+80px)] border p-20"
+        >
+          <h2 class="text-18 m-0 flex flex-wrap items-center gap-10 font-semibold">
             Conformance matrix
-            <span class="pill mono" :class="conformance.ok ? 'ok' : 'bad'">
+            <span
+              class="rounded-pill text-12 inline-flex items-center gap-6 border border-transparent px-11 py-3 font-mono"
+              :class="conformance.ok ? 'bg-pass-bg text-pass' : 'bg-fail-bg text-fail'"
+            >
               {{ conformance.ok ? '✓' : '✗' }} {{ conformance.text }}
             </span>
           </h2>
-          <p class="card-sub">
+          <p class="text-13 text-dim mt-4 mb-12">
             One row per test case, one column per runtime. Every runtime must return the correct
             factors for every test case; a green cell is a pass, and any other colour is flagged for
             review.
           </p>
-          <div class="embedded">
-            <div v-if="view === 'avg'" class="card-sub avg-note">
+          <div class="flex flex-col gap-14">
+            <div v-if="view === 'avg'" class="text-13 text-dim mb-16">
               Avg view: the matrix lists every runtime behind the family averages.
             </div>
             <ConformanceMatrix :run="current" :langs="detailLangs" />
@@ -621,20 +693,26 @@ watch(
         </section>
 
         <!-- Test vectors -->
-        <section id="test-vectors" class="card detail-section detail:block hidden">
-          <h2 class="card-title">
+        <section
+          id="test-vectors"
+          class="rounded-panel border-line bg-panel detail:block hidden scroll-mt-[calc(var(--nav-h,0px)+80px)] border p-20"
+        >
+          <h2 class="text-18 m-0 flex flex-wrap items-center gap-10 font-semibold">
             Test vectors
-            <span class="pill mono" :class="parityPill.diffs ? 'warn' : 'ok'">
+            <span
+              class="rounded-pill text-12 inline-flex items-center gap-6 border border-transparent px-11 py-3 font-mono"
+              :class="parityPill.diffs ? 'bg-xfail-bg text-xfail' : 'bg-pass-bg text-pass'"
+            >
               {{ parityPill.diffs ? '≠' : '✓' }} {{ parityPill.text }}
             </span>
           </h2>
-          <p class="card-sub">
+          <p class="text-13 text-dim mt-4 mb-12">
             Every test number with its timings and the internal step counts each runtime recorded.
             If two runtimes ever disagreed on those counts, the difference would be highlighted here
             — this is the parity check behind "exact agreement".
           </p>
-          <div class="embedded">
-            <div v-if="view === 'avg'" class="card-sub avg-note">
+          <div class="flex flex-col gap-14">
+            <div v-if="view === 'avg'" class="text-13 text-dim mb-16">
               Avg view: the tables list every runtime behind the family averages.
             </div>
             <VectorTable

@@ -1,65 +1,181 @@
 /*
- * Tailwind v4, CSS-first. Preflight is intentionally NOT imported: base.css is the reset, and
- * Tailwind's base layer would change the look of unstyled elements (margins, list styles, svg
- * display). Theme tokens + utilities only.
+ * Tailwind v4, CSS-first. Preflight is intentionally NOT imported: the @layer base block below is
+ * the minimal reset, and Tailwind's preflight would change the look of unstyled elements (margins,
+ * list styles, svg display). Theme tokens + utilities only.
  */
 @layer theme, base, components, utilities;
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
 @import './theme.css';
-@import './fonts.css';
-/* Element defaults (document, headings, links, focus, form controls, scrollbars). */
-@import './base.css';
+
+/* Self-hosted variable fonts (public/fonts, SIL OFL; licences alongside), Latin subset. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/inter-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/newsreader-latin.woff2') format('woff2');
+}
+/* Metric-matched fallback so the swap to Inter shifts layout as little as possible. */
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial');
+  size-adjust: 107.4%;
+  ascent-override: 90.2%;
+  descent-override: 22.5%;
+  line-gap-override: 0%;
+}
+
+/*
+ * Element defaults in @layer base so Tailwind utilities override them cleanly without !important.
+ * Site-wide typography and colour are set once on body and inherited everywhere.
+ * Declarations are Tailwind @apply utilities; where no built-in utility exists, an arbitrary one.
+ */
+@layer base {
+  * {
+    @apply box-border;
+  }
+
+  html,
+  body {
+    @apply m-0 p-0;
+  }
+
+  body {
+    @apply bg-bg text-fg text-14 font-sans leading-normal antialiased [text-rendering:optimizeLegibility];
+  }
+
+  #app {
+    @apply min-h-screen;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply m-0 font-semibold tracking-normal;
+  }
+
+  a {
+    @apply text-accent no-underline;
+  }
+
+  :focus-visible {
+    @apply outline-accent outline-2 outline-offset-2;
+  }
+
+  code {
+    @apply font-mono;
+  }
+
+  button {
+    @apply font-[inherit];
+  }
+
+  select,
+  input[type='text'],
+  input[type='search'] {
+    @apply rounded-control border-line bg-elev text-fg text-13 border px-10 py-6 font-[inherit];
+  }
+  select:focus-visible,
+  input:focus-visible {
+    @apply border-accent;
+  }
+
+  input[type='range'] {
+    @apply accent-accent;
+  }
+
+  ::-webkit-scrollbar {
+    @apply h-10 w-10;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-control bg-line;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-faint;
+  }
+
+  table {
+    @apply text-13 w-full border-collapse;
+  }
+}
+
 /*
  * `detail:` variant: applies while `<html>` has the `detail` class (Detailed mode on). Detail-only
  * elements are hidden by default in the markup and revealed with `detail:` utilities.
  */
 @custom-variant detail (:root.detail &);
+@custom-variant short (@media (max-height: 860px));
 
 /*
- * Shared control look for buttons (header toggles and later page controls).
+ * Single-side dashed borders. Tailwind has no `border-l-dashed` utility (only the all-sides
+ * `border-dashed`), so the Phase 5 "not built yet" callout and the Variants "separate source"
+ * cards need these defined.
+ */
+@utility border-l-dashed {
+  @apply [border-left-style:dashed];
+}
+@utility border-t-dashed {
+  @apply [border-top-style:dashed];
+}
+@utility border-r-dashed {
+  @apply [border-right-style:dashed];
+}
+@utility border-b-dashed {
+  @apply [border-bottom-style:dashed];
+}
+
+/*
+ * Shared control look for buttons (header toggles and page controls).
  */
 @utility btn {
-  cursor: pointer;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-control);
-  background: var(--color-elev);
-  padding: 6px 12px;
-  color: var(--color-fg);
-  font-family: inherit;
-  font-size: var(--text-13);
-  transition:
-    background 0.12s,
-    border-color 0.12s,
-    color 0.12s;
+  @apply rounded-control border-line bg-elev text-fg text-13 cursor-pointer border px-12 py-6 font-[inherit];
+  @apply transition-[background,border-color,color] duration-120 ease-[ease];
   &:hover {
-    border-color: var(--color-faint);
+    @apply border-faint;
   }
   &:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
+    @apply cursor-not-allowed opacity-45;
   }
   &:disabled:hover {
-    border-color: var(--color-line);
+    @apply border-line;
+  }
+}
+
+/*
+ * Segmented button group: a bordered row of buttons that share edges (buttons lose their own
+ * border and radius; each button after the first gets a left divider). The nested selectors are
+ * written `&.seg > …` because a nested `& > …` only gets the specificity of `&`, which ties `.btn`
+ * and loses to it on source order.
+ */
+@utility seg {
+  @apply rounded-control border-line inline-flex overflow-hidden border;
+  &.seg > * {
+    @apply bg-elev rounded-none border-0;
+  }
+  &.seg > button + button {
+    @apply border-line border-l;
   }
 }
 
 /* Pressed / selected state of a button (e.g. the Detailed toggle). */
 @utility btn-active {
-  border-color: var(--color-accent);
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
+  @apply border-accent bg-accent-soft text-accent;
 }
 
 /*
  * Sticky top bar backdrop: extends the solid background edge to edge (shadows add no scrollable
- * overflow) plus a 1px hairline under it. A custom utility because Tailwind drops the last value
- * of the arbitrary property [clip-path:inset(0_-100vmax_-1px_-100vmax)]. The minified
- * inset(0 -100vmax -1px) is equivalent: a missing left value defaults to the right value.
+ * overflow) plus a 1px hairline under it. Arbitrary properties because the shadow utilities compose
+ * box-shadow through --tw-* ring variables, and the clip-path keeps all four inset values.
  */
 @utility nav-backdrop {
-  box-shadow:
-    0 0 0 100vmax var(--color-bg),
-    0 1px 0 100vmax var(--color-line-soft);
-  clip-path: inset(0 -100vmax -1px -100vmax);
+  @apply [box-shadow:0_0_0_100vmax_var(--color-bg),0_1px_0_100vmax_var(--color-line-soft)];
+  @apply [clip-path:inset(0_-100vmax_-1px_-100vmax)];
 }

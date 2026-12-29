@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue';
-import '@/styles/algo-stage.css';
 import { paceFor, pw } from '../../lib/pacing';
 import { fmtInt, type Trace, type SquarePair } from '../../lib/trace';
 
@@ -269,8 +268,12 @@ const matchP = computed(() =>
 const matched = computed(() => matchP.value > 0.5);
 const ckVars = computed(() =>
   matched.value
-    ? { '--ck': 'var(--pass)', '--ck-bg': 'var(--pass-bg)', '--ck-fg': '#fff' }
-    : { '--ck': 'var(--xfail)', '--ck-bg': 'var(--xfail-bg)', '--ck-fg': 'var(--text)' },
+    ? { '--ck': 'var(--color-pass)', '--ck-bg': 'var(--color-pass-bg)', '--ck-fg': '#fff' }
+    : {
+        '--ck': 'var(--color-xfail)',
+        '--ck-bg': 'var(--color-xfail-bg)',
+        '--ck-fg': 'var(--color-fg)',
+      },
 );
 const litOf = (i: number) => {
   const idx = recOrder.value.indexOf(i);
@@ -875,13 +878,105 @@ const showStepN = computed(() =>
 );
 const pivotCols = computed(() => el.value.pivot_columns);
 const freeCols = computed(() => el.value.free_columns);
+
+function sCellClass(c: { has: boolean; cut: boolean; tgt: boolean; lit: number; zero: boolean }) {
+  const isLit = c.lit > 0.5;
+  const cls: string[] = [dense.value ? 'border-0 rounded-[1px]' : 'border rounded-[5px]'];
+  if (isLit) {
+    cls.push(
+      dense.value && c.has
+        ? 'border-(--ck) bg-[color-mix(in_srgb,var(--ck)_70%,var(--color-elev-2))]'
+        : 'border-(--ck) bg-(--ck-bg)',
+    );
+  } else if (c.tgt) {
+    cls.push(
+      'border-accent bg-[color-mix(in_srgb,var(--color-accent-soft)_70%,var(--color-elev-2))]',
+    );
+  } else if (c.has) {
+    cls.push(
+      dense.value
+        ? 'border-[color-mix(in_srgb,var(--color-accent)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-accent)_55%,var(--color-elev-2))]'
+        : 'border-[color-mix(in_srgb,var(--color-accent)_40%,transparent)] bg-accent-soft',
+    );
+  } else {
+    cls.push('border-line-soft bg-elev-2');
+  }
+  if (c.cut) cls.push('[filter:grayscale(0.55)_opacity(0.75)]');
+  return cls;
+}
+
+function eCellClass(lit: boolean, cut: boolean, one: boolean, fl: boolean, vt: boolean) {
+  const cls: string[] = [dense.value ? 'border-0 rounded-[1px]' : 'border rounded-[5px]'];
+  if (lit) {
+    if (dense.value) {
+      cls.push(
+        one
+          ? 'border-(--ck) bg-(--ck) text-(--ck) font-extrabold'
+          : 'border-(--ck) bg-[color-mix(in_srgb,var(--ck)_24%,var(--color-elev-2))] text-(--ck) font-semibold',
+      );
+    } else {
+      cls.push(
+        one
+          ? 'border-accent bg-(--ck-bg) text-(--ck) font-extrabold'
+          : 'border-(--ck) bg-(--ck-bg) text-(--ck) font-semibold',
+      );
+    }
+  } else if (one) {
+    cls.push('border-accent bg-accent text-white font-extrabold');
+  } else {
+    cls.push('border-line-soft bg-elev-2 text-faint font-semibold');
+  }
+  if (cut) cls.push('[filter:grayscale(0.55)_opacity(0.75)]');
+  if (vt) cls.push('shadow-[inset_0_0_0_2px_var(--color-pass)]');
+  if (fl)
+    cls.push(
+      'z-2 shadow-[0_0_0_calc(var(--pulse)*3px)_var(--color-c3)] [transform:scale(calc(1+var(--pulse)*0.16))]',
+    );
+  return cls;
+}
+
+function stripClass(clsName: string) {
+  const r = dense.value ? 'rounded-[2px]' : 'rounded-control';
+  if (clsName === 'piv') return `z-2 ${r} bg-accent-soft shadow-[0_0_0_3px_var(--color-accent)]`;
+  if (clsName === 'swp') return `z-3 ${r} bg-xfail-bg shadow-[0_0_0_3px_var(--color-c3)]`;
+  if (clsName === 'tgt') return `${r} shadow-[0_0_0_2px_var(--color-c3)]`;
+  return '';
+}
+
+function ehBarClass(st: string, lit: boolean) {
+  if (st === 'cur') return 'bg-accent';
+  if (st === 'piv') return 'bg-pass';
+  if (st === 'free') return 'bg-xfail';
+  if (lit) return 'bg-(--ck)';
+  return 'bg-line';
+}
+
+function ehTextClass(st: string, lit: boolean, vr: boolean, skip: boolean) {
+  const cls: string[] = [];
+  if (skip) cls.push('invisible');
+  if (vr) cls.push('text-pass underline');
+  else if (st === 'piv') cls.push('text-pass');
+  else if (st === 'free') cls.push('text-xfail');
+  else if (lit) cls.push('text-(--ck)');
+  return cls;
+}
+
+function pillClass(isCur: boolean, isWin: boolean, isDone: boolean, isSkipped: boolean) {
+  const cls: string[] = [];
+  if (isWin) cls.push('border-pass bg-pass-bg text-pass');
+  else if (isCur) cls.push('border-accent bg-accent-soft text-fg');
+  else cls.push('border-line bg-panel text-dim');
+  if (isSkipped) cls.push('opacity-35 line-through');
+  else if (isDone) cls.push('opacity-55');
+  return cls;
+}
 </script>
 
 <template>
-  <div ref="root" class="stage asm-stage" :class="{ dense }" :style="ckVars">
+  <div ref="root" class="relative size-full overflow-hidden" :style="ckVars">
     <!-- BEAT 0: N enters, then travels up into the board -->
     <div
-      class="nbig"
+      class="absolute inset-0 z-4 flex flex-col items-center justify-center gap-10 text-center"
       :style="{
         width: regW + 'px',
         opacity: 1 - sg(nTravel, 0.7, 1),
@@ -894,18 +989,28 @@ const freeCols = computed(() => el.value.free_columns);
         pointerEvents: 'none',
       }"
     >
-      <div class="nlabel">The number to factor</div>
-      <div class="nval mono">{{ fmtInt(trace.n) }}</div>
-      <div class="ndig">{{ trace.digits }}-digit semiprime · N = p × q · p and q unknown</div>
-      <div class="sqrt mono" :style="{ opacity: sqrtShow }">
-        search begins at&nbsp;&nbsp;⌈√N⌉ = <b>{{ fmtInt(trace.sqrt_n_ceil) }}</b>
+      <div class="text-14 text-faint font-bold tracking-[0.16em] uppercase">
+        The number to factor
+      </div>
+      <div class="font-mono text-[clamp(40px,7vw,92px)] font-[750] tracking-[-0.03em] tabular-nums">
+        {{ fmtInt(trace.n) }}
+      </div>
+      <div class="text-16 text-dim">
+        {{ trace.digits }}-digit semiprime · N = p × q · p and q unknown
+      </div>
+      <div class="text-dim mt-14 font-mono text-[19px] tabular-nums" :style="{ opacity: sqrtShow }">
+        search begins at&nbsp;&nbsp;⌈√N⌉ =
+        <b class="text-accent">{{ fmtInt(trace.sqrt_n_ceil) }}</b>
       </div>
     </div>
 
     <!-- BOARD (matrix region) -->
-    <div class="reg" :style="{ width: regW + 'px', height: regH + 'px', opacity: boardOp }">
+    <div
+      class="absolute top-0 left-0"
+      :style="{ width: regW + 'px', height: regH + 'px', opacity: boardOp }"
+    >
       <div
-        class="badge mono"
+        class="rounded-pill text-16 text-dim absolute flex min-w-52 flex-wrap items-center justify-center gap-10 px-8 py-2 font-mono font-bold tracking-[0.03em] tabular-nums"
         :style="{
           opacity: badgeOp,
           left: PAD + 'px',
@@ -914,19 +1019,26 @@ const freeCols = computed(() => el.value.free_columns);
         }"
       >
         <span>N = {{ fmtInt(trace.n) }}</span
-        ><span class="dot">·</span><span>⌈√N⌉ = {{ fmtInt(trace.sqrt_n_ceil) }}</span
-        ><span class="dot">·</span
-        ><span class="fn" :style="{ opacity: fall }">f(N) → B = {{ B }} primes</span>
+        ><span class="text-faint inline-block size-9 rounded-full">·</span
+        ><span>⌈√N⌉ = {{ fmtInt(trace.sqrt_n_ceil) }}</span
+        ><span class="text-faint inline-block size-9 rounded-full">·</span
+        ><span class="text-accent font-bold" :style="{ opacity: fall }"
+          >f(N) → B = {{ B }} primes</span
+        >
       </div>
 
-      <svg class="ov" :width="regW" :height="regH">
+      <svg
+        class="pointer-events-none absolute top-0 left-0 z-6 overflow-visible"
+        :width="regW"
+        :height="regH"
+      >
         <g v-if="fallLine.op > 0.01" :opacity="fallLine.op">
           <line
             :x1="fallLine.x"
             :x2="fallLine.x"
             :y1="fallLine.y1"
             :y2="fallLine.ye"
-            stroke="var(--accent)"
+            stroke="var(--color-accent)"
             stroke-width="2"
             stroke-dasharray="5 4"
           />
@@ -947,10 +1059,14 @@ const freeCols = computed(() => el.value.free_columns);
               (fallLine.ye - 8)
             "
             fill="none"
-            stroke="var(--accent)"
+            stroke="var(--color-accent)"
             stroke-width="2"
           />
-          <text :x="fallLine.x + 12" :y="(fallLine.y1 + fallLine.y2) / 2 + 4" class="svgt">
+          <text
+            :x="fallLine.x + 12"
+            :y="(fallLine.y1 + fallLine.y2) / 2 + 4"
+            class="fill-accent text-13 font-mono font-bold"
+          >
             f(N) = B
           </text>
         </g>
@@ -961,18 +1077,30 @@ const freeCols = computed(() => el.value.free_columns);
             :width="cell + 1"
             :height="b.h"
             rx="6"
-            class="rband"
+            class="fill-(--ck) stroke-(--ck) [fill-opacity:0.16]"
             stroke-width="2"
           />
         </g>
         <g v-if="swapConn" :opacity="swapConn.op">
-          <path :d="swapConn.d" fill="none" stroke="var(--c3)" stroke-width="3" />
-          <text :x="swapConn.x + 14" :y="swapConn.mid + 6" class="svgt sw">⇅</text>
+          <path :d="swapConn.d" fill="none" stroke="var(--color-c3)" stroke-width="3" />
+          <text
+            :x="swapConn.x + 14"
+            :y="swapConn.mid + 6"
+            class="fill-c3 text-13 font-mono font-bold"
+          >
+            ⇅
+          </text>
         </g>
         <g v-for="xc in xorConn" :key="'x' + xc.r" :opacity="xc.op">
-          <path :d="xc.d" fill="none" stroke="var(--accent)" stroke-width="2.4" />
-          <circle :cx="gx + M * cell + 4" :cy="xc.yt" r="4" fill="var(--accent)" />
-          <text :x="gx + M * cell + 22" :y="xc.yt + 6" class="svgt xr">⊕</text>
+          <path :d="xc.d" fill="none" stroke="var(--color-accent)" stroke-width="2.4" />
+          <circle :cx="gx + M * cell + 4" :cy="xc.yt" r="4" fill="var(--color-accent)" />
+          <text
+            :x="gx + M * cell + 22"
+            :y="xc.yt + 6"
+            class="fill-accent text-18 font-mono font-bold"
+          >
+            ⊕
+          </text>
         </g>
         <g v-for="pv in peel" :key="pv.name" :opacity="pv.op">
           <rect
@@ -981,16 +1109,16 @@ const freeCols = computed(() => el.value.free_columns);
             width="58"
             height="24"
             rx="12"
-            :fill="pv.cur ? 'var(--pass)' : 'var(--pass-bg)'"
-            stroke="var(--pass)"
+            :fill="pv.cur ? 'var(--color-pass)' : 'var(--color-pass-bg)'"
+            stroke="var(--color-pass)"
             stroke-width="1.5"
           />
           <text
             :x="pv.x"
             :y="pv.y + 4.5"
             text-anchor="middle"
-            class="chipt"
-            :style="{ fontSize: '12px', fill: pv.cur ? '#fff' : 'var(--pass)' }"
+            class="font-mono font-extrabold"
+            :style="{ fontSize: '12px', fill: pv.cur ? '#fff' : 'var(--color-pass)' }"
           >
             {{ pv.name }} · {{ pv.n }}r
           </text>
@@ -999,7 +1127,7 @@ const freeCols = computed(() => el.value.free_columns);
 
       <!-- extruding frame -->
       <div
-        class="frame"
+        class="border-accent pointer-events-none absolute rounded-[10px] border-2 bg-[color-mix(in_srgb,var(--color-accent-soft)_40%,transparent)]"
         :style="{
           left: gx - 5 + 'px',
           top: gy - 5 + 'px',
@@ -1015,8 +1143,13 @@ const freeCols = computed(() => el.value.free_columns);
       <div
         v-for="t in tiles"
         :key="'t' + t.j"
-        class="ptile"
-        :class="{ cut: t.cut }"
+        class="absolute z-3 flex flex-col items-center justify-center overflow-hidden border"
+        :class="[
+          dense ? 'rounded-[2px]' : 'rounded-[9px]',
+          t.cut
+            ? 'border-line bg-elev-2'
+            : 'bg-accent-soft border-[color-mix(in_srgb,var(--color-accent)_45%,transparent)]',
+        ]"
         :title="t.title"
         :style="{
           left: t.left + 'px',
@@ -1028,16 +1161,21 @@ const freeCols = computed(() => el.value.free_columns);
           fontSize: pfs + 'px',
         }"
       >
-        <b class="mono">{{ t.p }}</b
-        ><small>{{ t.sym }}</small>
+        <b
+          class="font-mono leading-[1.1] font-extrabold tabular-nums"
+          :class="[dense ? 'hidden' : '', t.cut ? 'text-faint line-through' : 'text-accent']"
+          >{{ t.p }}</b
+        ><small class="text-11 text-dim leading-[1.2]" :class="{ hidden: dense }">{{
+          t.sym
+        }}</small>
       </div>
       <template v-if="dense">
         <div
           v-for="t in tiles"
           :key="'dl' + t.j"
           v-show="t.j % kLab === 0"
-          class="elab mono"
-          :class="{ cut: t.cut }"
+          class="absolute text-right font-mono font-[750] tabular-nums"
+          :class="t.cut ? 'text-faint line-through' : ''"
           :style="{
             left: t.left + 'px',
             top: t.top + 'px',
@@ -1057,12 +1195,7 @@ const freeCols = computed(() => el.value.free_columns);
       <div
         v-for="l in relLabels"
         :key="'l' + l.i"
-        class="rlab"
-        :class="{
-          lit: l.lit > 0.5,
-          anc: l.anc > 0,
-          skip: dense && l.i % kLab !== 0 && l.lit <= 0.5 && l.glow <= 0.2,
-        }"
+        class="text-dim absolute z-3 flex items-center justify-end whitespace-nowrap"
         :style="{
           left: l.left + 'px',
           top: l.top + 'px',
@@ -1073,23 +1206,30 @@ const freeCols = computed(() => el.value.free_columns);
         }"
       >
         <span
-          class="lx mono"
+          class="absolute right-0 font-mono tabular-nums"
+          :class="{ invisible: dense && l.i % kLab !== 0 && l.lit <= 0.5 && l.glow <= 0.2 }"
           :style="{
             opacity: l.xOp * (l.hasX ? 1 : 0.55 + 0.45 * l.anc),
-            color: l.glow > 0.2 ? 'var(--accent)' : undefined,
+            color: l.glow > 0.2 ? 'var(--color-accent)' : undefined,
             fontWeight: l.glow > 0.2 || l.lit > 0.5 ? 700 : 500,
           }"
           >{{ l.txt }}</span
         >
-        <span class="lr" :style="{ opacity: l.rOp }"
-          ><b class="mono" :style="{ fontSize: lbFs + 'px' }">{{ lbTxt(l.i + 1) }}</b
-          ><i></i
+        <span
+          class="text-dim absolute inset-0 flex flex-col items-center justify-end gap-5 pb-2"
+          :style="{ opacity: l.rOp }"
+          ><b
+            class="font-mono tabular-nums"
+            :class="{ invisible: dense && l.i % kLab !== 0 && l.lit <= 0.5 && l.glow <= 0.2 }"
+            :style="{ fontSize: lbFs + 'px' }"
+            >{{ lbTxt(l.i + 1) }}</b
+          ><i class="bg-line block w-full rounded-[3px]" :class="dense ? 'h-3' : 'h-5'"></i
         ></span>
       </div>
       <div
         v-for="q in dense ? [] : qLabels"
         :key="'q' + q.i"
-        class="qlab mono"
+        class="text-dim absolute z-3 font-mono whitespace-nowrap tabular-nums"
         :style="{
           left: gx + B * cell + 10 + 'px',
           top: q.y + 'px',
@@ -1103,12 +1243,12 @@ const freeCols = computed(() => el.value.free_columns);
       </div>
 
       <!-- S layer: relations × primes (exponents → parity, then flies to the transpose) -->
-      <div class="slayer" :style="{ opacity: sOp }">
+      <div class="absolute inset-0 font-mono tabular-nums" :style="{ opacity: sOp }">
         <div
           v-for="c in sCells"
           :key="c.k"
-          class="sc"
-          :class="{ has: c.has, cut: c.cut, tgt: c.tgt, lit: c.lit > 0.5, zero: c.zero }"
+          class="text-faint absolute top-0 left-0 text-center will-change-transform"
+          :class="sCellClass(c)"
           :style="{
             transform: 'translate(' + c.x + 'px,' + c.y + 'px)' + flipM + ' scale(' + c.sc + ')',
             width: box + 'px',
@@ -1123,16 +1263,31 @@ const freeCols = computed(() => el.value.free_columns);
                   'px ' +
                   Math.round(c.glow * 3) +
                   'px ' +
-                  (c.lit > 0 ? 'var(--ck)' : 'var(--accent)')
+                  (c.lit > 0 ? 'var(--ck)' : 'var(--color-accent)')
                 : undefined,
           }"
           :title="c.title"
         >
-          <i class="ex mono" :style="{ opacity: c.exOp * (1 - c.w) }">{{ c.ex }}</i>
+          <i
+            class="absolute inset-0 font-extrabold not-italic"
+            :class="[
+              c.lit > 0.5 ? 'text-(--ck)' : 'text-accent',
+              { 'text-[0px]': dense, '[filter:opacity(0.45)]': c.zero },
+            ]"
+            :style="{ opacity: c.exOp * (1 - c.w) }"
+            >{{ c.ex }}</i
+          >
           <i
             v-if="c.w > 0"
-            class="pb mono"
-            :class="c.odd ? 'o1' : 'o0'"
+            class="absolute not-italic"
+            :class="[
+              dense
+                ? 'top-0 left-0 size-full rounded-[1px] border-0 text-[0px]'
+                : '-top-1 -left-1 h-[calc(100%+2px)] w-[calc(100%+2px)] rounded-[5px] border',
+              c.odd
+                ? 'border-accent bg-accent font-extrabold text-white'
+                : 'border-line-soft bg-elev-2 text-faint font-semibold',
+            ]"
             :style="{ opacity: c.w }"
             >{{ c.odd ? 1 : 0 }}</i
           >
@@ -1140,12 +1295,20 @@ const freeCols = computed(() => el.value.free_columns);
       </div>
 
       <!-- sums under the matrix (magic trick lineage) -->
-      <div v-if="xHeads.length" class="sums">
+      <div
+        v-if="xHeads.length"
+        class="pointer-events-none absolute inset-0 z-5 font-mono tabular-nums"
+      >
         <div
           v-for="x in xHeads"
           :key="'xh' + x.i"
-          class="xhead mono"
-          :class="{ vert: x.vert, lit: x.lit, skip: x.skip }"
+          class="pointer-events-auto absolute flex font-bold whitespace-nowrap"
+          :class="[
+            x.vert
+              ? 'rotate-180 items-center justify-start text-[10.5px] [writing-mode:vertical-rl]'
+              : 'text-12 items-end justify-center',
+            x.skip ? 'text-transparent' : x.lit ? 'text-(--ck)' : 'text-fg',
+          ]"
           :title="x.title"
           :style="{
             left: x.left + 'px',
@@ -1159,9 +1322,13 @@ const freeCols = computed(() => el.value.free_columns);
           {{ x.txt }}
         </div>
       </div>
-      <div v-if="sumCells.length" class="sums" :style="{ opacity: magicIn * sumsP }">
+      <div
+        v-if="sumCells.length"
+        class="pointer-events-none absolute inset-0 z-5 font-mono tabular-nums"
+        :style="{ opacity: magicIn * sumsP }"
+      >
         <div
-          class="glab mono"
+          class="text-dim absolute text-center font-bold"
           :style="{
             left: sumX0 + 'px',
             top: hdrY + PH - 20 + 'px',
@@ -1172,7 +1339,7 @@ const freeCols = computed(() => el.value.free_columns);
           Σ
         </div>
         <div
-          class="glab mono"
+          class="text-dim absolute text-center font-bold"
           :style="{
             left: sumX0 + sumW + 4 + 'px',
             top: hdrY + PH - 20 + 'px',
@@ -1186,8 +1353,12 @@ const freeCols = computed(() => el.value.free_columns);
         <div
           v-for="s in sumCells"
           :key="'sm' + s.j"
-          class="sum mono"
-          :class="{ odd: s.odd, skip: s.skip }"
+          class="absolute text-center font-extrabold transition-[background,color,border-color] duration-250"
+          :class="[
+            dense ? 'rounded-[1px] border-0' : 'rounded-[5px] border',
+            s.odd ? 'border-fail bg-fail-bg text-fail' : 'border-(--ck) bg-(--ck-bg) text-(--ck)',
+            { 'text-transparent!': s.skip },
+          ]"
           :style="{
             left: sumX0 + 'px',
             top: s.y + 'px',
@@ -1202,8 +1373,11 @@ const freeCols = computed(() => el.value.free_columns);
         <div
           v-for="s in sumCells"
           :key="'hf' + s.j"
-          class="sum half mono"
-          :class="{ skip: s.skip }"
+          class="absolute border-(--ck) bg-(--ck) text-center font-extrabold text-(--ck-fg) transition-[background,color,border-color] duration-250"
+          :class="[
+            dense ? 'rounded-[1px] border-0' : 'rounded-[5px] border',
+            { 'text-transparent!': s.skip },
+          ]"
           :style="{
             left: sumX0 + sumW + 4 + 'px',
             top: s.y + 'px',
@@ -1217,7 +1391,7 @@ const freeCols = computed(() => el.value.free_columns);
           {{ s.half }}
         </div>
         <div
-          class="slab ok mono"
+          class="absolute text-left font-bold text-(--ck)"
           :style="{
             left: sumX0 + 'px',
             top: gy + B * cell + 8 + 'px',
@@ -1232,9 +1406,12 @@ const freeCols = computed(() => el.value.free_columns);
       </div>
 
       <!-- E layer: B × M parity matrix, row swaps and XORs -->
-      <div class="elayer" :style="{ opacity: eOp }">
+      <div
+        class="pointer-events-none absolute inset-0 z-2 font-mono tabular-nums"
+        :style="{ opacity: eOp }"
+      >
         <div
-          class="ecol"
+          class="rounded-control absolute bg-[color-mix(in_srgb,var(--color-accent)_12%,transparent)] shadow-[0_0_0_2px_var(--color-accent)]"
           :style="{
             left: gx + Math.max(0, eState.col) * cell + 'px',
             top: gy - 4 + 'px',
@@ -1246,15 +1423,7 @@ const freeCols = computed(() => el.value.free_columns);
         <div
           v-for="c in M"
           :key="'h' + c"
-          class="eh"
-          :class="[
-            colState(c - 1),
-            {
-              lit: litArr[c - 1] > 0.5,
-              vr: vecCols.has(c - 1),
-              skip: dense && (c - 1) % kLab !== 0,
-            },
-          ]"
+          class="text-dim absolute flex flex-col items-center justify-end gap-5 pb-2"
           :style="{
             left: gx + (c - 1) * cell + 'px',
             top: hdrY + 'px',
@@ -1263,14 +1432,27 @@ const freeCols = computed(() => el.value.free_columns);
             opacity: colDim[c - 1],
           }"
         >
-          <b class="mono" :style="{ fontSize: lbFs + 'px' }">{{ lbTxt(c) }}</b
-          ><i></i>
+          <b
+            :class="
+              ehTextClass(
+                colState(c - 1),
+                litArr[c - 1] > 0.5,
+                vecCols.has(c - 1),
+                dense && (c - 1) % kLab !== 0,
+              )
+            "
+            :style="{ fontSize: lbFs + 'px' }"
+            >{{ lbTxt(c) }}</b
+          ><i
+            class="block w-full rounded-[3px]"
+            :class="[dense ? 'h-3' : 'h-5', ehBarClass(colState(c - 1), litArr[c - 1] > 0.5)]"
+          ></i>
         </div>
         <div
           v-for="r in eState.rows"
           :key="'s' + r.s"
-          class="strip"
-          :class="r.cls"
+          class="absolute top-0 left-0 will-change-transform"
+          :class="stripClass(r.cls)"
           :style="{
             transform: 'translate(' + gx + 'px,' + (gy + r.y * cell) + 'px)',
             width: M * cell + 'px',
@@ -1279,8 +1461,13 @@ const freeCols = computed(() => el.value.free_columns);
           }"
         >
           <div
-            class="ptile"
-            :class="{ cut: !fb[r.label].kept_by_qr_filter }"
+            class="absolute z-3 flex flex-col items-center justify-center overflow-hidden border font-sans normal-nums"
+            :class="[
+              dense ? 'rounded-[2px]' : 'rounded-[9px]',
+              !fb[r.label].kept_by_qr_filter
+                ? 'border-line bg-elev-2'
+                : 'bg-accent-soft border-[color-mix(in_srgb,var(--color-accent)_45%,transparent)]',
+            ]"
             :style="{
               width: LW - 8 + 'px',
               left: -LW + 'px',
@@ -1289,15 +1476,24 @@ const freeCols = computed(() => el.value.free_columns);
               fontSize: pfs + 'px',
             }"
           >
-            <b class="mono">{{ fb[r.label].p }}</b
-            ><small>{{
+            <b
+              class="font-mono leading-[1.1] font-extrabold tabular-nums"
+              :class="[
+                dense ? 'hidden' : '',
+                !fb[r.label].kept_by_qr_filter ? 'text-faint line-through' : 'text-accent',
+              ]"
+              >{{ fb[r.label].p }}</b
+            ><small class="text-11 text-dim leading-[1.2]" :class="{ hidden: dense }">{{
               fb[r.label].p === 2 ? '2' : fb[r.label].legendre === 1 ? '+1' : '−1'
             }}</small>
           </div>
           <div
             v-if="dense"
-            class="elab mono"
-            :class="{ cut: !fb[r.label].kept_by_qr_filter, skip: Math.round(r.y) % kLab !== 0 }"
+            class="absolute top-0 text-right font-[750]"
+            :class="[
+              !fb[r.label].kept_by_qr_filter ? 'text-faint line-through' : 'text-fg',
+              { invisible: Math.round(r.y) % kLab !== 0 },
+            ]"
             :style="{
               width: LW - 8 + 'px',
               left: -LW + 'px',
@@ -1312,14 +1508,16 @@ const freeCols = computed(() => el.value.free_columns);
           <div
             v-for="c in M"
             :key="c"
-            class="ec mono"
-            :class="{
-              lit: litArr[c - 1] > 0.5,
-              cut: !fb[r.label].kept_by_qr_filter,
-              one: r.bits[c - 1] === 1,
-              fl: r.mask !== null && r.mask[c - 1] === 1 && eState.xorU > 0 && eState.xorU < 1,
-              vt: vecCols.has(c - 1),
-            }"
+            class="absolute top-0 text-center"
+            :class="
+              eCellClass(
+                litArr[c - 1] > 0.5,
+                !fb[r.label].kept_by_qr_filter,
+                r.bits[c - 1] === 1,
+                r.mask !== null && r.mask[c - 1] === 1 && eState.xorU > 0 && eState.xorU < 1,
+                vecCols.has(c - 1),
+              )
+            "
             :style="{
               left: (c - 1) * cell + 'px',
               width: box + 'px',
@@ -1340,15 +1538,17 @@ const freeCols = computed(() => el.value.free_columns);
             "
           >
             <template v-if="!dense && litArr[c - 1] > 0.02">
-              <span class="kb" :style="{ opacity: 1 - litArr[c - 1] }">{{ r.bits[c - 1] }}</span>
+              <span class="absolute inset-0" :style="{ opacity: 1 - litArr[c - 1] }">{{
+                r.bits[c - 1]
+              }}</span>
               <span
-                class="xe"
-                :class="{ z: rels[c - 1].exponents[r.label] === 0 }"
+                class="absolute inset-0 font-extrabold text-(--ck)"
+                :class="{ 'opacity-50!': rels[c - 1].exponents[r.label] === 0 }"
                 :style="{ opacity: litArr[c - 1] }"
                 >{{ rels[c - 1].exponents[r.label] }}</span
               >
               <u
-                class="pbit"
+                class="absolute top-2 left-3 leading-none font-bold text-(--ck) no-underline"
                 :style="{
                   opacity: litArr[c - 1],
                   fontSize: Math.max(8, Math.min(11, Math.round(box * 0.26))) + 'px',
@@ -1364,113 +1564,168 @@ const freeCols = computed(() => el.value.free_columns);
 
     <!-- SIDE PANEL: live readout -->
     <aside
-      class="side"
-      :class="{ narrow: !wide }"
+      class="short:pt-14 absolute z-5 overflow-hidden bg-[color-mix(in_srgb,var(--color-elev-2)_55%,transparent)]"
+      :class="
+        wide
+          ? 'border-line-soft top-0 bottom-0 border-l px-18 pt-18 pb-16'
+          : 'border-line-soft right-0 bottom-0 left-0 w-auto border-t px-14 py-10'
+      "
       :style="wide ? { left: regW + 'px', width: SIDE + 'px' } : { height: PNH + 'px' }"
     >
-      <Transition name="pf" mode="out-in">
-        <div :key="panel" class="pbody">
+      <Transition
+        mode="out-in"
+        enter-active-class="transition-opacity duration-160 ease-in-out motion-reduce:transition-none"
+        leave-active-class="transition-opacity duration-160 ease-in-out motion-reduce:transition-none"
+        enter-from-class="opacity-0"
+        leave-to-class="opacity-0"
+      >
+        <div :key="panel" class="short:gap-9 flex flex-col gap-12">
           <template v-if="panel === 'n'">
-            <div class="pt">The target</div>
-            <div class="pbig mono">{{ fmtInt(trace.n) }}</div>
-            <div class="pcards">
-              <div class="pc">
-                <span>digits</span><b class="mono">{{ trace.digits }}</b>
-              </div>
-              <div class="pc">
-                <span>bits</span><b class="mono">{{ trace.bits }}</b>
-              </div>
-              <div class="pc hl">
-                <span>⌈√N⌉ — where we start</span
-                ><b class="mono">{{ fmtInt(trace.sqrt_n_ceil) }}</b>
-              </div>
-              <div class="pc"><span>unknown</span><b class="mono">p × q = N</b></div>
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              The target
             </div>
-            <p class="pp">We never divide N. We hunt for squares that agree modulo N.</p>
+            <div
+              class="short:text-[25px] font-mono text-[30px] leading-[1.1] font-extrabold tracking-[-0.02em] break-all tabular-nums"
+            >
+              {{ fmtInt(trace.n) }}
+            </div>
+            <div
+              class="short:gap-6 *:short:px-10 *:short:py-6 **:[b]:text-22 **:[b]:text-fg **:[b]:short:text-[19px] **:[span]:text-12 **:[span]:text-dim grid grid-cols-2 gap-8 *:flex *:min-w-0 *:flex-col *:gap-3 *:rounded-[12px] *:border *:px-12 *:py-9 **:[b]:font-mono **:[b]:tabular-nums **:[span]:leading-[1.25]"
+            >
+              <div class="border-line bg-panel">
+                <span>digits</span><b>{{ trace.digits }}</b>
+              </div>
+              <div class="border-line bg-panel">
+                <span>bits</span><b>{{ trace.bits }}</b>
+              </div>
+              <div class="border-accent bg-accent-soft">
+                <span>⌈√N⌉ — where we start</span><b>{{ fmtInt(trace.sqrt_n_ceil) }}</b>
+              </div>
+              <div class="border-line bg-panel"><span>unknown</span><b>p × q = N</b></div>
+            </div>
+            <p class="text-14 text-dim short:text-13 short:leading-[1.45] m-0 leading-[1.55]">
+              We never divide N. We hunt for squares that agree modulo N.
+            </p>
           </template>
 
           <template v-else-if="panel === 'fb'">
-            <div class="pt">Factor base · f(N) = B</div>
-            <div class="pcards">
-              <div class="pc hl">
-                <span>B primes</span><b class="mono">{{ B }}</b>
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              Factor base · f(N) = B
+            </div>
+            <div
+              class="short:gap-6 *:short:px-10 *:short:py-6 **:[b]:text-22 **:[b]:short:text-[19px] **:[span]:text-12 **:[span]:text-dim grid grid-cols-2 gap-8 *:flex *:min-w-0 *:flex-col *:gap-3 *:rounded-[12px] *:border *:px-12 *:py-9 **:[b]:font-mono **:[b]:tabular-nums **:[span]:leading-[1.25]"
+            >
+              <div class="border-accent bg-accent-soft">
+                <span>B primes</span><b class="text-fg">{{ B }}</b>
               </div>
-              <div class="pc ok">
-                <span>kept (N/p) = +1</span><b class="mono">{{ keptCount }}</b>
+              <div class="border-line bg-panel">
+                <span>kept (N/p) = +1</span><b class="text-pass">{{ keptCount }}</b>
               </div>
             </div>
-            <div class="pp mono">{{ trace.bound_formula }}</div>
-            <div class="plist">
+            <div
+              class="text-14 text-dim short:text-13 short:leading-[1.45] m-0 font-mono leading-[1.55] tabular-nums"
+            >
+              {{ trace.bound_formula }}
+            </div>
+            <div
+              class="short:gap-3 *:rounded-pill *:text-14 *:short:px-7 *:short:py-1 *:short:text-12 **:[small]:text-dim **:[small]:short:text-[9.5px] flex flex-wrap gap-5 font-mono tabular-nums *:border *:px-9 *:py-3 *:font-bold **:[small]:ml-3 **:[small]:text-[10.5px] **:[small]:font-semibold"
+            >
               <span
                 v-for="f in fb"
                 :key="f.p"
-                class="pchip mono"
-                :class="{ cut: !f.kept_by_qr_filter }"
+                :class="
+                  !f.kept_by_qr_filter
+                    ? 'border-line bg-elev-2 text-faint line-through'
+                    : 'bg-accent-soft text-accent border-[color-mix(in_srgb,var(--color-accent)_35%,transparent)]'
+                "
                 >{{ f.p }}<small>{{ f.p === 2 ? '' : f.legendre === 1 ? '+1' : '−1' }}</small></span
               >
             </div>
-            <p class="pp">
+            <p class="text-14 text-dim short:text-13 short:leading-[1.45] m-0 leading-[1.55]">
               A prime p can divide x² − N only if N is a square mod p, i.e. (N/p) = +1. Others are
               struck out.
             </p>
           </template>
 
           <template v-else-if="panel === 'frame'">
-            <div class="pt">The empty matrix</div>
-            <div class="pcards">
-              <div class="pc">
-                <span>columns = primes B</span><b class="mono">{{ B }}</b>
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              The empty matrix
+            </div>
+            <div
+              class="short:gap-6 *:short:px-10 *:short:py-6 **:[b]:text-22 **:[b]:short:text-[19px] **:[span]:text-12 **:[span]:text-dim grid grid-cols-2 gap-8 *:flex *:min-w-0 *:flex-col *:gap-3 *:rounded-[12px] *:border *:px-12 *:py-9 **:[b]:font-mono **:[b]:tabular-nums **:[span]:leading-[1.25]"
+            >
+              <div class="border-line bg-panel">
+                <span>columns = primes B</span><b class="text-fg">{{ B }}</b>
               </div>
-              <div class="pc hl">
-                <span>rows = relations M = B + 1</span><b class="mono">{{ M }}</b>
+              <div class="border-accent bg-accent-soft">
+                <span>rows = relations M = B + 1</span><b class="text-fg">{{ M }}</b>
               </div>
-              <div class="pc ok"><span>M &gt; B ⇒ nullity ≥</span><b class="mono">1</b></div>
-              <div class="pc">
-                <span>cells</span><b class="mono">{{ B * M }}</b>
+              <div class="border-line bg-panel">
+                <span>M &gt; B ⇒ nullity ≥</span><b class="text-pass">1</b>
+              </div>
+              <div class="border-line bg-panel">
+                <span>cells</span><b class="text-fg">{{ B * M }}</b>
               </div>
             </div>
-            <p class="pp">
+            <p
+              class="text-14 text-dim short:text-13 short:leading-[1.45] **:[b]:text-fg m-0 leading-[1.55]"
+            >
               Each row will hold one smooth value Q(x) = x² − N written as prime exponents. We begin
-              at x = ⌈√N⌉ = <b class="mono">{{ fmtInt(trace.sqrt_n_ceil) }}</b> and march right.
+              at x = ⌈√N⌉ =
+              <b class="font-mono tabular-nums">{{ fmtInt(trace.sqrt_n_ceil) }}</b> and march right.
             </p>
-            <p class="pp">
+            <p class="text-14 text-dim short:text-13 short:leading-[1.45] m-0 leading-[1.55]">
               This trace replays the core single-polynomial pipeline; Spec v3 sieves SIQS
               polynomials Q_poly(x) = A·x² + 2·B·x + C over x ∈ [−M, M] and adds a −1 sign column.
             </p>
           </template>
 
           <template v-else-if="panel === 'fill'">
-            <div class="pt">Sieve batches</div>
-            <div class="pcards">
-              <div class="pc hl">
-                <span>rows filled</span><b class="mono">{{ filledRows }} / {{ M }}</b>
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              Sieve batches
+            </div>
+            <div
+              class="short:gap-6 *:short:px-10 *:short:py-6 **:[b]:text-22 **:[b]:text-fg **:[b]:short:text-[19px] **:[span]:text-12 **:[span]:text-dim grid grid-cols-2 gap-8 *:flex *:min-w-0 *:flex-col *:gap-3 *:rounded-[12px] *:border *:px-12 *:py-9 **:[b]:font-mono **:[b]:tabular-nums **:[span]:leading-[1.25]"
+            >
+              <div class="border-accent bg-accent-soft">
+                <span>rows filled</span><b>{{ filledRows }} / {{ M }}</b>
               </div>
-              <div class="pc">
-                <span>x scanned</span><b class="mono">{{ trace.sieve.scanned.toLocaleString() }}</b>
+              <div class="border-line bg-panel">
+                <span>x scanned</span><b>{{ trace.sieve.scanned.toLocaleString() }}</b>
               </div>
             </div>
-            <div class="batches">
+            <div
+              class="short:gap-3 *:text-13 *:text-dim *:short:px-9 *:short:py-3 *:short:text-12 **:[b]:text-fg **:[em]:text-pass flex flex-col gap-5 *:grid *:grid-cols-[auto_1fr_auto] *:items-baseline *:gap-8 *:rounded-[10px] *:border *:px-10 *:py-6 **:[em]:font-mono **:[em]:font-bold **:[em]:not-italic **:[em]:tabular-nums"
+            >
               <div
                 v-for="bt in batches"
                 :key="bt.idx"
-                class="bt"
-                :class="{ cur: curBatch && curBatch.idx === bt.idx }"
+                :class="
+                  curBatch && curBatch.idx === bt.idx
+                    ? 'border-accent bg-accent-soft opacity-100'
+                    : 'border-line-soft opacity-60'
+                "
               >
                 <b>Batch {{ bt.idx + 1 }}</b
-                ><span class="mono">x {{ fmtInt(bt.from) }} … {{ fmtInt(bt.to) }}</span
-                ><em class="mono"
-                  >{{ Math.max(0, Math.min(filledRows, bt.end) - bt.start) }} / {{ bt.hits }}</em
-                >
+                ><span class="font-mono tabular-nums"
+                  >x {{ fmtInt(bt.from) }} … {{ fmtInt(bt.to) }}</span
+                ><em>{{ Math.max(0, Math.min(filledRows, bt.end) - bt.start) }} / {{ bt.hits }}</em>
               </div>
             </div>
-            <div v-if="curRel && scan" class="scan">
-              <div class="scan-h">
-                <b>Batch {{ curBatch ? curBatch.idx + 1 : 1 }} · testing x</b
-                ><span class="mono lg">✗ reject · ✓ smooth</span>
+            <div
+              v-if="curRel && scan"
+              class="border-line bg-panel flex flex-col gap-4 rounded-[12px] border px-10 pt-9 pb-10"
+            >
+              <div class="text-12 text-dim flex items-baseline justify-between">
+                <b class="text-fg font-bold whitespace-nowrap"
+                  >Batch {{ curBatch ? curBatch.idx + 1 : 1 }} · testing x</b
+                ><span class="text-faint font-mono text-[10.5px] whitespace-nowrap tabular-nums"
+                  >✗ reject · ✓ smooth</span
+                >
               </div>
               <div
                 v-if="hasMore"
-                class="srow more mono"
+                class="text-faint block min-h-18 overflow-hidden rounded-[8px] px-8 py-0 font-mono text-[12.5px] whitespace-nowrap tabular-nums"
                 :style="{ opacity: scanOp * sg(uCur, 0.01, 0.05) }"
               >
                 {{ scan.more > 0 ? '⋯ ' + scan.more.toLocaleString() + ' earlier x rejected' : '' }}
@@ -1478,24 +1733,25 @@ const freeCols = computed(() => el.value.free_columns);
               <div
                 v-for="(r, sl) in scan.slots"
                 :key="sl"
-                class="srow rej mono"
+                class="text-faint grid min-h-25 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-8 overflow-hidden rounded-[8px] px-8 py-3 font-mono text-[12.5px] whitespace-nowrap tabular-nums"
                 :style="{ opacity: r ? rejOp(sl) : 0 }"
               >
                 <template v-if="r"
                   ><span>x {{ r.x }}</span
-                  ><span class="q">Q {{ r.q }}</span
-                  ><i>✗</i></template
+                  ><span class="overflow-hidden text-right text-ellipsis opacity-75"
+                    >Q {{ r.q }}</span
+                  ><i class="text-13 text-fail not-italic">✗</i></template
                 >
               </div>
               <div
                 ref="hitEl"
-                class="srow hit mono"
+                class="border-accent bg-accent-soft text-fg grid min-h-25 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-8 overflow-hidden rounded-[8px] border px-8 py-5 font-mono text-[12.5px] font-semibold whitespace-nowrap tabular-nums"
                 :style="{ opacity: hitOp * (1 - 0.55 * sg(uCur, 0.42, 0.5)) }"
               >
                 <span>x {{ relX[ir] }}</span
-                ><span class="q">Q {{ relQ[ir] }}</span
-                ><i>✓</i>
-                <div class="fac">
+                ><span class="overflow-hidden text-right text-ellipsis">Q {{ relQ[ir] }}</span
+                ><i class="text-14 text-accent not-italic">✓</i>
+                <div class="text-14 text-accent col-span-full font-extrabold whitespace-normal">
                   <template v-for="(pt, n) in parts(ir)" :key="pt.j"
                     ><span v-if="n"> · </span>{{ pt.p
                     }}<sup v-if="pt.e > 1">{{ pt.e }}</sup></template
@@ -1503,181 +1759,280 @@ const freeCols = computed(() => el.value.free_columns);
                 </div>
               </div>
             </div>
-            <p class="pp">
+            <p class="text-14 text-dim short:text-13 short:leading-[1.45] m-0 leading-[1.55]">
               Smooth hit rate
               {{ (trace.sieve.hit_rate * 100).toFixed(trace.sieve.hit_rate < 0.01 ? 3 : 1) }} % —
               most x are rejected.
             </p>
-            <p class="pp">
+            <p class="text-14 text-dim short:text-13 short:leading-[1.45] m-0 leading-[1.55]">
               Spec v3 keeps more hits: a uint8 byte sieve with p ≤ 29 skipped in the inner loop,
               plus 1LP partials that pair into full relations.
             </p>
           </template>
 
           <template v-else-if="panel === 'flip'">
-            <div class="pt">Transform · exponent → parity</div>
-            <div class="rule mono"><span>e</span><i>→</i><span>e mod 2</span></div>
-            <div class="rmap mono">
-              <span v-for="e in [0, 1, 2, 3, 4]" :key="e" :class="e % 2 ? 'o1' : 'o0'"
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              Transform · exponent → parity
+            </div>
+            <div
+              class="border-accent text-24 text-accent flex items-center justify-center gap-12 rounded-[12px] border border-dashed p-10 font-mono font-extrabold tabular-nums"
+            >
+              <span>e</span><i class="text-faint not-italic">→</i><span>e mod 2</span>
+            </div>
+            <div
+              class="*:text-15 flex flex-wrap gap-6 font-mono tabular-nums *:rounded-[8px] *:px-10 *:py-4 *:font-bold"
+            >
+              <span
+                v-for="e in [0, 1, 2, 3, 4]"
+                :key="e"
+                :class="e % 2 ? 'bg-accent text-white' : 'bg-elev-2 text-dim'"
                 >{{ e }} → {{ e % 2 }}</span
               >
             </div>
-            <div class="pc wide">
-              <span>row {{ flipRow + 1 }} · x = {{ relX[flipRow] }}</span>
-              <div class="ptab mono">
-                <div v-for="(f, j) in fb" :key="j" class="pcol">
+            <div
+              class="border-line bg-panel short:px-10 short:py-6 col-span-full flex min-w-0 flex-col gap-3 rounded-[12px] border px-12 py-9"
+            >
+              <span class="text-12 text-dim leading-[1.25]"
+                >row {{ flipRow + 1 }} · x = {{ relX[flipRow] }}</span
+              >
+              <div
+                class="short:mt-2 short:gap-x-2 short:gap-y-3 *:short:min-w-26 *:short:gap-1 **:[b]:rounded-control **:[b]:short:py-1 **:[b]:short:text-14 **:[small]:text-11 **:[small]:text-faint **:[small]:short:text-[9.5px] mt-4 flex flex-wrap gap-4 font-mono tabular-nums *:flex *:min-w-32 *:flex-col *:items-center *:gap-3 **:[b]:w-full **:[b]:py-2 **:[b]:text-center **:[b]:text-[17px]"
+              >
+                <div v-for="(f, j) in fb" :key="j">
                   <small>{{ f.p }}</small
-                  ><b>{{ rels[flipRow].exponents[j] }}</b
+                  ><b class="text-fg">{{ rels[flipRow].exponents[j] }}</b
                   ><b
-                    :class="rels[flipRow].exponents[j] % 2 ? 'o1' : 'o0'"
+                    :class="
+                      rels[flipRow].exponents[j] % 2 ? 'bg-accent text-white' : 'bg-elev-2 text-dim'
+                    "
                     :style="{ opacity: waveOf(flipRow) > 0.3 ? 1 : 0.2 }"
                     >{{ rels[flipRow].exponents[j] % 2 }}</b
                   >
                 </div>
               </div>
             </div>
-            <p class="pp">
+            <p class="text-14 text-dim short:text-13 short:leading-[1.45] m-0 leading-[1.55]">
               Only odd/even matters for a perfect square, so every number collapses to a bit.
             </p>
           </template>
 
           <template v-else-if="panel === 'tp'">
-            <div class="pt">Transpose</div>
-            <div class="pcards">
-              <div class="pc">
-                <span>was</span><b class="mono">{{ M }} × {{ B }}</b>
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              Transpose
+            </div>
+            <div
+              class="short:gap-6 *:short:px-10 *:short:py-6 **:[b]:text-22 **:[b]:text-fg **:[b]:short:text-[19px] **:[span]:text-12 **:[span]:text-dim grid grid-cols-2 gap-8 *:flex *:min-w-0 *:flex-col *:gap-3 *:rounded-[12px] *:border *:px-12 *:py-9 **:[b]:font-mono **:[b]:tabular-nums **:[span]:leading-[1.25]"
+            >
+              <div class="border-line bg-panel">
+                <span>was</span><b>{{ M }} × {{ B }}</b>
               </div>
-              <div class="pc hl">
-                <span>now</span><b class="mono">{{ B }} × {{ M }}</b>
+              <div class="border-accent bg-accent-soft">
+                <span>now</span><b>{{ B }} × {{ M }}</b>
               </div>
             </div>
-            <p class="pp">
+            <p
+              class="text-14 text-dim short:text-13 short:leading-[1.45] **:[b]:text-fg m-0 leading-[1.55]"
+            >
               Primes become rows, relations become columns, so we can add (XOR)
               <b>relations</b> together by combining columns — and find which ones cancel to zero.
             </p>
           </template>
 
           <template v-else-if="panel === 'elim'">
-            <div class="pt">GF(2) elimination · step {{ showStepN }} / {{ steps.length }}</div>
-            <div class="pbig mono">column r{{ Math.max(0, eState.col) + 1 }}</div>
-            <div class="stp" :class="{ on: stepPhase === 0, past: stepPhase > 0 }">
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              GF(2) elimination · step {{ showStepN }} / {{ steps.length }}
+            </div>
+            <div
+              class="short:text-[25px] font-mono text-[30px] leading-[1.1] font-extrabold tracking-[-0.02em] break-all tabular-nums"
+            >
+              column r{{ Math.max(0, eState.col) + 1 }}
+            </div>
+            <div
+              class="text-15 short:px-10 short:py-5 short:text-[13.5px] **:[b]:text-fg flex items-baseline gap-9 rounded-[11px] border px-11 py-8 **:[i]:text-[17px] **:[i]:not-italic"
+              :class="
+                stepPhase === 0
+                  ? 'border-accent bg-accent-soft text-fg'
+                  : stepPhase > 0
+                    ? 'border-line-soft text-dim'
+                    : 'border-line-soft text-faint'
+              "
+            >
               <i>①</i
               ><span v-if="eState.isPivot"
-                >pivot: a 1 in row <b class="mono">{{ eState.pr + 1 }}</b> (prime
+                >pivot: a 1 in row <b class="font-mono tabular-nums">{{ eState.pr + 1 }}</b> (prime
                 {{ fb[ident[eState.k + 1]?.[eState.pr] ?? 0].p }})</span
               ><span v-else
                 >no 1 left at or below row {{ rankSoFar + 1 }} →
-                <b class="warn">free column</b></span
+                <b class="text-xfail!">free column</b></span
               >
             </div>
             <div
               v-if="eState.isPivot"
-              class="stp"
-              :class="{ on: stepPhase === 1, past: stepPhase > 1 }"
+              class="text-15 short:px-10 short:py-5 short:text-[13.5px] **:[b]:text-fg flex items-baseline gap-9 rounded-[11px] border px-11 py-8 **:[i]:text-[17px] **:[i]:not-italic"
+              :class="
+                stepPhase === 1
+                  ? 'border-accent bg-accent-soft text-fg'
+                  : stepPhase > 1
+                    ? 'border-line-soft text-dim'
+                    : 'border-line-soft text-faint'
+              "
             >
               <i>②</i
               ><span v-if="eState.sf >= 0"
-                >swap rows <b class="mono">{{ eState.pr + 1 }}</b> ⇅
-                <b class="mono">{{ eState.sf + 1 }}</b></span
+                >swap rows <b class="font-mono tabular-nums">{{ eState.pr + 1 }}</b> ⇅
+                <b class="font-mono tabular-nums">{{ eState.sf + 1 }}</b></span
               ><span v-else>already in place — no swap</span>
             </div>
             <div
               v-if="eState.isPivot"
-              class="stp"
-              :class="{ on: stepPhase === 2, past: stepPhase > 2 }"
+              class="text-15 short:px-10 short:py-5 short:text-[13.5px] **:[b]:text-fg flex items-baseline gap-9 rounded-[11px] border px-11 py-8 **:[i]:text-[17px] **:[i]:not-italic"
+              :class="
+                stepPhase === 2
+                  ? 'border-accent bg-accent-soft text-fg'
+                  : stepPhase > 2
+                    ? 'border-line-soft text-dim'
+                    : 'border-line-soft text-faint'
+              "
             >
               <i>③</i
               ><span v-if="eState.cleared.length"
                 >XOR pivot row into rows
-                <b class="mono">{{ eState.cleared.map((r) => r + 1).join(', ') }}</b></span
+                <b class="font-mono tabular-nums">{{
+                  eState.cleared.map((r) => r + 1).join(', ')
+                }}</b></span
               ><span v-else>nothing to clear in this column</span>
             </div>
-            <div class="pcards">
-              <div class="pc ok">
-                <span>pivots so far (rank)</span><b class="mono">{{ rankSoFar }}</b>
+            <div
+              class="short:gap-6 *:border-line *:bg-panel *:short:px-10 *:short:py-6 **:[b]:text-22 **:[b]:short:text-[19px] **:[span]:text-12 **:[span]:text-dim grid grid-cols-2 gap-8 *:flex *:min-w-0 *:flex-col *:gap-3 *:rounded-[12px] *:border *:px-12 *:py-9 **:[b]:font-mono **:[b]:tabular-nums **:[span]:leading-[1.25]"
+            >
+              <div>
+                <span>pivots so far (rank)</span><b class="text-pass">{{ rankSoFar }}</b>
               </div>
-              <div class="pc">
+              <div>
                 <span>free columns so far</span
-                ><b class="mono">{{ Math.min(es.k, steps.length) - rankSoFar }}</b>
+                ><b class="text-fg">{{ Math.min(es.k, steps.length) - rankSoFar }}</b>
               </div>
             </div>
-            <p class="pp">1 ⊕ 1 = 0. XORing the pivot row clears every other 1 in the column.</p>
+            <p class="text-14 text-dim short:text-13 short:leading-[1.45] m-0 leading-[1.55]">
+              1 ⊕ 1 = 0. XORing the pivot row clears every other 1 in the column.
+            </p>
           </template>
 
           <template v-else-if="panel === 'nulls'">
-            <div class="pt">Pivot vs free columns</div>
-            <div class="pcards">
-              <div class="pc ok">
-                <span>rank (pivot columns)</span><b class="mono">{{ el.rank }}</b>
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              Pivot vs free columns
+            </div>
+            <div
+              class="short:gap-6 *:border-line *:bg-panel *:short:px-10 *:short:py-6 **:[b]:text-22 **:[b]:short:text-[19px] **:[span]:text-12 **:[span]:text-dim grid grid-cols-2 gap-8 *:flex *:min-w-0 *:flex-col *:gap-3 *:rounded-[12px] *:border *:px-12 *:py-9 **:[b]:font-mono **:[b]:tabular-nums **:[span]:leading-[1.25]"
+            >
+              <div>
+                <span>rank (pivot columns)</span><b class="text-pass">{{ el.rank }}</b>
               </div>
-              <div class="pc warn">
-                <span>nullity (free columns)</span><b class="mono">{{ el.nullity }}</b>
+              <div>
+                <span>nullity (free columns)</span><b class="text-xfail">{{ el.nullity }}</b>
               </div>
             </div>
-            <div class="plist">
-              <span v-for="c in pivotCols" :key="'pc' + c" class="pchip mono ok">r{{ c + 1 }}</span
-              ><span v-for="c in freeCols" :key="'fc' + c" class="pchip mono warn"
+            <div
+              class="short:gap-3 *:rounded-pill *:text-14 *:short:px-7 *:short:py-1 *:short:text-12 flex flex-wrap gap-5 font-mono tabular-nums *:border *:px-9 *:py-3 *:font-bold"
+            >
+              <span v-for="c in pivotCols" :key="'pc' + c" class="border-pass bg-pass-bg text-pass"
+                >r{{ c + 1 }}</span
+              ><span
+                v-for="c in freeCols"
+                :key="'fc' + c"
+                class="border-xfail bg-xfail-bg text-xfail"
                 >r{{ c + 1 }}</span
               >
             </div>
             <div
               v-for="(v, k) in el.null_space"
               :key="v.name"
-              class="vrow mono"
-              :class="{ cur: k === curVec }"
+              class="bg-pass-bg text-14 rounded-[9px] border px-10 py-5 font-mono tabular-nums"
+              :class="k === curVec ? 'border-pass text-fg' : 'text-dim border-transparent'"
               :style="{ opacity: nullsP * (el.null_space.length + 1) > k ? 1 : 0.15 }"
             >
-              <b>{{ v.name }}</b> = {{ v.relations.map((r) => 'r' + (r + 1)).join(' ⊕ ') }}
+              <b class="text-pass mr-6">{{ v.name }}</b> =
+              {{ v.relations.map((r) => 'r' + (r + 1)).join(' ⊕ ') }}
             </div>
-            <p class="pp">
+            <p
+              class="text-14 text-dim short:text-13 short:leading-[1.45] **:[b]:text-fg m-0 leading-[1.55]"
+            >
               Each free column peels off one <b>null vector</b>: a set of relations whose parities
               XOR to zero — their product is a perfect square.
             </p>
           </template>
 
           <template v-else>
-            <div class="pt">The magic trick</div>
-            <div class="ticker">
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              The magic trick
+            </div>
+            <div class="short:gap-4 flex flex-wrap gap-6">
               <span
                 v-if="winnerIdx >= 0 && curIdx >= winnerIdx && picked === null && finaleP > 0"
-                class="stopnote"
+                class="text-pass mr-2 self-center text-[12.5px] font-bold"
                 >stopped — answer found</span
               >
-              <span v-if="pillLo > 0" class="pmore">‹ {{ pillLo }}</span>
+              <span v-if="pillLo > 0" class="text-faint self-center px-2 font-mono text-[11.5px]"
+                >‹ {{ pillLo }}</span
+              >
               <button
                 v-for="{ c, k } in shownPills"
                 :key="c.dep_index"
-                class="pill"
-                :class="{
-                  cur: k === curIdx,
-                  win: !c.trivial && k === curIdx && matched,
-                  done: picked === null && k < curIdx,
-                  skipped: k > winnerIdx,
-                }"
+                class="rounded-pill text-13 short:px-8 short:py-2 short:text-[11.5px] cursor-pointer border px-11 py-4 font-mono"
+                :class="
+                  pillClass(
+                    k === curIdx,
+                    !c.trivial && k === curIdx && matched,
+                    picked === null && k < curIdx,
+                    k > winnerIdx,
+                  )
+                "
                 :title="k > winnerIdx ? 'stopped — answer already found (click to inspect)' : ''"
                 @click="picked = k"
               >
                 {{ names(c) }}
               </button>
-              <span v-if="pillHi < cards.length" class="pmore">{{ cards.length - pillHi }} ›</span>
+              <span
+                v-if="pillHi < cards.length"
+                class="text-faint self-center px-2 font-mono text-[11.5px]"
+                >{{ cards.length - pillHi }} ›</span
+              >
             </div>
             <div
               v-if="curCard"
-              class="mwork"
-              :class="{ win: matched, chk: !matched && rowsLit > 0 }"
+              class="short:gap-5 short:px-11 short:py-8 **:[b]:text-fg **:[span]:text-faint **:[span]:short:text-[10.5px] flex flex-col gap-7 rounded-[12px] border px-13 py-11 **:[em]:font-bold **:[em]:text-(--ck) **:[em]:not-italic **:[span]:block **:[span]:text-[11.5px] **:[span]:tracking-normal **:[span]:normal-case"
+              :class="
+                matched
+                  ? 'border-pass bg-pass-bg'
+                  : rowsLit > 0
+                    ? 'border-xfail bg-xfail-bg'
+                    : 'border-line bg-panel'
+              "
             >
-              <div class="ml1" :style="{ opacity: 0.35 + 0.65 * rowsLit }">
+              <div
+                class="text-14 short:text-[12.5px] short:leading-[1.32] leading-[1.4] break-words"
+                :style="{ opacity: 0.35 + 0.65 * rowsLit }"
+              >
                 <span>columns</span> {{ recOrder.map((i) => 'r' + (i + 1)).join(' ⊕ ') }}
               </div>
-              <div class="ml1" :style="{ opacity: 0.15 + 0.85 * sumsP }">
+              <div
+                class="text-14 short:text-[12.5px] short:leading-[1.32] leading-[1.4] break-words"
+                :style="{ opacity: 0.15 + 0.85 * sumsP }"
+              >
                 <span>row sums Σ (one per prime)</span> {{ curCard.summed_exponents.join(' ') }}
-                <em class="ok">{{ curCard.all_even ? 'all even ✓' : '' }}</em>
+                <em>{{ curCard.all_even ? 'all even ✓' : '' }}</em>
               </div>
-              <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * sumsP }">
+              <div
+                class="text-14 short:text-[12.5px] short:leading-[1.32] font-mono leading-[1.4] break-words tabular-nums"
+                :style="{ opacity: 0.15 + 0.85 * sumsP }"
+              >
                 <span>X = ∏ x<sub>i</sub> mod N</span> {{ xTerms.slice(0, 5).join(' × ')
                 }}{{ xTerms.length > 5 ? ' …' : '' }} = <b>{{ fmtInt(curCard.X) }}</b>
               </div>
-              <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * yP }">
+              <div
+                class="text-14 short:text-[12.5px] short:leading-[1.32] font-mono leading-[1.4] break-words tabular-nums"
+                :style="{ opacity: 0.15 + 0.85 * yP }"
+              >
                 <span>Y = ∏ p<sup>Σ/2</sup> mod N</span>
                 <template v-for="(q, n) in yTerms" :key="q.p"
                   ><template v-if="n"> · </template>{{ q.p
@@ -1685,17 +2040,23 @@ const freeCols = computed(() => el.value.free_columns);
                 >
                 = <b>{{ fmtInt(curCard.Y) }}</b>
               </div>
-              <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * congP }">
+              <div
+                class="text-14 short:text-[12.5px] short:leading-[1.32] font-mono leading-[1.4] break-words tabular-nums"
+                :style="{ opacity: 0.15 + 0.85 * congP }"
+              >
                 <span>X² ≡ Y² (mod N)</span> {{ fmtInt(curCard.x2_mod_n) }}
-                <em class="ok" v-if="curCard.congruent">✓</em>
+                <em v-if="curCard.congruent">✓</em>
               </div>
-              <div class="ml1 mono" :style="{ opacity: 0.15 + 0.85 * congP }">
+              <div
+                class="text-14 short:text-[12.5px] short:leading-[1.32] font-mono leading-[1.4] break-words tabular-nums"
+                :style="{ opacity: 0.15 + 0.85 * congP }"
+              >
                 <span>gcd(X−Y, N)</span> <b>{{ fmtInt(curCard.gcd_minus) }}</b> &nbsp;
                 <span>gcd(X+Y, N)</span> <b>{{ fmtInt(curCard.gcd_plus) }}</b>
               </div>
               <div
-                class="verdict"
-                :class="curCard.trivial ? 'triv' : 'win'"
+                class="text-14 short:text-13 font-extrabold tracking-[0.04em]"
+                :class="curCard.trivial ? 'text-xfail' : 'text-pass'"
                 :style="{ opacity: curCard.trivial ? verdictP : matchP }"
               >
                 {{ curCard.trivial ? 'TRIVIAL — next recipe' : 'NON-TRIVIAL SPLIT — stop' }}
@@ -1707,11 +2068,16 @@ const freeCols = computed(() => el.value.free_columns);
     </aside>
 
     <!-- smooth hit flying out of the sidebar into its row -->
-    <svg v-if="flight" class="ov2" :width="sw" :height="sh">
+    <svg
+      v-if="flight"
+      class="pointer-events-none absolute top-0 left-0 z-8 overflow-visible"
+      :width="sw"
+      :height="sh"
+    >
       <path
         :d="flight.d"
         fill="none"
-        stroke="var(--accent)"
+        stroke="var(--color-accent)"
         stroke-width="2"
         stroke-dasharray="3 6"
         :opacity="flight.on * 0.5"
@@ -1723,15 +2089,15 @@ const freeCols = computed(() => el.value.free_columns);
           :width="chipS"
           :height="chipS"
           rx="6"
-          fill="var(--accent)"
-          stroke="var(--bg-elev)"
+          fill="var(--color-accent)"
+          stroke="var(--color-elev)"
           stroke-width="2"
         />
         <text
           :x="ch.x"
           :y="ch.y + chipS * 0.17"
           text-anchor="middle"
-          class="chipt"
+          class="fill-white font-mono font-extrabold"
           :style="{ fontSize: Math.round(chipS * 0.56) + 'px' }"
         >
           {{ ch.e }}
@@ -1744,11 +2110,16 @@ const freeCols = computed(() => el.value.free_columns);
           :width="flight.pw"
           height="24"
           rx="12"
-          fill="var(--bg-elev)"
-          stroke="var(--accent)"
+          fill="var(--color-elev)"
+          stroke="var(--color-accent)"
           stroke-width="2"
         />
-        <text :x="flight.px" :y="flight.py + 4.5" text-anchor="middle" class="svgt">
+        <text
+          :x="flight.px"
+          :y="flight.py + 4.5"
+          text-anchor="middle"
+          class="fill-accent text-13 font-mono font-bold"
+        >
           {{ flight.txt }}
         </text>
       </g>
@@ -1757,19 +2128,23 @@ const freeCols = computed(() => el.value.free_columns);
     <!-- FINALE -->
     <div
       v-if="solved"
-      class="finale"
+      class="absolute inset-0 z-9 flex flex-col items-center justify-center gap-12 bg-[color-mix(in_srgb,var(--color-elev)_88%,transparent)] backdrop-blur-[3px]"
       :style="{
         opacity: finaleP,
         transform: 'scale(' + lerp(0.94, 1, finaleP) + ')',
         pointerEvents: finaleP > 0.6 ? 'auto' : 'none',
       }"
     >
-      <div class="flab">first non-trivial split · stop</div>
-      <div class="feq mono">
-        <b>{{ fmtInt(solved.factors![0]) }}</b> × <b>{{ fmtInt(solved.factors![1]) }}</b> =
-        {{ fmtInt(trace.n) }}
+      <div class="text-14 text-pass font-extrabold tracking-[0.16em] uppercase">
+        first non-trivial split · stop
       </div>
-      <div class="fsub mono">p × q = N</div>
+      <div
+        class="text-center font-mono text-[clamp(26px,4.4vw,56px)] font-extrabold tracking-[-0.02em] tabular-nums"
+      >
+        <b class="text-pass">{{ fmtInt(solved.factors![0]) }}</b> ×
+        <b class="text-pass">{{ fmtInt(solved.factors![1]) }}</b> = {{ fmtInt(trace.n) }}
+      </div>
+      <div class="text-20 text-dim font-mono tabular-nums">p × q = N</div>
     </div>
   </div>
 </template>

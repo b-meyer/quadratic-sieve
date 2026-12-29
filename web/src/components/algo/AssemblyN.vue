@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, onUpdated, ref, watch } from 'vue';
-import '@/styles/algo-n.css';
 import { paceN, pw } from '../../lib/pacing';
 
 // Abstract / schematic assembly line for the general-N tab: same stage + sidebar + six beats as the numbered
 // examples (AssemblyStage), but the matrix is symbolic (p1..pB, r1..rM) and the spotlight is on the algorithms.
 const props = defineProps<{ progress: number; th: number[] }>();
+
+// Sidebar callout card, repeated across the beats.
+const callout =
+  'border-line bg-panel text-dim [&>b]:text-13 [&>b]:text-fg flex flex-col gap-5 rounded-[12px] border px-12 py-9 text-[12.5px] leading-normal';
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -103,8 +106,12 @@ const curT = computed(() => Math.min(WIN, Math.floor(stepF.value)));
 const matched = computed(() => sg(stepF.value, WIN + 0.5, WIN + 0.9) > 0.5);
 const ckVars = computed(() =>
   matched.value
-    ? { '--ck': 'var(--pass)', '--ck-bg': 'var(--pass-bg)', '--ck-fg': '#fff' }
-    : { '--ck': 'var(--xfail)', '--ck-bg': 'var(--xfail-bg)', '--ck-fg': 'var(--text)' },
+    ? { '--ck': 'var(--color-pass)', '--ck-bg': 'var(--color-pass-bg)', '--ck-fg': '#fff' }
+    : {
+        '--ck': 'var(--color-xfail)',
+        '--ck-bg': 'var(--color-xfail-bg)',
+        '--ck-fg': 'var(--color-fg)',
+      },
 );
 const finaleP = computed(() => wb(5, 0.56, 0.9));
 const o0 = computed(() => 1 - ease(wb(1, 0, 0.25)));
@@ -388,29 +395,88 @@ const polyOp = computed(() => ease(wb(2, 0.3, 0.9)));
 const nvStat = (t: number): string =>
   t < curT.value ? 'triv' : t === curT.value ? (matched.value ? 'win' : 'cur') : '';
 const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
+
+function tileClass(t: { cut: boolean; st: string }) {
+  if (t.st === 'piv') return 'fill-pass-bg stroke-pass stroke-2';
+  if (t.st === 'free') return 'fill-xfail-bg stroke-xfail stroke-2';
+  if (t.st === 'cur') return 'fill-accent stroke-accent stroke-[1.2]';
+  return t.cut
+    ? 'fill-elev-2 stroke-line stroke-[1.2]'
+    : 'fill-accent-soft stroke-accent stroke-[1.2]';
+}
+function nvRectClass(st: string) {
+  if (st === 'win') return 'fill-pass stroke-pass';
+  if (st === 'triv') return 'fill-xfail-bg stroke-xfail opacity-60';
+  if (st === 'cur') return 'fill-xfail-bg stroke-xfail stroke-2';
+  return 'fill-elev-2 stroke-line';
+}
+function tkClass(st: string) {
+  if (st === 'win') return 'opacity-100 border-pass bg-pass-bg **:[b]:text-pass **:[em]:text-pass';
+  if (st === 'triv') return 'opacity-80 border-xfail bg-xfail-bg';
+  if (st === 'cur') return 'opacity-100 border-xfail';
+  return 'opacity-55 border-line bg-panel';
+}
+const kindColor: Record<string, string> = {
+  smooth: 'text-accent',
+  '1LP': 'text-xfail',
+  '2LP': 'text-c3',
+};
+const flightStroke: Record<string, string> = {
+  smooth: 'stroke-accent',
+  '1LP': 'stroke-xfail',
+  '2LP': 'stroke-c3',
+};
+const flightFill: Record<string, string> = {
+  smooth: 'fill-accent',
+  '1LP': 'fill-xfail',
+  '2LP': 'fill-c3',
+};
 </script>
 
 <template>
-  <div ref="root" class="stage asm-n" :style="ckVars">
+  <div ref="root" class="relative size-full overflow-hidden" :style="ckVars">
     <svg
-      class="reg"
+      class="fill-fg absolute top-0 left-0"
       :width="regW"
       :height="regH"
       viewBox="0 0 650 640"
       preserveAspectRatio="xMidYMid meet"
     >
       <!-- scale header: light, unobtrusive -->
-      <text x="325" y="30" text-anchor="middle" class="t b1">N = p × q · balanced, p ≈ q ≈ √N</text>
-      <text x="325" y="52" text-anchor="middle" class="t b2">
+      <text x="325" y="30" text-anchor="middle" class="text-15 font-mono font-[750]">
+        N = p × q · balanced, p ≈ q ≈ √N
+      </text>
+      <text x="325" y="52" text-anchor="middle" class="fill-dim text-[12.5px]">
         Spec v3 · SIQS + 1LP · B ≈ L(N)^(1/√2) · |FB| ≈ π(B)/2 + 1 (sign row) · x ∈ [−M, M]
       </text>
 
       <!-- BEAT 0: the target, the guards, the method choice -->
       <g v-if="o0 > 0.01" :opacity="o0">
-        <rect x="70" y="84" width="510" height="104" rx="16" class="card" />
-        <text x="325" y="108" text-anchor="middle" class="t lab">THE TARGET</text>
-        <text x="325" y="152" text-anchor="middle" class="t huge mono">N = p × q</text>
-        <text x="325" y="176" text-anchor="middle" class="t sub">
+        <rect
+          x="70"
+          y="84"
+          width="510"
+          height="104"
+          rx="16"
+          class="fill-panel stroke-line stroke-[1.2]"
+        />
+        <text
+          x="325"
+          y="108"
+          text-anchor="middle"
+          class="fill-faint text-11 font-extrabold tracking-[0.14em]"
+        >
+          THE TARGET
+        </text>
+        <text
+          x="325"
+          y="152"
+          text-anchor="middle"
+          class="font-mono text-[38px] font-extrabold tracking-[-0.02em] tabular-nums"
+        >
+          N = p × q
+        </text>
+        <text x="325" y="176" text-anchor="middle" class="fill-dim text-[12.5px]">
           a balanced semiprime — only ever sieved, never divided
         </text>
         <g v-for="w in WORDS" :key="w">
@@ -420,7 +486,7 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
             :width="310 / WORDS - 4"
             height="14"
             rx="3"
-            class="wd"
+            class="fill-elev-2"
           />
           <rect
             :x="170 + (w - 1) * (310 / WORDS)"
@@ -428,10 +494,15 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
             :width="(310 / WORDS - 4) * ease(wb(0, 0.05, 0.4))"
             height="14"
             rx="3"
-            class="wd on"
+            class="fill-accent"
           />
         </g>
-        <text x="325" y="238" text-anchor="middle" class="t sub mono">
+        <text
+          x="325"
+          y="238"
+          text-anchor="middle"
+          class="fill-dim font-mono text-[12.5px] tabular-nums"
+        >
           ⌈log₂ N⌉ bits = ⌈log₂ N / 64⌉ × 64-bit words
         </text>
         <g v-for="(g, i) in guards" :key="g.t">
@@ -441,71 +512,144 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
             width="118"
             height="52"
             rx="12"
-            class="chip"
-            :class="{ on: g.on }"
+            class="transition-[fill,stroke] duration-300"
+            :class="g.on ? 'fill-accent-soft stroke-accent' : 'fill-elev-2 stroke-line'"
           />
           <text
             :x="70 + i * 131 + 59"
             y="284"
             text-anchor="middle"
-            class="t cb mono"
-            :class="{ dim: !g.on }"
+            class="font-mono text-[12.5px] font-[750] tabular-nums"
+            :class="{ 'fill-faint': !g.on }"
           >
             {{ g.t }}
           </text>
-          <text :x="70 + i * 131 + 59" y="302" text-anchor="middle" class="t cs">
+          <text :x="70 + i * 131 + 59" y="302" text-anchor="middle" class="fill-dim text-[11.5px]">
             {{ ['prime? → stop', 'p < 100 · s² = N ?', 'x ∈ [−M, M]', 'balanced p ≈ q'][i] }}
           </text>
-          <text v-if="i < 3" :x="70 + i * 131 + 125" y="293" text-anchor="middle" class="t arr">
+          <text
+            v-if="i < 3"
+            :x="70 + i * 131 + 125"
+            y="293"
+            text-anchor="middle"
+            class="fill-faint text-20"
+          >
             ›
           </text>
         </g>
         <g :opacity="ease(wb(0, 0.55, 0.95))">
-          <text x="70" y="372" class="t lab">WHICH ALGORITHM?</text>
-          <rect :x="MX(0)" y="384" :width="MX(20) - MX(0) - 2" height="30" rx="8" class="seg" />
+          <text x="70" y="372" class="fill-faint text-11 font-extrabold tracking-[0.14em]">
+            WHICH ALGORITHM?
+          </text>
+          <rect
+            :x="MX(0)"
+            y="384"
+            :width="MX(20) - MX(0) - 2"
+            height="30"
+            rx="8"
+            class="fill-elev-2 stroke-line"
+          />
           <rect
             :x="MX(20)"
             y="384"
             :width="MX(110) - MX(20) - 2"
             height="30"
             rx="8"
-            class="seg qs"
+            class="fill-accent-soft stroke-accent stroke-2"
           />
-          <rect :x="MX(110)" y="384" :width="MX(130) - MX(110)" height="30" rx="8" class="seg" />
-          <text :x="(MX(0) + MX(20)) / 2" y="404" text-anchor="middle" class="t cs">ρ · trial</text>
-          <text :x="(MX(20) + MX(110)) / 2" y="404" text-anchor="middle" class="t cb">
+          <rect
+            :x="MX(110)"
+            y="384"
+            :width="MX(130) - MX(110)"
+            height="30"
+            rx="8"
+            class="fill-elev-2 stroke-line"
+          />
+          <text
+            :x="(MX(0) + MX(20)) / 2"
+            y="404"
+            text-anchor="middle"
+            class="fill-dim text-[11.5px]"
+          >
+            ρ · trial
+          </text>
+          <text
+            :x="(MX(20) + MX(110)) / 2"
+            y="404"
+            text-anchor="middle"
+            class="text-[12.5px] font-[750]"
+          >
             Quadratic Sieve · balanced p ≈ q
           </text>
-          <text :x="(MX(110) + MX(130)) / 2" y="404" text-anchor="middle" class="t cs">NFS</text>
-          <rect :x="MX(0)" y="424" :width="MX(40) - MX(0)" height="12" rx="6" class="ecm" />
-          <text :x="MX(40) + 8" y="434" class="t cs">ECM — only wins when one factor is small</text>
-          <line :x1="MX(65)" :x2="MX(65)" y1="372" y2="446" class="mk" />
-          <circle :cx="MX(65)" cy="372" r="5" class="mkc" />
-          <text :x="MX(65)" y="468" text-anchor="middle" class="t cb mono">
+          <text
+            :x="(MX(110) + MX(130)) / 2"
+            y="404"
+            text-anchor="middle"
+            class="fill-dim text-[11.5px]"
+          >
+            NFS
+          </text>
+          <rect
+            :x="MX(0)"
+            y="424"
+            :width="MX(40) - MX(0)"
+            height="12"
+            rx="6"
+            class="stroke-faint fill-none [stroke-dasharray:4_4]"
+          />
+          <text :x="MX(40) + 8" y="434" class="fill-dim text-[11.5px]">
+            ECM — only wins when one factor is small
+          </text>
+          <line
+            :x1="MX(65)"
+            :x2="MX(65)"
+            y1="372"
+            y2="446"
+            class="stroke-accent stroke-2 [stroke-dasharray:4_3]"
+          />
+          <circle :cx="MX(65)" cy="372" r="5" class="fill-accent" />
+          <text
+            :x="MX(65)"
+            y="468"
+            text-anchor="middle"
+            class="font-mono text-[12.5px] font-[750] tabular-nums"
+          >
             N = p × q, p ≈ q → QS
           </text>
         </g>
       </g>
 
       <!-- BEAT 1+: candidate primes → Legendre filter → matrix header -->
-      <g :opacity="ease(wb(1, 0, 0.3)) * (1 - closeP)">
-        <text :x="GX" y="161" class="t cs">candidates 2, 3, 5, 7, … p_max</text>
-        <rect :x="GX + GW - 190" y="152" width="9" height="9" rx="2" class="tl kept" />
-        <text :x="GX + GW - 176" y="161" class="t cs">(N/p) = +1 keep</text>
-        <rect :x="GX + GW - 86" y="152" width="9" height="9" rx="2" class="tl cut" />
-        <text :x="GX + GW - 72" y="161" class="t cs">−1 drop</text>
+      <g :opacity="ease(wb(1, 0, 0.3)) * (1 - closeP)" class="fill-dim text-[11.5px]">
+        <text :x="GX" y="161">candidates 2, 3, 5, 7, … p_max</text>
+        <rect
+          :x="GX + GW - 190"
+          y="152"
+          width="9"
+          height="9"
+          rx="2"
+          class="fill-accent-soft stroke-accent stroke-[1.2]"
+        />
+        <text :x="GX + GW - 176" y="161">(N/p) = +1 keep</text>
+        <rect
+          :x="GX + GW - 86"
+          y="152"
+          width="9"
+          height="9"
+          rx="2"
+          class="fill-elev-2 stroke-line stroke-[1.2]"
+        />
+        <text :x="GX + GW - 72" y="161">−1 drop</text>
       </g>
       <g v-for="t in tilesV" :key="'t' + t.i" :opacity="t.op">
-        <rect
-          :x="t.x"
-          :y="t.y"
-          :width="t.w"
-          height="34"
-          rx="4"
-          class="tl"
-          :class="[t.cut ? 'cut' : 'kept', t.st]"
-        />
-        <text v-if="t.cut" :x="t.x + t.w / 2" :y="t.y + 21" text-anchor="middle" class="t cs">
+        <rect :x="t.x" :y="t.y" :width="t.w" height="34" rx="4" :class="tileClass(t)" />
+        <text
+          v-if="t.cut"
+          :x="t.x + t.w / 2"
+          :y="t.y + 21"
+          text-anchor="middle"
+          class="fill-dim text-[11.5px]"
+        >
           −
         </text>
         <text
@@ -513,17 +657,26 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
           :x="t.x + t.w / 2"
           :y="t.y + 21"
           text-anchor="middle"
-          class="t cs kp"
+          class="fill-accent text-[11.5px] font-extrabold"
         >
           +
         </text>
       </g>
       <g :opacity="ease(wb(1, 0.74, 1)) * (1 - ease(wb(2, 0, 0.2)))">
-        <rect :x="GX" y="292" :width="GW" height="152" rx="14" class="card" />
-        <text :x="GX + 16" y="318" class="t cb">
+        <rect
+          :x="GX"
+          y="292"
+          :width="GW"
+          height="152"
+          rx="14"
+          class="fill-panel stroke-line stroke-[1.2]"
+        />
+        <text :x="GX + 16" y="318" class="text-[12.5px] font-[750]">
           for every kept prime p — Tonelli–Shanks, once:
         </text>
-        <text :x="GX + 16" y="340" class="t cs mono">x² ≡ N (mod p) → x ≡ ±r (mod p)</text>
+        <text :x="GX + 16" y="340" class="fill-dim font-mono text-[11.5px] tabular-nums">
+          x² ≡ N (mod p) → x ≡ ±r (mod p)
+        </text>
         <g v-for="s in 20" :key="'sq' + s">
           <rect
             :x="GX + 4 + (s - 1) * 20"
@@ -531,31 +684,35 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
             width="16"
             height="16"
             rx="3"
-            class="sq"
-            :class="{ r1: (s - 1) % 5 === 1, r2: (s - 1) % 5 === 3 }"
+            :class="
+              (s - 1) % 5 === 1
+                ? 'fill-accent stroke-accent'
+                : (s - 1) % 5 === 3
+                  ? 'fill-c3 stroke-c3'
+                  : 'fill-elev-2 stroke-line-soft'
+            "
           />
         </g>
-        <text :x="GX + 16" y="396" class="t cs r1t">r₁, r₁ + p, r₁ + 2p, …</text>
-        <text :x="GX + 16" y="414" class="t cs r2t">r₂ = p − r₁, r₂ + p, …</text>
-        <text :x="GX + GW - 16" y="414" text-anchor="end" class="t cs">
+        <text :x="GX + 16" y="396" class="fill-accent text-[11.5px]">r₁, r₁ + p, r₁ + 2p, …</text>
+        <text :x="GX + 16" y="414" class="fill-c3 text-[11.5px]">r₂ = p − r₁, r₂ + p, …</text>
+        <text :x="GX + GW - 16" y="414" text-anchor="end" class="fill-dim text-[11.5px]">
           the sieve only visits these
         </text>
       </g>
 
       <!-- column / row names -->
-      <g :opacity="colLabOp">
-        <text :x="GX + cw * 0.5" y="164" text-anchor="middle" class="t cn">p₁</text>
-        <text :x="GX + cw * 1.5" y="164" text-anchor="middle" class="t cn">p₂</text>
-        <text :x="GX + cw * 2.5" y="164" text-anchor="middle" class="t cn">p₃</text>
-        <text :x="GX + GW / 2" y="164" text-anchor="middle" class="t cn">…</text>
-        <text :x="GX + GW - cw * 0.5" y="164" text-anchor="middle" class="t cn">p_B</text>
+      <g :opacity="colLabOp" class="fill-dim text-[12.5px] font-[650]">
+        <text :x="GX + cw * 0.5" y="164" text-anchor="middle">p₁</text>
+        <text :x="GX + cw * 1.5" y="164" text-anchor="middle">p₂</text>
+        <text :x="GX + cw * 2.5" y="164" text-anchor="middle">p₃</text>
+        <text :x="GX + GW / 2" y="164" text-anchor="middle">…</text>
+        <text :x="GX + GW - cw * 0.5" y="164" text-anchor="middle">p_B</text>
         <text
           v-for="r in rowLabs"
           :key="'rl' + r.i"
           :x="GX - 12"
           :y="r.y"
           text-anchor="end"
-          class="t cn"
           :opacity="r.op"
         >
           {{ r.txt }}
@@ -564,7 +721,6 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
           :x="GX - 12"
           :y="GY + GH / 2 + 4"
           text-anchor="end"
-          class="t cn"
           :opacity="rowRev(Math.floor(NR / 2))"
         >
           ⋮
@@ -580,7 +736,7 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
           :width="GW + 8"
           :height="(GH + 8) * clamp01(revealRows / NR)"
           rx="8"
-          class="frame"
+          class="stroke-accent fill-none stroke-2"
         />
         <g v-for="c in cells" :key="c.k" :opacity="c.op">
           <rect
@@ -589,8 +745,8 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
             :width="cw - 2"
             :height="ch - 2"
             rx="3"
-            class="gc"
-            :class="{ cur: c.a }"
+            class="fill-elev-2 stroke-1"
+            :class="c.a ? 'stroke-accent' : 'stroke-line-soft'"
           />
           <rect
             v-if="c.v > 0.02"
@@ -599,12 +755,12 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
             :width="cw - 2"
             :height="ch - 2"
             rx="3"
-            class="gv"
+            class="fill-accent"
             :opacity="c.v"
           />
         </g>
         <g v-for="p in partialRows" :key="'pr' + p.y">
-          <circle :cx="GX - 4" :cy="p.y + ch / 2" r="3.5" class="lp" />
+          <circle :cx="GX - 4" :cy="p.y + ch / 2" r="3.5" class="fill-xfail" />
         </g>
         <rect
           v-if="landRow && landRow.op > 0.01"
@@ -613,12 +769,19 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
           :width="GW + 4"
           :height="ch"
           rx="5"
-          class="land"
+          class="fill-accent-soft stroke-accent stroke-2"
           :opacity="landRow.op"
         />
         <!-- GF(2) elimination cues -->
         <g v-if="elim" :opacity="elim.op">
-          <rect :x="elim.colX" :y="GY - 4" :width="cw" :height="GH + 8" rx="4" class="ecol" />
+          <rect
+            :x="elim.colX"
+            :y="GY - 4"
+            :width="cw"
+            :height="GH + 8"
+            rx="4"
+            class="stroke-accent fill-[color-mix(in_srgb,var(--color-accent)_12%,transparent)] stroke-2"
+          />
           <rect
             v-if="elim.isPiv"
             :x="GX - 2"
@@ -626,10 +789,17 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
             :width="GW + 4"
             :height="ch"
             rx="4"
-            class="piv"
+            class="fill-accent-soft stroke-accent stroke-[2.5]"
           />
           <g v-if="elim.swap">
-            <rect :x="GX - 2" :y="elim.swap.yb" :width="GW + 4" :height="ch" rx="4" class="swp" />
+            <rect
+              :x="GX - 2"
+              :y="elim.swap.yb"
+              :width="GW + 4"
+              :height="ch"
+              rx="4"
+              class="fill-xfail-bg stroke-c3 stroke-[2.5]"
+            />
             <path
               :d="
                 'M' +
@@ -649,50 +819,83 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
                 ' ' +
                 elim.swap.b
               "
-              class="swpl"
+              class="stroke-c3 fill-none stroke-3"
             />
-            <text :x="GX + GW + 30" :y="(elim.swap.a + elim.swap.b) / 2 + 5" class="t cb swc">
+            <text
+              :x="GX + GW + 30"
+              :y="(elim.swap.a + elim.swap.b) / 2 + 5"
+              class="fill-c3 text-16 font-[750]"
+            >
               ⇅
             </text>
           </g>
           <g v-for="x in elim.xors" :key="'x' + x.y">
-            <rect :x="GX - 2" :y="x.yt" :width="GW + 4" :height="ch" rx="4" class="xr" />
-            <path :d="x.d" class="xl" />
-            <text :x="GX + GW + 24" :y="x.y + 5" class="t cb xc">⊕</text>
+            <rect
+              :x="GX - 2"
+              :y="x.yt"
+              :width="GW + 4"
+              :height="ch"
+              rx="4"
+              class="stroke-accent fill-none stroke-2 [stroke-dasharray:5_3]"
+            />
+            <path :d="x.d" class="stroke-accent fill-none stroke-[2.2]" />
+            <text :x="GX + GW + 24" :y="x.y + 5" class="fill-accent text-15 font-[750]">⊕</text>
           </g>
           <text
             :x="elim.colX + cw / 2"
             :y="GY - 56"
             text-anchor="middle"
-            class="t cs"
-            :class="elim.isPiv ? 'pv' : 'fr'"
+            class="text-[11.5px] font-extrabold"
+            :class="elim.isPiv ? 'fill-pass' : 'fill-xfail'"
           >
             {{ elim.isPiv ? 'pivot' : 'free' }}
           </text>
         </g>
       </g>
-      <g :opacity="ease(wb(2, 0.55, 0.85)) * (1 - ease(wb(3, 0, 0.1)))">
-        <path :d="'M' + (GX + GW + 12) + ' ' + GY + ' h8 v' + GH + ' h-8'" class="brace" />
+      <g
+        :opacity="ease(wb(2, 0.55, 0.85)) * (1 - ease(wb(3, 0, 0.1)))"
+        class="fill-dim text-[11.5px]"
+      >
+        <path
+          :d="'M' + (GX + GW + 12) + ' ' + GY + ' h8 v' + GH + ' h-8'"
+          class="stroke-faint fill-none stroke-[1.5]"
+        />
         <text
           :x="GX + GW + 40"
           :y="GY + GH / 2"
           text-anchor="middle"
-          class="t cs"
           :transform="'rotate(90 ' + (GX + GW + 40) + ' ' + (GY + GH / 2) + ')'"
         >
           M = |FB| + k rows
         </text>
-        <text :x="GX + GW / 2" :y="GY + GH + 26" text-anchor="middle" class="t cs">
+        <text :x="GX + GW / 2" :y="GY + GH + 26" text-anchor="middle">
           |FB| columns — one per kept prime
         </text>
-        <text :x="GX + GW / 2" :y="GY + GH + 46" text-anchor="middle" class="t cs mono">
+        <text
+          :x="GX + GW / 2"
+          :y="GY + GH + 46"
+          text-anchor="middle"
+          class="font-mono tabular-nums"
+        >
           |FB| × M cells · 1 bit each
         </text>
       </g>
       <g v-if="nullP > 0" :opacity="mat5">
         <g v-for="v in vChips" :key="'v' + v.k" :opacity="v.op">
-          <rect :x="v.x - 28" :y="GY + GH + 14" width="56" height="26" rx="13" class="vch" />
-          <text :x="v.x" :y="GY + GH + 32" text-anchor="middle" class="t cb vt">
+          <rect
+            :x="v.x - 28"
+            :y="GY + GH + 14"
+            width="56"
+            height="26"
+            rx="13"
+            class="fill-pass-bg stroke-pass stroke-[1.5]"
+          />
+          <text
+            :x="v.x"
+            :y="GY + GH + 32"
+            text-anchor="middle"
+            class="fill-pass text-[12.5px] font-[750]"
+          >
             v{{ '₁₂₃₄₅₆₇₈'[v.k] }}
           </text>
         </g>
@@ -700,18 +903,41 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
 
       <!-- BEAT 5: recipe check, amber until a non-trivial split -->
       <g v-if="beat === 5" :opacity="ease(wb(5, 0.03, 0.12)) * (1 - 0.5 * finaleP)">
-        <rect x="60" y="120" width="530" height="380" rx="18" class="card big" />
-        <text x="84" y="158" class="t cb ac">
+        <rect
+          x="60"
+          y="120"
+          width="530"
+          height="380"
+          rx="18"
+          class="fill-elev stroke-line stroke-[1.5]"
+        />
+        <text x="84" y="158" class="fill-accent text-[12.5px] font-[750]">
           recipe v{{ '₁₂₃₄₅'[curT] }} of k — null-space vector → rows XOR to zero
         </text>
-        <text x="84" y="206" class="t ln mono">X = ∏ xᵢ (mod N)</text>
-        <text x="84" y="240" class="t ln mono">Y = ∏ pⱼ^(eⱼ / 2) (mod N)</text>
-        <text x="84" y="274" class="t ln mono">X² ≡ Y² (mod N)</text>
-        <text x="84" y="300" class="t cs">
+        <g class="font-mono text-[17px] tabular-nums">
+          <text x="84" y="206">X = ∏ xᵢ (mod N)</text>
+          <text x="84" y="240">Y = ∏ pⱼ^(eⱼ / 2) (mod N)</text>
+          <text x="84" y="274">X² ≡ Y² (mod N)</text>
+        </g>
+        <text x="84" y="300" class="fill-dim text-[11.5px]">
           products reduced mod N at every step — never larger than N
         </text>
-        <rect x="84" y="322" width="482" height="54" rx="14" class="verd" />
-        <text x="325" y="356" text-anchor="middle" class="t vtxt mono">{{ verdict }}</text>
+        <rect
+          x="84"
+          y="322"
+          width="482"
+          height="54"
+          rx="14"
+          class="fill-(--ck-bg) stroke-(--ck) stroke-2 transition-[fill,stroke] duration-250"
+        />
+        <text
+          x="325"
+          y="356"
+          text-anchor="middle"
+          class="text-15 fill-(--ck-fg) font-mono font-[750] tabular-nums"
+        >
+          {{ verdict }}
+        </text>
         <g v-for="t in NVL" :key="'nv' + t">
           <rect
             :x="84 + t * 98"
@@ -719,28 +945,38 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
             width="88"
             height="34"
             rx="17"
-            class="nv"
-            :class="nvStat(t)"
+            :class="nvRectClass(nvStat(t))"
           />
           <text
             :x="84 + t * 98 + 44"
             y="430"
             text-anchor="middle"
-            class="t cb nvt"
-            :class="nvStat(t)"
+            class="text-[12.5px] font-[750]"
+            :class="{ 'fill-white': nvStat(t) === 'win' }"
           >
             v{{ '₁₂₃₄₅'[t] }}
           </text>
         </g>
-        <text x="84" y="470" class="t cs">
+        <text x="84" y="470" class="fill-dim text-[11.5px]">
           amber = trivial split (gcd is 1 or N) · green = first non-trivial gcd(X − Y, N)
         </text>
       </g>
     </svg>
 
     <!-- hit flight: sidebar scanner → matrix row -->
-    <svg v-if="flight" class="ov2" :width="sw" :height="sh">
-      <path :d="flight.d" fill="none" class="fl" :class="flight.kind" :opacity="flight.on * 0.5" />
+    <svg
+      v-if="flight"
+      class="fill-fg pointer-events-none absolute top-0 left-0 z-8 overflow-visible"
+      :width="sw"
+      :height="sh"
+    >
+      <path
+        :d="flight.d"
+        fill="none"
+        class="stroke-2 [stroke-dasharray:3_6]"
+        :class="flightStroke[flight.kind] ?? 'stroke-accent'"
+        :opacity="flight.on * 0.5"
+      />
       <g :opacity="flight.on">
         <rect
           v-for="tr in flight.trail"
@@ -750,8 +986,7 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
           width="16"
           height="16"
           rx="4"
-          class="fch"
-          :class="flight.kind"
+          :class="flightFill[flight.kind] ?? 'fill-accent'"
           :opacity="0.85 - tr.k * 0.22"
         />
         <rect
@@ -760,10 +995,15 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
           width="60"
           height="24"
           rx="12"
-          class="fpill"
-          :class="flight.kind"
+          class="fill-elev stroke-2"
+          :class="flightStroke[flight.kind] ?? 'stroke-accent'"
         />
-        <text :x="flight.head.x" :y="flight.head.y + 4.5" text-anchor="middle" class="t cb fpt">
+        <text
+          :x="flight.head.x"
+          :y="flight.head.y + 4.5"
+          text-anchor="middle"
+          class="text-11 font-[750]"
+        >
           {{ flight.kind === 'smooth' ? 'x · exps' : flight.kind }}
         </text>
       </g>
@@ -771,51 +1011,80 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
 
     <!-- SIDEBAR -->
     <aside
-      class="side"
-      :class="{ narrow: !wide }"
+      class="absolute z-5 overflow-hidden bg-[color-mix(in_srgb,var(--color-elev-2)_55%,transparent)]"
+      :class="
+        wide
+          ? 'border-line-soft top-0 bottom-0 border-l px-18 pt-18 pb-16'
+          : 'border-line-soft right-0 bottom-0 left-0 w-auto border-t px-14 py-10'
+      "
       :style="wide ? { left: regW + 'px', width: SIDE + 'px' } : { height: PNH + 'px' }"
     >
-      <Transition name="pf" mode="out-in">
-        <div :key="beat" class="pbody">
+      <Transition
+        mode="out-in"
+        enter-active-class="transition-opacity duration-160 ease-in-out motion-reduce:transition-none"
+        leave-active-class="transition-opacity duration-160 ease-in-out motion-reduce:transition-none"
+        enter-from-class="opacity-0"
+        leave-to-class="opacity-0"
+      >
+        <div :key="beat" class="flex flex-col gap-11">
           <template v-if="beat === 0">
-            <div class="pt">Guards &amp; method</div>
-            <ul class="gl">
-              <li v-for="g in guards" :key="g.t" :class="{ on: g.on }">
-                <i>{{ g.on ? '✓' : '·' }}</i>
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              Guards &amp; method
+            </div>
+            <ul
+              class="**:[b]:text-13 **:[b]:text-fg **:[span]:text-12 **:[span]:text-dim m-0 flex list-none flex-col gap-6 p-0 *:flex *:items-start *:gap-9 *:transition-opacity *:duration-250 **:[b]:block **:[span]:leading-[1.4]"
+            >
+              <li v-for="g in guards" :key="g.t" :class="g.on ? 'opacity-100' : 'opacity-50'">
+                <i
+                  class="text-12 grid size-20 flex-none place-items-center rounded-full not-italic"
+                  :class="g.on ? 'bg-pass text-white' : 'bg-elev-2 text-faint'"
+                  >{{ g.on ? '✓' : '·' }}</i
+                >
                 <div>
                   <b>{{ g.t }}</b
                   ><span>{{ g.s }}</span>
                 </div>
               </li>
             </ul>
-            <div class="alg">
+            <div :class="callout">
               <b>Method by size</b>
-              <div v-for="x in methods" :key="x.n" class="mrow" :class="{ hl: x.hl }">
-                <em>{{ x.n }}</em
+              <div
+                v-for="x in methods"
+                :key="x.n"
+                class="flex items-baseline gap-8 rounded-[7px] px-6 py-1"
+                :class="{ 'bg-accent-soft outline-accent outline-1': x.hl }"
+              >
+                <em class="text-fg w-66 font-bold not-italic">{{ x.n }}</em
                 ><span v-html="x.s"></span>
               </div>
             </div>
           </template>
 
           <template v-else-if="beat === 1">
-            <div class="pt">Factor base</div>
-            <div class="pcards">
-              <div class="pc hl">
-                <span>smoothness bound</span><b class="mono">B ≈ L(N)<sup>1/√2</sup></b>
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              Factor base
+            </div>
+            <div
+              class="**:[span]:text-12 **:[span]:text-dim grid grid-cols-2 gap-8 *:flex *:min-w-0 *:flex-col *:gap-3 *:rounded-[12px] *:border *:px-12 *:py-8 **:[b]:font-mono **:[b]:text-[21px] **:[b]:tabular-nums **:[span]:leading-[1.25]"
+            >
+              <div class="border-accent bg-accent-soft">
+                <span>smoothness bound</span><b class="text-fg">B ≈ L(N)<sup>1/√2</sup></b>
               </div>
-              <div class="pc ok">
-                <span>kept: (N/p) = +1</span><b class="mono">|FB| ≈ π(B)/2</b>
+              <div class="border-line bg-panel">
+                <span>kept: (N/p) = +1</span><b class="text-pass">|FB| ≈ π(B)/2</b>
               </div>
             </div>
-            <div class="pp mono">L(N) = e^√(ln N · ln ln N)</div>
-            <div class="alg">
+            <div class="text-dim m-0 font-mono text-[12.5px] leading-normal tabular-nums">
+              L(N) = e^√(ln N · ln ln N)
+            </div>
+            <div :class="callout">
               <b>Legendre / Euler</b
               ><span
                 >(N/p) ≡ N^((p−1)/2) mod p. +1 keep, −1 drop — half the primes can never divide x² −
                 N.</span
               >
             </div>
-            <div class="alg">
+            <div :class="callout">
               <b>Tonelli–Shanks</b
               ><span
                 >solves r² ≡ N (mod p) once per prime: roots r₁, r₂ = p − r₁ in O(log² p). Sieving
@@ -825,22 +1094,35 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
           </template>
 
           <template v-else-if="beat === 2">
-            <div class="pt">Interval &amp; polynomials</div>
-            <svg class="plot" viewBox="0 0 300 112">
-              <line x1="10" y1="92" x2="292" y2="92" class="ax" />
-              <line x1="10" y1="8" x2="10" y2="92" class="ax" />
-              <path :d="rising" class="pl1" :opacity="polyOp" />
-              <path :d="saw" class="pl2" :opacity="polyOp" />
-              <text x="16" y="20" class="t cs">x² − N: grows with x</text>
-              <text x="14" y="107" class="t cs ac">
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              Interval &amp; polynomials
+            </div>
+            <svg
+              class="border-line bg-panel fill-fg w-full rounded-[12px] border"
+              viewBox="0 0 300 112"
+            >
+              <g class="stroke-line stroke-[1.5]">
+                <line x1="10" y1="92" x2="292" y2="92" />
+                <line x1="10" y1="8" x2="10" y2="92" />
+              </g>
+              <path
+                :d="rising"
+                class="stroke-faint fill-none stroke-2 [stroke-dasharray:5_4]"
+                :opacity="polyOp"
+              />
+              <path :d="saw" class="stroke-accent fill-none stroke-[2.4]" :opacity="polyOp" />
+              <text x="16" y="20" class="fill-dim text-[11.5px]">x² − N: grows with x</text>
+              <text x="14" y="107" class="fill-accent text-[11.5px]">
                 (ax + b)² − N: switch per block → stays small
               </text>
             </svg>
-            <div class="pcards">
-              <div class="pc"><span>sieve window</span><b class="mono">x ∈ [−M, M]</b></div>
-              <div class="pc"><span>L1 blocks</span><b class="mono">2M / 32 KiB</b></div>
+            <div
+              class="*:border-line *:bg-panel **:[b]:text-fg **:[span]:text-12 **:[span]:text-dim grid grid-cols-2 gap-8 *:flex *:min-w-0 *:flex-col *:gap-3 *:rounded-[12px] *:border *:px-12 *:py-8 **:[b]:font-mono **:[b]:text-[21px] **:[b]:tabular-nums **:[span]:leading-[1.25]"
+            >
+              <div><span>sieve window</span><b>x ∈ [−M, M]</b></div>
+              <div><span>L1 blocks</span><b>2M / 32 KiB</b></div>
             </div>
-            <div class="alg">
+            <div :class="callout">
               <b>SIQS · Spec v3</b
               ><span
                 >many centered polynomials Q_poly(x) = A·x² + 2·B·x + C over x ∈ [−M, M], A a
@@ -852,19 +1134,34 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
           </template>
 
           <template v-else-if="beat === 3">
-            <div class="pt">Sieve scanner</div>
-            <div class="pcards">
-              <div class="pc hl">
-                <span>rows filled</span><b class="mono">{{ found }} / {{ NR }}</b>
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              Sieve scanner
+            </div>
+            <div
+              class="**:[span]:text-12 **:[span]:text-dim grid grid-cols-2 gap-8 *:flex *:min-w-0 *:flex-col *:gap-3 *:rounded-[12px] *:border *:px-12 *:py-8 **:[b]:font-mono **:[b]:text-[21px] **:[b]:tabular-nums **:[span]:leading-[1.25]"
+            >
+              <div class="border-accent bg-accent-soft">
+                <span>rows filled</span><b class="text-fg">{{ found }} / {{ NR }}</b>
               </div>
-              <div class="pc">
-                <span>relation kind</span><b class="mono" :class="'k' + kindNow">{{ kindNow }}</b>
+              <div class="border-line bg-panel">
+                <span>relation kind</span
+                ><b :class="kindColor[kindNow] ?? 'text-fg'">{{ kindNow }}</b>
               </div>
             </div>
-            <div class="scan">
-              <div class="scan-h"><b>Block · log p added</b><span>threshold ≈ log Q(x)</span></div>
-              <svg class="sbars" viewBox="0 0 300 84">
-                <line x1="2" x2="298" y1="26" y2="26" class="thr" />
+            <div
+              class="border-line bg-panel flex flex-col gap-5 rounded-[12px] border px-10 pt-9 pb-10"
+            >
+              <div class="text-12 text-dim flex items-baseline justify-between">
+                <b class="text-fg">Block · log p added</b><span>threshold ≈ log Q(x)</span>
+              </div>
+              <svg class="w-full" viewBox="0 0 300 84">
+                <line
+                  x1="2"
+                  x2="298"
+                  y1="26"
+                  y2="26"
+                  class="stroke-xfail stroke-[1.2] [stroke-dasharray:4_3]"
+                />
                 <g v-for="b in scan.bars" :key="'b' + b.c">
                   <rect
                     :x="3 + b.c * 11.3"
@@ -872,8 +1169,15 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
                     width="9.2"
                     :height="b.h"
                     rx="1.5"
-                    class="sb"
-                    :class="[b.hit && scan.done ? 'hit ' + kindNow : '', { dim: b.dim }]"
+                    :class="
+                      b.hit && scan.done
+                        ? kindNow === '1LP'
+                          ? 'fill-xfail opacity-100'
+                          : 'fill-accent opacity-100'
+                        : b.dim
+                          ? 'fill-faint opacity-30'
+                          : 'fill-accent opacity-55'
+                    "
                   />
                 </g>
                 <rect
@@ -885,12 +1189,14 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
                   fill="none"
                 />
               </svg>
-              <div class="srow mono">
+              <div class="text-dim flex justify-between font-mono text-[12.5px] tabular-nums">
                 <span>{{ scan.done ? 'hit → r' + (ir + 1) : 'scanning…' }}</span
-                ><em :class="'k' + kindNow">{{ scan.done ? kindNow : '' }}</em>
+                ><em class="font-extrabold not-italic" :class="kindColor[kindNow]">{{
+                  scan.done ? kindNow : ''
+                }}</em>
               </div>
             </div>
-            <div class="alg">
+            <div :class="callout">
               <b>Byte log-sieve · Spec v3</b
               ><span
                 >uint8 accumulator (4× denser in cache), LOG_SCALE = 2 (→ 1 at log₂(q_ref) ≥ 115);
@@ -898,36 +1204,55 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
                 Only positions at or above the threshold are verified exactly.</span
               >
             </div>
-            <div class="alg">
+            <div :class="callout">
               <b>Large-prime variations</b
               ><span
-                ><i class="d k1LP"></i> 1LP (Spec v3, built): two partials sharing a large prime c ≤
-                min(B², 30·B) merge into one row · <i class="d k2LP"></i> 2LP cycles (Phase 5, not
-                built yet).</span
+                ><i class="bg-xfail mr-3 inline-block size-9 rounded-[3px]"></i> 1LP (Spec v3,
+                built): two partials sharing a large prime c ≤ min(B², 30·B) merge into one row ·
+                <i class="bg-c3 mr-3 inline-block size-9 rounded-[3px]"></i> 2LP cycles (Phase 5,
+                not built yet).</span
               >
             </div>
           </template>
 
           <template v-else-if="beat === 4">
-            <div class="pt">GF(2) elimination</div>
-            <div class="alg" :style="{ opacity: 0.55 + 0.45 * (1 - sparseP) }">
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              GF(2) elimination
+            </div>
+            <div :class="callout" :style="{ opacity: 0.55 + 0.45 * (1 - sparseP) }">
               <b>Bit-packed rows</b>
-              <div class="xw mono">
-                <em>a</em
-                ><span v-for="(w, wi) in xa" :key="'a' + wi" class="wdw"
-                  ><i v-for="(bit, bi) in w" :key="bi" :class="{ on: bit }"></i
+              <div class="text-11 flex items-center gap-6 font-mono tabular-nums">
+                <em class="text-faint w-30 not-italic">a</em
+                ><span
+                  v-for="(w, wi) in xa"
+                  :key="'a' + wi"
+                  class="border-line flex gap-1 rounded-[5px] border p-2 *:h-11 *:w-7 *:rounded-[1px]"
+                  ><i v-for="(bit, bi) in w" :key="bi" :class="bit ? 'bg-accent' : 'bg-elev-2'"></i
                 ></span>
               </div>
-              <div class="xw mono">
-                <em>b</em
-                ><span v-for="(w, wi) in xb" :key="'b' + wi" class="wdw"
-                  ><i v-for="(bit, bi) in w" :key="bi" :class="{ on: bit }"></i
+              <div class="text-11 flex items-center gap-6 font-mono tabular-nums">
+                <em class="text-faint w-30 not-italic">b</em
+                ><span
+                  v-for="(w, wi) in xb"
+                  :key="'b' + wi"
+                  class="border-line flex gap-1 rounded-[5px] border p-2 *:h-11 *:w-7 *:rounded-[1px]"
+                  ><i v-for="(bit, bi) in w" :key="bi" :class="bit ? 'bg-accent' : 'bg-elev-2'"></i
                 ></span>
               </div>
-              <div class="xw mono res" :style="{ opacity: xorP }">
-                <em>a⊕b</em
-                ><span v-for="(w, wi) in xa" :key="'c' + wi" class="wdw"
-                  ><i v-for="(bit, bi) in w" :key="bi" :class="{ on: bit !== xb[wi][bi] }"></i
+              <div
+                class="text-11 flex items-center gap-6 font-mono tabular-nums"
+                :style="{ opacity: xorP }"
+              >
+                <em class="text-faint w-30 not-italic">a⊕b</em
+                ><span
+                  v-for="(w, wi) in xa"
+                  :key="'c' + wi"
+                  class="border-line flex gap-1 rounded-[5px] border p-2 *:h-11 *:w-7 *:rounded-[1px]"
+                  ><i
+                    v-for="(bit, bi) in w"
+                    :key="bi"
+                    :class="bit !== xb[wi][bi] ? 'bg-c3' : 'bg-elev-2'"
+                  ></i
                 ></span>
               </div>
               <span
@@ -935,32 +1260,43 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
                 XOR clears 64 columns at once.</span
               >
             </div>
-            <div class="alg" :style="{ opacity: 0.45 + 0.55 * sparseP }">
+            <div :class="callout" :style="{ opacity: 0.45 + 0.55 * sparseP }">
               <b>Dense vs sparse</b>
-              <div class="cmp">
-                <em>Gauss B³/64</em><i class="bar d" style="width: 260px"></i
-                ><span class="mono">O(B³)</span>
+              <div class="flex items-center gap-6 text-[11.5px]">
+                <em class="w-84 flex-none not-italic">Gauss B³/64</em
+                ><i class="bg-faint inline-block h-11 rounded-[5px]" style="width: 260px"></i
+                ><span class="font-mono tabular-nums">O(B³)</span>
               </div>
-              <div class="cmp">
-                <em>Lanczos w·B²</em><i class="bar s" style="width: 70px"></i
-                ><span class="mono">O(B²)</span>
+              <div class="flex items-center gap-6 text-[11.5px]">
+                <em class="w-84 flex-none not-italic">Lanczos w·B²</em
+                ><i class="bg-pass inline-block h-11 rounded-[5px]" style="width: 70px"></i
+                ><span class="font-mono tabular-nums">O(B²)</span>
               </div>
               <span
                 >Phase 5, not built yet: Structured Gauss dropping singleton columns &amp; cliques,
                 then sparse Block Lanczos / Wiedemann.</span
               >
             </div>
-            <div class="pcards">
-              <div class="pc ok"><span>pivot columns</span><b class="mono">rank</b></div>
-              <div class="pc warn"><span>free columns</span><b class="mono">≥ k</b></div>
+            <div
+              class="*:border-line *:bg-panel **:[span]:text-12 **:[span]:text-dim grid grid-cols-2 gap-8 *:flex *:min-w-0 *:flex-col *:gap-3 *:rounded-[12px] *:border *:px-12 *:py-8 **:[b]:font-mono **:[b]:text-[21px] **:[b]:tabular-nums **:[span]:leading-[1.25]"
+            >
+              <div><span>pivot columns</span><b class="text-pass">rank</b></div>
+              <div><span>free columns</span><b class="text-xfail">≥ k</b></div>
             </div>
           </template>
 
           <template v-else>
-            <div class="pt">Dependency checks</div>
-            <div class="chks">
-              <div v-for="t in NVL" :key="'c' + t" class="tk" :class="nvStat(t)">
-                <b class="mono">v{{ '₁₂₃₄₅'[t] }}</b
+            <div class="text-faint text-[12.5px] font-extrabold tracking-[0.12em] uppercase">
+              Dependency checks
+            </div>
+            <div class="flex flex-col gap-6">
+              <div
+                v-for="t in NVL"
+                :key="'c' + t"
+                class="**:[b]:text-15 **:[em]:text-dim flex items-baseline justify-between rounded-[10px] border px-12 py-6 text-[12.5px] **:[b]:font-mono **:[b]:tabular-nums **:[em]:not-italic"
+                :class="tkClass(nvStat(t))"
+              >
+                <b>v{{ '₁₂₃₄₅'[t] }}</b
                 ><em>{{
                   t < curT
                     ? 'X ≡ ±Y · trivial'
@@ -972,14 +1308,14 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
                 }}</em>
               </div>
             </div>
-            <div class="alg">
+            <div :class="callout">
               <b>Modular products</b
               ><span
                 >X = ∏ (A·x + B) and Y = (∏ cofactors) · ∏ p^(Σe/2) are accumulated mod N with each
                 language's big-integer arithmetic, so values never exceed N.</span
               >
             </div>
-            <div class="alg">
+            <div :class="callout">
               <b>gcd(X − Y, N)</b
               ><span
                 >Euclid / Lehmer in O(log N) steps — microseconds. Odds all k recipes are trivial ≈
@@ -992,16 +1328,24 @@ const found = computed(() => Math.min(NR, Math.floor(fillF.value + 0.2)));
     </aside>
 
     <div
-      class="finale"
+      class="absolute inset-0 z-9 flex flex-col items-center justify-center gap-12 bg-[color-mix(in_srgb,var(--color-elev)_88%,transparent)] backdrop-blur-[3px]"
       :style="{
         opacity: finaleP,
         transform: 'scale(' + lerp(0.94, 1, finaleP) + ')',
         pointerEvents: finaleP > 0.6 ? 'auto' : 'none',
       }"
     >
-      <div class="flab">first non-trivial split · stop</div>
-      <div class="feq mono"><b>p</b> × <b>q</b> = N</div>
-      <div class="fsub mono">gcd(X − Y, N) = p · q = N / p</div>
+      <div class="text-14 text-pass font-extrabold tracking-[0.16em] uppercase">
+        first non-trivial split · stop
+      </div>
+      <div
+        class="font-mono text-[clamp(30px,5vw,62px)] font-extrabold tracking-[-0.02em] tabular-nums"
+      >
+        <b class="text-pass">p</b> × <b class="text-pass">q</b> = N
+      </div>
+      <div class="text-16 text-dim px-20 text-center font-mono tabular-nums">
+        gcd(X − Y, N) = p · q = N / p
+      </div>
     </div>
   </div>
 </template>

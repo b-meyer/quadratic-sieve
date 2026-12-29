@@ -19,18 +19,19 @@ function label(r: Run): string {
 </script>
 
 <template>
-  <div class="card">
-    <div class="row">
+  <div>
+    <div class="flex flex-wrap items-center gap-12">
       <div>
-        <div class="label">Run</div>
-        <h1 style="font-size: 20px; margin-top: 2px">QSP Metrics Dashboard</h1>
+        <div class="text-12 text-faint font-semibold tracking-[0.06em] uppercase">Run</div>
       </div>
-      <div class="spacer"></div>
-      <div v-if="runs.length" class="controls">
-        <span class="label" style="align-self: center">Snapshot</span>
+      <div class="flex-auto"></div>
+      <div v-if="runs.length" class="flex flex-wrap items-center gap-8">
+        <span class="text-12 text-faint self-center font-semibold tracking-[0.06em] uppercase"
+          >Snapshot</span
+        >
         <select
           :value="selectedId ?? ''"
-          style="min-width: 320px"
+          class="min-w-320"
           @change="emit('select', ($event.target as HTMLSelectElement).value)"
         >
           <option v-for="r in ordered" :key="r.id" :value="r.id">{{ label(r) }}</option>
@@ -38,32 +39,32 @@ function label(r: Run): string {
       </div>
     </div>
 
-    <div v-if="current" class="row" style="margin-top: 16px; gap: 20px">
+    <div v-if="current" class="mt-16 flex flex-wrap items-center gap-20">
       <div>
-        <div class="label">Commit</div>
-        <div class="mono">{{ shortCommit(current.git_commit) }}</div>
+        <div class="text-12 text-faint font-semibold tracking-[0.06em] uppercase">Commit</div>
+        <div class="font-mono">{{ shortCommit(current.git_commit) }}</div>
       </div>
-      <div style="max-width: 360px">
-        <div class="label">Subject</div>
-        <div class="mono" style="font-size: 12px; color: var(--text-dim)">
+      <div class="max-w-360">
+        <div class="text-12 text-faint font-semibold tracking-[0.06em] uppercase">Subject</div>
+        <div class="text-12 text-dim font-mono">
           {{ current.git_subject ?? '—' }}
         </div>
       </div>
       <div>
-        <div class="label">Spec</div>
-        <div class="mono">v{{ current.spec_version ?? '?' }}</div>
+        <div class="text-12 text-faint font-semibold tracking-[0.06em] uppercase">Spec</div>
+        <div class="font-mono">v{{ current.spec_version ?? '?' }}</div>
       </div>
       <div>
-        <div class="label">Tier</div>
-        <div class="mono">{{ current.tier }}</div>
+        <div class="text-12 text-faint font-semibold tracking-[0.06em] uppercase">Tier</div>
+        <div class="font-mono">{{ current.tier }}</div>
       </div>
       <div>
-        <div class="label">Languages</div>
-        <div class="mono">{{ langNames(current).map(langLabel).join(', ') || '—' }}</div>
+        <div class="text-12 text-faint font-semibold tracking-[0.06em] uppercase">Languages</div>
+        <div class="font-mono">{{ langNames(current).map(langLabel).join(', ') || '—' }}</div>
       </div>
-      <div style="max-width: 320px">
-        <div class="label">Machine</div>
-        <div class="mono" style="font-size: 12px; color: var(--text-dim)">
+      <div class="max-w-320">
+        <div class="text-12 text-faint font-semibold tracking-[0.06em] uppercase">Machine</div>
+        <div class="text-12 text-dim font-mono">
           {{ current.machine.cpu ?? current.machine.os }} · {{ current.machine.arch }}
         </div>
       </div>
