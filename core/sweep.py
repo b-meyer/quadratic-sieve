@@ -65,6 +65,23 @@ Examples:
   python3 core/sweep.py --seed-count 3          # 3 rotated seeds
   python3 core/sweep.py --seed 20261217         # one fixed seed (the legacy ladder)
   python3 core/sweep.py --seed random --lang python-pypy3 --max-digits 20
+  python3 core/sweep.py --mode max --select        # Max test: show the chosen target per family and why
+  python3 core/sweep.py --mode max --record --note "..."   # Max test -> metrics/sweep-max.json
+
+Max test (--mode max):
+  Keeps climbing past the Full sweep's 48 digits to find how many digits the best variant of each language family can
+  factor within --timeout seconds (60) of inner time. Quick and Full are unchanged.
+  Targets: one per family, the fastest variant on the latest recorded Full sweep (metrics/sweep.json), scored like the
+  Full sweep default / dashboard Best view: geometric mean inner elapsed_ms over the >= 12-digit vectors every variant
+  of the family solved. --lang restricts the run to the named targets.
+  Climb: 3 seeded balanced semiprimes per digit count (one per seed, round-robin like the other modes). Start at
+  --start-digits (50) and step up by 2. A size passes only if all 3 vectors are factored correctly (p*q == n, both
+  factors nontrivial) with inner elapsed_ms <= timeout. After the first failing size, the odd digit counts between the
+  last pass and that failure are tried one by one (upward); the climb stops at the first failing size once refined.
+  If the start size already fails, the climb refines downward one digit at a time. --ceiling (90) caps the climb.
+  Families run one after another. Each vector runs in a fresh warm batch process (same warm-up as Quick / Full), so a
+  timeout, crash or out-of-memory kill never leaks into the next vector. The harness kills a vector at the timeout on
+  wall time; a result that arrives with inner elapsed_ms above the timeout is also a timeout.
 """
 
 from __future__ import annotations
@@ -95,6 +112,7 @@ SWEEP_OUT = ROOT / "metrics" / "sweep.json"
 VECTORS_OUT = CORE / "vectors" / "sweep.json"
 QUICK_OUT = ROOT / "metrics" / "sweep-quick.json"
 QUICK_VECTORS_OUT = CORE / "vectors" / "sweep-quick.json"
+MAX_OUT = ROOT / "metrics" / "sweep-max.json"
 SCHEMA_VERSION = 1
 DEFAULT_SEED = 20261217  # the legacy single-seed ladder (--seed 20261217)
 DEFAULT_SEED_COUNT = 5
@@ -120,9 +138,46 @@ QUICK_SEED_COUNT = 3
 QUICK_PER_DIGIT = 3
 QUICK_TIMEOUT = 6.0
 FULL_TIMEOUT = 40.0
+# Max test: climb past the Full sweep range with the best Full-sweep variant per family.
+MAX_TIMEOUT = 60.0
+MAX_SEED_COUNT = 3
+MAX_PER_DIGIT = 3
+MAX_START_DIGITS = 50
+MAX_STEP = 2
+MAX_CEILING = 90
+# Threading dimension: this run is single-threaded (ST). A later multi-threaded (MT) run of the same target is stored
+# next to it under the key "<target>@mt" in `languages`, with threading "mt" and its thread count in `threads`.
+MAX_THREADING = "st"
+MAX_THREADS = 1
+MAX_MEM_LIMIT_MB = 8192  # a solver process above this RSS is killed and the vector counts as out of memory
 # --headline: every target flagged "headline": true in core/langs.json (the dashboard's "Latest per language" set:
 # one target per family), derived at start-up so adding a family or moving the flag never drifts from a hardcoded list.
 HEADLINE_LANGS = tuple(registry.headline_targets(registry.load_languages(discover=False)))
+
+
+def max_selection(langs: dict, full_path: Path = SWEEP_OUT, available: set[str] | None = None) -> list[dict]:
+    """Max test targets: per family, the fastest variant on the recorded Full sweep (metrics/sweep.json).
+
+    Same scoring as registry.best_per_family (geometric mean inner elapsed_ms over the >= 12-digit vectors every
+    variant of the family solved; ties keep registry order), but read from the Full sweep. Each entry also carries
+    `scores`: {variant: geomean ms} for every scored variant of the family, fastest first."""
+    picks = registry.best_per_family(langs, full_path, available)
+    doc = None
+    try:
+        doc = json.loads(Path(full_path).read_text())
+    except (OSError, ValueError):
+        doc = None
+    fams = registry.families(registry._langs_of(langs))
+    scores = registry.quick_scores(doc, fams)
+    src = Path(full_path).name
+    for p in picks:
+        members = fams.get(p["family"], [])
+        p["scores"] = {n: round(scores[n], 6) for n in sorted((m for m in members if m in scores), key=lambda m: scores[m])}
+        if p["reason"].startswith("sweep-quick.json"):
+            p["reason"] = src + p["reason"][len("sweep-quick.json"):]
+        elif doc is None:
+            p["reason"] += f" ({src} missing)"
+    return picks
 
 
 def select_targets(langs: dict, mode: str, *, lang: list[str] | None = None, headline: bool = False, all_: bool = False,
@@ -520,9 +575,354 @@ def summarize(results: list[dict], tiers: list[dict]) -> dict:
     return {"max_digits_solved": solved_through, "cutoff_digits": cutoff}
 
 
+
+# --- Max test -------------------------------------------------------------------------------------
+def max_vectors(seeds: list[int], digits: int, taken: set[int]) -> list[dict]:
+    """MAX_PER_DIGIT balanced semiprimes of 'digits' digits, drawn round-robin across seeds (as in generate())."""
+    rngs = {s: random.Random(f"qsp-sweep:{s}:{digits}") for s in seeds}
+    out = []
+    for i in range(MAX_PER_DIGIT):
+        seed = seeds[i % len(seeds)]
+        n, p, q = balanced_semiprime(rngs[seed], digits, taken)
+        out.append({"id": f"max-{digits}d-{i + 1}", "digits": digits, "seed": seed, "n": str(n), "p": str(p), "q": str(q)})
+    return out
+
+
+def _proc_tree_rss_mb(pid: int) -> float:
+    """Resident memory (MB) of a process and its descendants (e.g. 'dotnet x.dll')."""
+    total, todo, seen = 0, [pid], set()
+    while todo:
+        p = todo.pop()
+        if p in seen:
+            continue
+        seen.add(p)
+        try:
+            for line in Path(f"/proc/{p}/status").read_text().splitlines():
+                if line.startswith("VmRSS:"):
+                    total += int(line.split()[1])
+            for task in Path(f"/proc/{p}/task").iterdir():
+                todo += [int(c) for c in (task / "children").read_text().split()]
+        except (OSError, ValueError):
+            pass
+    return total / 1024
+
+
+def _mem_available_mb() -> float:
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) / 1024
+    except (OSError, ValueError):
+        pass
+    return float("inf")
+
+
+_OOM_MARKERS = ("memoryerror", "out of memory", "outofmemory", "cannot allocate memory", "fatal error: runtime: out of memory", "heap out of memory")
+
+
+class MaxProcess(BatchProcess):
+    """BatchProcess for the Max test: captures stderr (to tell OOM from other crashes) and watches memory."""
+
+    def __init__(self, lang: dict):
+        env = dict(os.environ, **lang.get("env", {}))
+        self.proc = subprocess.Popen(
+            [*lang["cmd"], "--batch"], cwd=ROOT / lang["cwd"], env=env, text=True, bufsize=1,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        self.lines: queue.Queue = queue.Queue()
+        self.err: list[str] = []
+        threading.Thread(target=self._pump, daemon=True).start()
+        threading.Thread(target=self._pump_err, daemon=True).start()
+        self.peak_rss_mb = 0.0
+
+    def _pump_err(self) -> None:
+        for line in self.proc.stderr:
+            if len(self.err) < 200:
+                self.err.append(line)
+
+    def ask_watched(self, n: str, timeout: float, mem_limit_mb: float):
+        """(out, wall_ms, failure, peak_rss_mb): failure None | 'timeout' | 'crash' | 'oom'."""
+        result: dict = {}
+
+        def run():
+            result["r"] = self.ask(n, timeout)
+
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        peak = 0.0
+        killed_oom = False
+        while t.is_alive():
+            t.join(0.25)
+            rss = _proc_tree_rss_mb(self.proc.pid)
+            peak = max(peak, rss)
+            if t.is_alive() and (rss > mem_limit_mb or _mem_available_mb() < 768):
+                killed_oom = True
+                self.close()
+        self.peak_rss_mb = max(self.peak_rss_mb, peak)
+        out, wall_ms, failure = result["r"]
+        if killed_oom:
+            return None, wall_ms, "oom", peak
+        if failure == "crash":
+            try:
+                self.proc.wait(timeout=2)
+            except Exception:
+                pass
+            rc = self.proc.returncode
+            text = "".join(self.err).lower()
+            if rc in (-9, 137) or any(m in text for m in _OOM_MARKERS):
+                failure = "oom"
+        return out, wall_ms, failure, peak
+
+
+def _max_start(lang: dict, warmup: list[dict], args) -> MaxProcess:
+    proc = MaxProcess(lang)
+    for _ in range(args.warmup_passes):
+        for vec in warmup:
+            _out, _wall, failure = proc.ask(vec["n"], args.timeout)
+            if failure:
+                return proc
+    return proc
+
+
+def run_max_family(family: str, name: str, lang: dict, seeds: list[int], args) -> dict:
+    """Climb one family: see module docstring, 'Max test'."""
+    timeout = args.timeout
+    start_d, step, ceiling = args.start_digits, MAX_STEP, args.ceiling
+    print(f"== max {family}: {name} (timeout {timeout:g}s inner, start {start_d}d, step {step}, ceiling {ceiling}d) ==", flush=True)
+    version = _runtime_version(lang)
+    taken: set[int] = set()
+    warmup = warmup_vectors(seeds[0], taken)
+    sizes: dict[int, dict] = {}
+    vectors_by_d: dict[int, list[dict]] = {}
+
+    def run_size(d: int) -> bool:
+        vecs = vectors_by_d.setdefault(d, max_vectors(seeds, d, taken))
+        rows = []
+        passed = True
+        for vec in vecs:
+            row = {"id": vec["id"], "digits": d, "seed": vec["seed"], "n": vec["n"]}
+            if not passed:
+                row.update(status="skipped", reason=f"{d}d already failed")
+                rows.append(row)
+                continue
+            proc = _max_start(lang, warmup, args)
+            try:
+                out, wall_ms, failure, peak = proc.ask_watched(vec["n"], timeout, args.mem_limit_mb)
+            finally:
+                rc = proc.proc.returncode
+                proc.close()
+            row["wall_ms"] = round(wall_ms, 3)
+            row["peak_rss_mb"] = round(peak, 1)
+            if failure:
+                row.update(status=failure, reason=failure)
+                if failure == "crash":
+                    tail = "".join(proc.err).strip().splitlines()[-3:]
+                    row["detail"] = f"exit {rc}" + (": " + " | ".join(tail) if tail else "")
+                passed = False
+            else:
+                err = judge(vec, out or {})
+                stats = (out or {}).get("stats") or {}
+                inner = (out or {}).get("elapsed_ms")
+                row.update(elapsed_ms=inner, stage_ms=stats.get("stage_ms"), counters=stats.get("counters"),
+                           p=(out or {}).get("p"), q=(out or {}).get("q"))
+                if err is not None:
+                    row.update(status="wrong", reason="wrong answer", detail=err)
+                    passed = False
+                elif inner is None or inner > timeout * 1000:
+                    row.update(status="timeout", reason="timeout", detail=f"inner {inner} ms > {timeout:g}s")
+                    passed = False
+                else:
+                    row.update(status="ok")
+            msg = f"inner {row['elapsed_ms']:.1f} ms" if row.get("status") == "ok" else row["status"].upper() + (f" ({row['detail']})" if row.get("detail") else "")
+            print(f"  {d:>2}d {vec['id']:<12} {msg}  wall {wall_ms / 1000:.1f}s  rss {peak:.0f} MB", flush=True)
+            rows.append(row)
+        ok = [r for r in rows if r["status"] == "ok"]
+        size = {"digits": d, "passed": passed and len(ok) == len(rows), "solved": len(ok), "total": len(rows),
+                "failures": sorted({r["reason"] for r in rows if r.get("reason") and r["status"] != "skipped"}),
+                "vectors": rows}
+        if ok:
+            size["elapsed_ms"] = _spread([r["elapsed_ms"] for r in ok])
+            size["wall_ms"] = _spread([r["wall_ms"] for r in ok])
+        sizes[d] = size
+        print(f"  -> {d}d {'PASS' if size['passed'] else 'FAIL ' + ','.join(size['failures'])}", flush=True)
+        return size["passed"]
+
+    last_pass: int | None = None
+    first_fail: int | None = None
+    ceiling_reached = False
+    d = start_d
+    while True:
+        if run_size(d):
+            last_pass = d
+            if d >= ceiling:
+                ceiling_reached = True
+                break
+            d = min(d + step, ceiling)
+        else:
+            first_fail = d
+            break
+    refined: list[int] = []
+    if first_fail is not None:
+        if last_pass is None:
+            # Start size failed: refine downward one digit at a time until a size passes.
+            x = first_fail - 1
+            while x >= 3:
+                refined.append(x)
+                if run_size(x):
+                    last_pass = x
+                    break
+                first_fail = x
+                x -= 1
+        else:
+            for x in range(last_pass + 1, first_fail):
+                refined.append(x)
+                if run_size(x):
+                    last_pass = x
+                else:
+                    first_fail = x
+                    break
+    order = sorted(sizes)
+    fail_size = sizes.get(first_fail) if first_fail is not None else None
+    return {
+        **lang_meta(name, lang), "version": version, "family": family,
+        "target": name, "threading": MAX_THREADING, "threads": MAX_THREADS,
+        "max_digits": last_pass, "ceiling_reached": ceiling_reached,
+        "first_fail_digits": first_fail,
+        "first_fail_reasons": fail_size["failures"] if fail_size else [],
+        "refined_digits": refined,
+        "sizes": [sizes[k] for k in order],
+    }
+
+
+def max_vector_list(seeds: list[int], names: list[str], results_out: dict[str, dict]) -> list[dict]:
+    """Every Max vector of every recorded result, regenerated deterministically (each target starts from the same
+    warm-up `taken` set, exactly as run_max_family does)."""
+    out = []
+    for key, r in results_out.items():
+        taken: set[int] = set()
+        warmup_vectors(seeds[0], taken)
+        for s_ in r.get("sizes", []):
+            for v in max_vectors(seeds, s_["digits"], taken):
+                out.append({**{k: v[k] for k in ("id", "digits", "seed", "n", "p", "q")}, "target": r.get("target"),
+                            "threading": r.get("threading", MAX_THREADING), "result_key": key})
+    return out
+
+
+def main_max(args, ap) -> int:
+    if args.merge:
+        ap.error("--merge is not supported in max mode")
+    if args.quick:
+        ap.error("--quick and --mode max are mutually exclusive")
+    if args.all or args.headline:
+        ap.error("--all / --headline are not supported in max mode (Max runs the best Full-sweep variant per family)")
+    if args.timeout is None:
+        args.timeout = MAX_TIMEOUT
+    langs = load_languages()
+    if args.seeds:
+        seeds = [int(x) for x in args.seeds.split(",") if x.strip()]
+        if not seeds or len(set(seeds)) != len(seeds):
+            ap.error("--seeds needs distinct integers, e.g. --seeds 111,222,333")
+        seed_mode = "multi-fixed" if len(seeds) > 1 else "fixed"
+    elif args.seed == "rotate":
+        count = args.seed_count if args.seed_count is not None else MAX_SEED_COUNT
+        seeds, seed_mode = rotate_seeds(max(1, count), previous_seeds(MAX_OUT)), "multi-rotated"
+    elif args.seed == "random":
+        count = args.seed_count if args.seed_count is not None else MAX_SEED_COUNT
+        seeds, seed_mode = rotate_seeds(max(1, count), set()), "random"
+    else:
+        seeds, seed_mode = [int(args.seed)], "fixed"
+    available = None
+    if args.skip_missing:
+        available = {n for n, s_ in langs.items() if s_.get("cmd") and registry.is_target_available(s_, ROOT)[0]}
+    picks = max_selection(langs, SWEEP_OUT, available)
+    if args.lang:
+        names = list(args.lang)
+    else:
+        names = [p["target"] for p in picks if p["target"]]
+    fam_of = {n: (langs.get(n) or {}).get("family", n) for n in names}
+    print(f"[max] best target per language family (from {SWEEP_OUT.name}, >=12d inner geomean):", flush=True)
+    for p in picks:
+        sc = ", ".join(f"{n} {v:.3f}" for n, v in p["scores"].items())
+        print(f"  {p['family']}: {p['target']} ({p['reason']}) [{sc}]", flush=True)
+    if args.select:
+        print(f"max selection ({len(names)}): " + ", ".join(names))
+        return 0
+    unknown = [n for n in names if n not in langs or not langs[n].get("cmd")]
+    if unknown:
+        print(f"unknown or CLI-less language(s): {', '.join(unknown)}", file=sys.stderr)
+        return 2
+    rc = check_available(names, langs, explicit=bool(args.lang), skip_missing=args.skip_missing)
+    if isinstance(rc, int):
+        return rc
+    names = rc
+    print(f"[max] seeds {seeds} ({seed_mode}): {MAX_PER_DIGIT} vectors per size, timeout {args.timeout:g}s, "
+          f"start {args.start_digits}d, ceiling {args.ceiling}d, targets {', '.join(names)}", flush=True)
+    t_start = time.perf_counter()
+    results_out: dict[str, dict] = {}  # keyed by result key: the target name for ST, "<target>@mt" for a future MT run
+    partial = MAX_OUT.with_suffix(".json.partial") if args.record else None
+
+    def snapshot(total_s: float) -> dict:
+        now = _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "id": run_id,
+            "recorded_at": now,
+            "git_commit": _git("rev-parse", "HEAD"),
+            "spec_version": _spec_version(),
+            "note": args.note,
+            "machine": _machine_info(),
+            "mode": "max",
+            "seed": seeds[0], "seeds": seeds, "seed_mode": seed_mode,
+            "timeout_s": args.timeout,
+            "start_digits": args.start_digits, "step": MAX_STEP, "ceiling_digits": args.ceiling,
+            "per_digit": MAX_PER_DIGIT, "balance": BALANCE,
+            "pass_rule": "a size passes only if every vector is factored correctly (p*q == n, 1 < p,q < n) with inner elapsed_ms <= timeout_s * 1000",
+            "selection": {"source": "metrics/sweep.json",
+                          "rule": "per family, lowest geometric mean inner elapsed_ms over the >= 12-digit vectors every variant of the family solved",
+                          "families": picks},
+            "warmup": {"passes": args.warmup_passes, "digits": list(WARMUP_DIGITS), "per_digit": WARMUP_PER_DIGIT,
+                       "plan": [[d, c] for d, c in WARMUP_PLAN], "fresh_process_per_vector": True},
+            "mem_limit_mb": args.mem_limit_mb,
+            "total_wall_s": round(total_s, 1),
+            "threading_modes": [MAX_THREADING],
+            "vectors": max_vector_list(seeds, names, results_out),
+            "languages": dict(results_out),
+        }
+
+    run_id = _dt.datetime.now().strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
+
+
+    for name in names:
+        t0 = time.perf_counter()
+        res = run_max_family(fam_of[name], name, langs[name], seeds, args)
+        res["sweep_wall_s"] = round(time.perf_counter() - t0, 1)
+        res["chosen_because"] = next((p["reason"] for p in picks if p["family"] == fam_of[name]), None)
+        results_out[name] = res
+        if partial:
+            partial.write_text(json.dumps(snapshot(time.perf_counter() - t_start), indent=1) + "\n")
+    total_s = time.perf_counter() - t_start
+    print("\nsummary (Max test):")
+    for n in names:
+        r = results_out.get(n)
+        if r:
+            at = next((s_ for s_ in r["sizes"] if s_["digits"] == r["max_digits"]), None)
+            med = f"{at['elapsed_ms']['median']:.1f} ms median inner" if at and at.get("elapsed_ms") else "-"
+            print(f"  {r['family']}: {n}: max {r['max_digits']} digits ({med}); first fail {r['first_fail_digits']} {r['first_fail_reasons']}; wall {r['sweep_wall_s']} s")
+    print(f"total max test wall time: {total_s:.1f} s for {len(names)} target(s)")
+    if args.record:
+        doc = snapshot(total_s)
+        tmp = MAX_OUT.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(doc, indent=1) + "\n")
+        os.replace(tmp, MAX_OUT)
+        if partial and partial.exists():
+            partial.unlink()
+        print(f"recorded max test {doc['id']} -> {MAX_OUT.relative_to(ROOT)}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--mode", choices=("full", "quick"), default="full", help="'full' (default: the 3-48d ladder -> metrics/sweep.json) or 'quick' (Quick bench -> metrics/sweep-quick.json)")
+    ap.add_argument("--mode", choices=("full", "quick", "max"), default="full", help="'full' (default: the 3-48d ladder -> metrics/sweep.json), 'quick' (Quick bench -> metrics/sweep-quick.json) or 'max' (Max test: climb past 48d with the best Full-sweep variant per family, 60 s -> metrics/sweep-max.json)")
     ap.add_argument("--quick", action="store_true", help="alias for --mode quick")
     ap.add_argument("--merge", action="store_true", help="reuse the recorded seeds / vectors / tiers / timeout of the existing target file and run ONLY --lang target(s) (default: registered languages missing from it); updates their entries in place")
     ap.add_argument("--seed", default="rotate", help="'rotate' (default: --seed-count fresh rotated seeds), 'random' (--seed-count random seeds) or one integer (single fixed seed)")
@@ -544,6 +944,9 @@ def main() -> int:
     ap.add_argument("--warmup-passes", type=int, default=2)
     ap.add_argument("--record", action="store_true", help="write metrics/sweep.json (metrics/sweep-quick.json in quick mode)")
     ap.add_argument("--note", metavar="TEXT")
+    ap.add_argument("--start-digits", type=int, default=MAX_START_DIGITS, help=f"max mode: first digit count of the climb (default {MAX_START_DIGITS})")
+    ap.add_argument("--ceiling", type=int, default=MAX_CEILING, help=f"max mode: highest digit count attempted (default {MAX_CEILING})")
+    ap.add_argument("--mem-limit-mb", type=float, default=MAX_MEM_LIMIT_MB, help=f"max mode: kill a solver above this RSS and count the vector as out of memory (default {MAX_MEM_LIMIT_MB})")
     ap.add_argument("--list", action="store_true", help="list registered targets with availability (and why not) and exit")
     ap.add_argument("--skip-missing", action="store_true",
                     help="when targets are not named with --lang, skip unavailable targets with a one-line reason instead of failing")
@@ -557,6 +960,8 @@ def main() -> int:
         return rc
 
     mode = "quick" if args.quick else args.mode
+    if mode == "max":
+        return main_max(args, ap)
     if args.all and (args.lang or args.headline):
         ap.error("--all is mutually exclusive with --lang and --headline")
     if args.headline:
