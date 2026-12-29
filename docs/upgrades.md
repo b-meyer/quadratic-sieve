@@ -11,19 +11,20 @@ This document tracks the evolution of QSP. The current baseline is **Spec v3 (SI
   - **Phase 2 — SIQS (Contini):** centered polynomials `Q_poly(x) = A·x² + 2·B·x + C` over `x ∈ [−M, M]`, `−1` sign row in `FB`, deterministic `A`-tuple selection near `√(2N) / M`, Gray-code `B` updates, canonical `|A·x + B|` deduplication, `B = max(30, ceil(exp(0.5 · sqrt(ln N · ln ln N))))` (`BOUND_FACTOR = 1.0`).
   - **Phase 3 — byte sieve:** `uint8` log-sieve accumulators (`LOG_SCALE = 2`, stepping down to `1` at `log2(q_ref) ≥ 115`) and small-prime skipping (`p ≤ 29` when `s > 0` and `B ≥ 500`).
   - Bit-packed online GF(2) elimination + overflow-free null-space combination search; budget `2^16 · (|FB| + 16)` candidate positions, `2× B` adaptive widening.
-- **Implementations & Parity (13 targets, 6 language families):**
-  - `langs/python` (stdlib, run on `CPython 3.12`, `3.13`, `3.14`, and `PyPy 3.11`)
+- **Implementations & Parity (33 runtime targets, 6 language families):**
+  - `langs/python` (stdlib, run on `CPython 3.12`, `3.13`, `3.14`, `3.15`, and `PyPy 3.11`)
   - `langs/python-numpy` (vectorized NumPy on `CPython 3.13`)
-  - `langs/csharp` (`.NET 8`, `9`, `10`, `11`)
-  - `langs/rust` (native Rust 1.85)
-  - `langs/c` (native C17, GCC 14)
-  - `langs/go` (pure Go standard library, `math/big`)
-  - `langs/js` (pure Node.js / V8, native `BigInt`)
+  - `langs/csharp` (`.NET 8`, `9`, `10`, `11`; JIT and NativeAOT)
+  - `langs/rust` (native Rust 1.85 and 1.100; default and native CPU builds)
+  - `langs/c` (native C17; GCC 14, GCC 14 native, and Clang)
+  - `langs/go` (pure Go standard library, `math/big`; Go 1.22–1.27 and Go 1.27 PGO)
+  - `langs/js` (pure JavaScript, native `BigInt`; Node.js 20, 22, 24, Bun, and Deno)
+  - The complete list is in `core/langs.json`.
   - **44/44 conformance** in every target and **0 parity diffs** on all 7 counters (`B`, `fb_size`, `relations`, `deps_tried`, `partial_relations`, `combined_relations`, `polys`).
 - **Benchmarking:**
-  - `core/sweep.py --quick --headline` (`CPython 3.14`, `PyPy 3.11`, NumPy, `.NET 11`, Rust, C, 6 s cutoff): fast iteration loop.
+  - `core/sweep.py --quick --headline` (one headline target per family: CPython 3.14, .NET 11, Rust, C, Go, Node.js; 6 s cutoff): fast iteration loop.
   - `core/sweep.py --quick` (all targets, locked seeds) and `--merge` for single-target refreshes.
-  - `core/sweep.py` (5 rotated seeds, 40 s cutoff): full ceiling sweep. The recorded Spec v3 refresh (`metrics/sweep.json`) covers the 11 targets that existed before Go and JavaScript; a full-matrix refresh including them is still pending.
+  - `core/sweep.py` (5 rotated seeds, 40 s cutoff): full ceiling sweep. Runs one target per language family by default; add `--all` to run every registered target. The recorded Spec v3 refresh (`metrics/sweep.json`, 18 Dec 2026) covers all 33 current targets, including Go and JavaScript.
 
 ---
 
@@ -70,7 +71,7 @@ Phases 1–3 shipped in Python and C# first (so major spec changes were only imp
 - **Native compiled baselines:** ✅ **Rust** (`langs/rust`, PR #5) and **C** (`langs/c`, PR #6) establish the native ceiling alongside `.NET` and `PyPy`.
 - **Library-accelerated variants:** ✅ **NumPy / vectorized Python** (`langs/python-numpy`, PR #7), a separate target from stdlib `langs/python`.
 - **Managed & scripting runtimes:** ✅ **Go** (`langs/go`, pure standard library) and ✅ **JavaScript** (`langs/js`, Node.js / V8, native `BigInt`), both zero-dependency Spec v3 ports.
-- **Full sweep refresh:** Re-run the 5-seed `Full sweep` after major spec milestones so the dashboard's headline results stay current. A refresh that includes Go and JavaScript is pending.
+- **Full sweep refresh:** Re-run the 5-seed `Full sweep` after major spec milestones so the dashboard's headline results stay current. The recorded Full sweep in `metrics/sweep.json` includes Go and JavaScript; all 33 current targets solved all 320 vectors with exact 7-counter parity.
 
 ### Phase 5 — 60+ Digit Scaling (Defer Until Needed) — ⏳ Not built yet
 **Priority:** Low (only worthwhile past ~60–65 digits) · **Disruption:** High

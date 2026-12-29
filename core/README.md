@@ -1,16 +1,18 @@
 # core/ — shared, language-agnostic parts
 
-The single source of truth for every implementation under `langs/`. The only runnable
-code here is the conformance runner.
+The single source of truth for every implementation under `langs/`. The runnable code here
+includes the conformance runner, the benchmark sweep, and the trace generator.
 
 | file | purpose |
 |---|---|
-| `spec/algorithm.md` | The abstracted Quadratic Sieve (`spec_version: 2`): contract, prime-source abstraction, 7 stages, invariants, edge cases, reference deviations, porting checklist |
+| `spec/algorithm.md` | The abstracted Quadratic Sieve (`spec_version: 3`): contract, prime-source abstraction, 7 stages, invariants, edge cases, reference deviations, porting checklist |
 | `spec/cli.md` | The tiny CLI every language exposes (`<cmd> <N>` → one JSON line) |
 | `vectors/semiprimes.json` | Conformance vectors (semiprimes, primes, even composites, squares, invalid input) in `fast` and `standard` tiers |
 | `vectors/isqrt.json` | Integer square-root vectors |
 | `langs.json` | Registry mapping a language name to its CLI command |
 | `verify.py` | Runs every registered CLI against the vectors; checks results and prints timings |
+| `sweep.py` | Runs the Full sweep and Quick bench performance measurements |
+| `trace.py` | Generates the algorithm traces used by the Algorithm page |
 
 ```
 python3 core/verify.py                                # all registered languages, fast tier
