@@ -9,7 +9,7 @@ import VueRouter from 'vue-router/vite';
 import { buildBundles, etagOf, FULL_DATASET_NAME } from './scripts/data-bundles.ts';
 import { SITE } from './src/site';
 
-const METRIC_NAMES = ['runs', 'sweep', 'sweep-quick', 'traces', 'changelog'];
+const METRIC_NAMES = ['runs', 'sweep', 'sweep-quick', 'sweep-max', 'traces', 'changelog'];
 const HOME_DATA_VIRTUAL_ID = 'virtual:qsp-home-data';
 const HOME_DATA_RESOLVED_ID = '\0' + HOME_DATA_VIRTUAL_ID;
 

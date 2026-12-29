@@ -202,6 +202,7 @@ export function buildFullDataset(parts: {
   runs: unknown;
   sweep: unknown;
   sweep_quick: unknown;
+  sweep_max?: unknown;
   traces: unknown;
   changelog: unknown;
 }): Record<string, unknown> {
@@ -210,6 +211,7 @@ export function buildFullDataset(parts: {
     runs: parts.runs,
     sweep: parts.sweep,
     sweep_quick: parts.sweep_quick,
+    ...('sweep_max' in parts ? { sweep_max: parts.sweep_max } : {}),
     traces: parts.traces,
     changelog: parts.changelog,
   };
