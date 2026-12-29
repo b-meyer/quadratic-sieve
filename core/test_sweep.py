@@ -202,5 +202,20 @@ class SweepCli(unittest.TestCase):
         self.assertNotIn("best", "".join(l for l in src.splitlines() if "ap.error" in l and "record" in l))
 
 
+class MaxRuntimeSettings(unittest.TestCase):
+    def test_v8_heap_follows_memory_cap(self):
+        deno = {"cmd": ["/opt/deno", "run", "--quiet", "qsp.mjs"]}
+        changed, settings = sweep.max_runtime_lang(deno, 12000)
+        flag = "--v8-flags=--max-old-space-size=10976"
+        self.assertEqual(changed["cmd"], ["/opt/deno", "run", flag, "--quiet", "qsp.mjs"])
+        self.assertEqual(deno["cmd"], ["/opt/deno", "run", "--quiet", "qsp.mjs"])
+        self.assertEqual(settings, {"args": [flag], "v8_max_old_space_size_mb": 10976})
+        node, _ = sweep.max_runtime_lang({"cmd": ["node", "qsp.mjs"]}, 8192)
+        self.assertEqual(node["cmd"], ["node", "--max-old-space-size=7168", "qsp.mjs"])
+        for cmd in (["pypy3", "-m", "qsp"], ["./bin/qsp-cli"], ["dotnet", "QSP.Cli.dll"], ["bun", "qsp.mjs"]):
+            lang = {"cmd": cmd}
+            self.assertEqual(sweep.max_runtime_lang(lang, 12000), (lang, {}))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -82,6 +82,8 @@ Max test (--mode max):
   Families run one after another. Each vector runs in a fresh warm batch process (same warm-up as Quick / Full), so a
   timeout, crash or out-of-memory kill never leaks into the next vector. The harness kills a vector at the timeout on
   wall time; a result that arrives with inner elapsed_ms above the timeout is also a timeout.
+  In Max mode only, Deno and Node get a raised V8 heap: --max-old-space-size = --mem-limit-mb minus 1024 MB (Deno:
+  --v8-flags=...). The setting is recorded in each result's runtime_settings.
 """
 
 from __future__ import annotations
@@ -151,6 +153,7 @@ MAX_THREADING = "st"
 MAX_THREADS = 1
 MAX_MEM_RESERVE_MB = 4096  # kept free for the host daemon, dev servers and other processes on the box
 MAX_MEM_GUARD_MB = 768  # machine-level guard: kill the solver when MemAvailable drops below this
+MAX_V8_HEADROOM_MB = 1024  # part of the Max RSS cap left to native / external memory outside the V8 old generation
 
 
 def _mem_total_mb() -> float:
@@ -710,12 +713,34 @@ def _max_start(lang: dict, warmup: list[dict], args) -> MaxProcess:
     return proc
 
 
+def max_runtime_lang(lang: dict, mem_limit_mb: float) -> tuple[dict, dict]:
+    """Max test only: raise V8's default heap ceiling (Deno, Node) to just under the per-process RSS cap."""
+    cmd = list(lang["cmd"])
+    exe = Path(cmd[0]).name if cmd else ""
+    heap_mb = int(mem_limit_mb) - MAX_V8_HEADROOM_MB
+    if heap_mb < 1:  # a tiny cap: still leave some room outside the V8 heap
+        heap_mb = max(1, int(mem_limit_mb) // 2)
+    flag = f"--max-old-space-size={heap_mb}"
+    if exe == "deno" and len(cmd) > 1 and cmd[1] == "run":
+        arg = f"--v8-flags={flag}"
+        cmd.insert(2, arg)
+    elif exe == "node":
+        arg = flag
+        cmd.insert(1, arg)
+    else:
+        return lang, {}
+    return {**lang, "cmd": cmd}, {"args": [arg], "v8_max_old_space_size_mb": heap_mb}
+
+
 def run_max_family(family: str, name: str, lang: dict, seeds: list[int], args) -> dict:
     """Climb one family: see module docstring, 'Max test'."""
     timeout = args.timeout
     start_d, step, ceiling = args.start_digits, MAX_STEP, args.ceiling
     print(f"== max {family}: {name} (timeout {timeout:g}s inner, start {start_d}d, step {step}, ceiling {ceiling}d) ==", flush=True)
     version = _runtime_version(lang)
+    lang, runtime_settings = max_runtime_lang(lang, args.mem_limit_mb)
+    if runtime_settings:
+        print(f"  runtime settings (Max only): {' '.join(runtime_settings['args'])}", flush=True)
     taken: set[int] = set()
     warmup = warmup_vectors(seeds[0], taken)
     sizes: dict[int, dict] = {}
@@ -816,7 +841,7 @@ def run_max_family(family: str, name: str, lang: dict, seeds: list[int], args) -
     return {
         **lang_meta(name, lang), "version": version, "family": family,
         "target": name, "threading": MAX_THREADING, "threads": MAX_THREADS,
-        "mem_limit_mb": args.mem_limit_mb, "mem_guard_mb": MAX_MEM_GUARD_MB,
+        "mem_limit_mb": args.mem_limit_mb, "mem_guard_mb": MAX_MEM_GUARD_MB, "runtime_settings": runtime_settings,
         "max_digits": last_pass, "ceiling_reached": ceiling_reached,
         "first_fail_digits": first_fail,
         "first_fail_reasons": fail_size["failures"] if fail_size else [],

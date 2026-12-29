@@ -63,6 +63,15 @@ solver when the machine's `MemAvailable` drops below 768 MB, or when the kernel 
 `oom-machine`; a solver that dies on its own with an out-of-memory error (for example Deno's V8 heap limit) is
 `oom-runtime`. Each family result records the `mem_limit_mb` it ran with. There is no `--merge` for max mode, so
 re-running single families means merging their entries into `metrics/sweep-max.json` afterwards.
+Runtime heap settings (Max mode only): Deno's V8 engine stops at a default heap limit (about 4 GB of V8 heap on the
+recorded machine), well below the Max memory cap. The Max test therefore starts Deno with
+`--v8-flags=--max-old-space-size=<MB>` and, when a Node target is run by name with `--lang`, Node with
+`--max-old-space-size=<MB>`, where <MB> is `--mem-limit-mb` minus 1024 MB (for a cap of 12000 MB: 10976 MB). The
+remaining 1024 MB is for native and external memory. The heap size follows the cap automatically, and each Max result
+records the added arguments in `runtime_settings` (empty for other runtimes). PyPy, Go and .NET keep their defaults:
+PyPy and Go have no fixed default heap limit, and .NET's default GC heap limit inside a container is 75% of the
+container's memory limit (`DOTNET_GCHeapHardLimit` changes it). Quick and Full keep the registry commands and the
+runtime defaults.
 
 ```
 python3 core/sweep.py --mode max --select          # Max: chosen target per family, with every variant's score
