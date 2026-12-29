@@ -149,7 +149,23 @@ MAX_CEILING = 90
 # next to it under the key "<target>@mt" in `languages`, with threading "mt" and its thread count in `threads`.
 MAX_THREADING = "st"
 MAX_THREADS = 1
-MAX_MEM_LIMIT_MB = 8192  # a solver process above this RSS is killed and the vector counts as out of memory
+MAX_MEM_RESERVE_MB = 4096  # kept free for the host daemon, dev servers and other processes on the box
+MAX_MEM_GUARD_MB = 768  # machine-level guard: kill the solver when MemAvailable drops below this
+
+
+def _mem_total_mb() -> float:
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemTotal:"):
+                return int(line.split()[1]) / 1024
+    except (OSError, ValueError):
+        pass
+    return 8192.0
+
+
+def default_mem_limit_mb() -> float:
+    """Per-process RSS cap for the Max test: total RAM minus MAX_MEM_RESERVE_MB (about 11.9 GB on a 16 GB box)."""
+    return float(int(_mem_total_mb() - MAX_MEM_RESERVE_MB))
 # --headline: every target flagged "headline": true in core/langs.json (the dashboard's "Latest per language" set:
 # one target per family), derived at start-up so adding a family or moving the flag never drifts from a hardcoded list.
 HEADLINE_LANGS = tuple(registry.headline_targets(registry.load_languages(discover=False)))
@@ -641,7 +657,11 @@ class MaxProcess(BatchProcess):
                 self.err.append(line)
 
     def ask_watched(self, n: str, timeout: float, mem_limit_mb: float):
-        """(out, wall_ms, failure, peak_rss_mb): failure None | 'timeout' | 'crash' | 'oom'."""
+        """(out, wall_ms, failure, peak_rss_mb): failure None | 'timeout' | 'crash' | 'oom-cap' | 'oom-machine'.
+
+        oom-cap: the harness killed the solver because its RSS passed mem_limit_mb.
+        oom-machine: the harness killed it because MemAvailable fell below MAX_MEM_GUARD_MB, or it died on its own
+        with an out-of-memory error / SIGKILL."""
         result: dict = {}
 
         def run():
@@ -650,18 +670,21 @@ class MaxProcess(BatchProcess):
         t = threading.Thread(target=run, daemon=True)
         t.start()
         peak = 0.0
-        killed_oom = False
+        killed_oom = None
         while t.is_alive():
             t.join(0.25)
             rss = _proc_tree_rss_mb(self.proc.pid)
             peak = max(peak, rss)
-            if t.is_alive() and (rss > mem_limit_mb or _mem_available_mb() < 768):
-                killed_oom = True
+            if t.is_alive() and rss > mem_limit_mb:
+                killed_oom = "oom-cap"
+                self.close()
+            elif t.is_alive() and _mem_available_mb() < MAX_MEM_GUARD_MB:
+                killed_oom = "oom-machine"
                 self.close()
         self.peak_rss_mb = max(self.peak_rss_mb, peak)
         out, wall_ms, failure = result["r"]
         if killed_oom:
-            return None, wall_ms, "oom", peak
+            return None, wall_ms, killed_oom, peak
         if failure == "crash":
             try:
                 self.proc.wait(timeout=2)
@@ -670,7 +693,7 @@ class MaxProcess(BatchProcess):
             rc = self.proc.returncode
             text = "".join(self.err).lower()
             if rc in (-9, 137) or any(m in text for m in _OOM_MARKERS):
-                failure = "oom"
+                failure = "oom-machine"
         return out, wall_ms, failure, peak
 
 
@@ -715,9 +738,11 @@ def run_max_family(family: str, name: str, lang: dict, seeds: list[int], args) -
             row["peak_rss_mb"] = round(peak, 1)
             if failure:
                 row.update(status=failure, reason=failure)
-                if failure == "crash":
+                if failure == "crash" or failure.startswith("oom"):
                     tail = "".join(proc.err).strip().splitlines()[-3:]
-                    row["detail"] = f"exit {rc}" + (": " + " | ".join(tail) if tail else "")
+                    row["detail"] = f"exit {rc}" + (": " + " | ".join(t[:300] for t in tail) if tail else "")
+                    if failure == "oom-cap":
+                        row["detail"] = f"RSS passed the {args.mem_limit_mb:g} MB per-process cap; " + row["detail"]
                 passed = False
             else:
                 err = judge(vec, out or {})
@@ -786,6 +811,7 @@ def run_max_family(family: str, name: str, lang: dict, seeds: list[int], args) -
     return {
         **lang_meta(name, lang), "version": version, "family": family,
         "target": name, "threading": MAX_THREADING, "threads": MAX_THREADS,
+        "mem_limit_mb": args.mem_limit_mb, "mem_guard_mb": MAX_MEM_GUARD_MB,
         "max_digits": last_pass, "ceiling_reached": ceiling_reached,
         "first_fail_digits": first_fail,
         "first_fail_reasons": fail_size["failures"] if fail_size else [],
@@ -818,6 +844,8 @@ def main_max(args, ap) -> int:
     if args.timeout is None:
         args.timeout = MAX_TIMEOUT
     langs = load_languages()
+    if args.mem_limit_mb is None:
+        args.mem_limit_mb = default_mem_limit_mb()
     if args.seeds:
         seeds = [int(x) for x in args.seeds.split(",") if x.strip()]
         if not seeds or len(set(seeds)) != len(seeds):
@@ -946,7 +974,7 @@ def main() -> int:
     ap.add_argument("--note", metavar="TEXT")
     ap.add_argument("--start-digits", type=int, default=MAX_START_DIGITS, help=f"max mode: first digit count of the climb (default {MAX_START_DIGITS})")
     ap.add_argument("--ceiling", type=int, default=MAX_CEILING, help=f"max mode: highest digit count attempted (default {MAX_CEILING})")
-    ap.add_argument("--mem-limit-mb", type=float, default=MAX_MEM_LIMIT_MB, help=f"max mode: kill a solver above this RSS and count the vector as out of memory (default {MAX_MEM_LIMIT_MB})")
+    ap.add_argument("--mem-limit-mb", type=float, default=None, help="max mode: kill a solver above this RSS and count the vector as oom-cap (default: total RAM minus 4 GB)")
     ap.add_argument("--list", action="store_true", help="list registered targets with availability (and why not) and exit")
     ap.add_argument("--skip-missing", action="store_true",
                     help="when targets are not named with --lang, skip unavailable targets with a one-line reason instead of failing")
