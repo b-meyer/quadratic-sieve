@@ -1,22 +1,28 @@
-"""Spec v3 SIQS + 1LP sieving engine (core/spec/algorithm.md, spec_version 3).
+"""Spec v4 SIQS + 1LP sieving engine (core/spec/algorithm.md, spec_version 4).
 
 Self-Initializing Quadratic Sieve (Contini 1999) with One Large Prime variation:
 
+* Spec v4 deterministic parameter table keyed by decimal digit count of N (derived from msieve and
+  YAFU SIQS parameter tables), replacing v3's asymptotic formula and adaptive 2x B-doubling,
+* Spec v4 sparse relation storage: sorted (fb_index, exp) pairs (exp > 0) for both full relations
+  and 1LP waiting hubs, cutting relation memory by 2-3 orders of magnitude,
 * Legendre-filtered factor base with row 0 = -1 (sign) and one Tonelli-Shanks root per prime,
 * centered polynomials Q_poly(x) = A*x^2 + 2*B*x + C over [-M, M], where C = (B^2 - N) / A and
   (A*x + B)^2 ≡ A * Q_poly(x) (mod N),
 * deterministic A-tuple selection (s distinct odd FB primes near sqrt(2*N) / M) and Contini
   Gray-code B updates with O(1) per-prime root updates across 2^(s-1) polynomials per A,
 * uint8 bytearray log-sieve accumulators (LOG_SCALE = 2, stepping down to 1 for log2(q_ref) >= 115)
-  with small-prime skipping (p <= 29 for B >= 500) + 1LP hub/star pairing (LP_MULTIPLIER = 30),
+  with small-prime skipping (p <= 29 for B >= 500) + 1LP hub/star pairing,
 * bit-packed online GF(2) elimination and basis-then-XOR dependency testing,
-* adaptive fallback: when the candidate budget runs out, B is doubled.
+* deterministic sieve-extension fallback: continue the A-tuple stream rather than discarding work
+  and doubling B (B doubling only if the deterministic stream itself is exhausted, e.g. tiny N).
 """
 
 from __future__ import annotations
 
 import bisect
 import math
+from dataclasses import dataclass
 from itertools import combinations
 from time import perf_counter_ns
 from typing import Iterator
@@ -25,11 +31,10 @@ from .errors import FactorizationFailedError
 from .gf2 import IncrementalBasis
 from .intmath import isqrt, primes_upto, sqrt_mod_prime
 from .profile import Profile
-from .types import GodelRelation
 
 MIN_BOUND = 30
-BOUND_FACTOR = 1.0
 MAX_BOUND_DOUBLINGS = 10
+MAX_SIEVE_EXTENSIONS = 64
 EXTRA_SLACK_BITS = 4.0
 SLACK_FACTOR = 1.1
 SIEVE_BUDGET_SHIFT = 16
@@ -38,9 +43,10 @@ LOG_SCALE_FALLBACK_BITS = 115  # step down to scale=1 when log2(q_ref) >= 115 (~
 SIEVE_SKIP_MAX = 29  # skip tiny primes p <= 29 in the inner sieve loop (still trial-divided on hits)
 SIEVE_SKIP_MIN_BOUND = 500  # only skip small primes once B >= 500 (~19d+) so small N keeps full yield
 
-# One Large Prime variation (1LP, docs/upgrades.md phase 1). All integer math, reproducible bit-exactly in C#.
+# Default 1LP parameters (overridden per digit count by PARAM_TABLE).
 LP_MULTIPLIER = 30
 LP_SLACK_FACTOR = 0  # percent of bit_length(LP_bound // B) bits added to the sieve slack
+REL_SURPLUS = 32  # target full+combined relations = fb_size + REL_SURPLUS
 
 # SIQS polynomial parameters (all deterministic integer rules, bit-exact across languages).
 A_MIN_PRIME = 31
@@ -51,26 +57,96 @@ MAX_COMBINATION_WEIGHT = 3
 MAX_COMBINATIONS_PER_DEPENDENCY = 256
 
 
+@dataclass(frozen=True, slots=True)
+class SieveParams:
+    """Spec v4 deterministic SIQS parameters for a given decimal digit count of N."""
+
+    bound: int
+    half_width: int
+    lp_multiplier: int
+    rel_surplus: int
+
+
+# Spec v4 parameter table: (digits, B, M, lp_multiplier, rel_surplus)
+# Anchored to YAFU (factor/qs/siqs_aux.c) and msieve (mpqs/mpqs.c) SIQS parameter tables,
+# converted from target fb_size to prime bound B via pi(B) ≈ 2 * fb_size, with a modest
+# 1LP margin above 50 digits (since msieve/YAFU also use 2LP).
+# Interpolation between rows (d0, B0, M0, lp0, rs0) and (d1, B1, M1, lp1, rs1) for d0 <= d < d1:
+#   B = B0 + ((B1 - B0) * (d - d0)) // (d1 - d0)   (exact integer floor division)
+#   M = M0, lp_multiplier = lp0, rel_surplus = rs0 (step function)
+# Above 70 digits: M = 196608, lp_multiplier = 70, rel_surplus = 32, and B scales by
+# (B * 115) // 100 per additional digit.
+PARAM_TABLE: tuple[tuple[int, int, int, int, int], ...] = (
+    (3, 30, 2048, 30, 32),
+    (12, 120, 2048, 30, 32),
+    (15, 270, 4096, 30, 32),
+    (18, 360, 4096, 40, 32),
+    (21, 520, 4096, 40, 32),
+    (24, 930, 8192, 40, 32),
+    (27, 1500, 8192, 40, 32),
+    (30, 2400, 16384, 50, 32),
+    (36, 5700, 16384, 50, 32),
+    (40, 10000, 32768, 50, 32),
+    (45, 18000, 65536, 50, 32),
+    (50, 28000, 65536, 50, 32),
+    (55, 48000, 65536, 50, 32),
+    (60, 80000, 131072, 60, 32),
+    (65, 145000, 131072, 60, 32),
+    (70, 280000, 196608, 70, 32),
+)
+
+
+def decimal_digits(n: int) -> int:
+    """Exact decimal digit count of positive integer n."""
+    return len(str(n))
+
+
+def sieve_params_for_digits(digits: int) -> SieveParams:
+    """Spec v4 stage 1: deterministic table lookup with exact integer linear interpolation on B."""
+    if digits <= PARAM_TABLE[0][0]:
+        _, b, m, lp, rs = PARAM_TABLE[0]
+        return SieveParams(b, m, lp, rs)
+    last_d, last_b, last_m, last_lp, last_rs = PARAM_TABLE[-1]
+    if digits >= last_d:
+        b = last_b
+        for _ in range(digits - last_d):
+            b = (b * 115) // 100
+        return SieveParams(b, last_m, last_lp, last_rs)
+    for i in range(len(PARAM_TABLE) - 1):
+        d0, b0, m0, lp0, rs0 = PARAM_TABLE[i]
+        d1, b1, _, _, _ = PARAM_TABLE[i + 1]
+        if d0 <= digits < d1:
+            b = b0 + ((b1 - b0) * (digits - d0)) // (d1 - d0)
+            return SieveParams(b, m0, lp0, rs0)
+    return SieveParams(last_b, last_m, last_lp, last_rs)
+
+
+def sieve_params(n: int) -> SieveParams:
+    """Spec v4 stage 1: deterministic SIQS parameters for N."""
+    return sieve_params_for_digits(decimal_digits(n))
+
+
 def prime_bound(n: int) -> int:
-    """Spec v3 stage 1: B = max(30, ceil(BOUND_FACTOR * exp(0.5 * sqrt(ln N * ln ln N))))."""
-    ln_n = math.log(n)
-    return max(MIN_BOUND, math.ceil(BOUND_FACTOR * math.exp(0.5 * math.sqrt(ln_n * math.log(ln_n)))))
+    """Spec v4 stage 1: factor-base smoothness bound B from the deterministic digit table."""
+    return sieve_params(n).bound
 
 
 def sieve_half_width(n: int) -> int:
-    """Deterministic SIQS sieve half-width M based on N.bit_length() (interval [-M, M], length 2*M + 1)."""
-    bits = n.bit_length()
-    if bits <= 40:
-        return 2048
-    if bits <= 64:
-        return 4096
-    if bits <= 96:
-        return 8192
-    if bits <= 120:
-        return 16384
-    if bits <= 145:
-        return 32768
-    return 65536
+    """Spec v4 deterministic SIQS sieve half-width M from the digit table (interval [-M, M])."""
+    return sieve_params(n).half_width
+
+
+@dataclass(frozen=True, slots=True)
+class SparseRelation:
+    """Spec v4 sparse relation: k^2 ≡ c^2 * prod(FB[idx] ** exp) (mod N).
+
+    exponents is a tuple of (fb_index, exp) pairs with exp > 0, strictly sorted by fb_index
+    (fb_index = 0 is the sign row -1; fb_index = k + 1 corresponds to primes[k]).
+    """
+
+    k: int
+    exponents: tuple[tuple[int, int], ...]
+    cofactor: int = 1
 
 
 def _int_nth_root(value: int, n: int) -> int:
@@ -210,16 +286,17 @@ def sieve_start_index(primes: list[int], bound: int, s: int) -> int:
     return bisect.bisect_right(primes, SIEVE_SKIP_MAX)
 
 
-def lp_bound(bound: int) -> int:
-    """1LP cofactor limit min(B^2, LP_MULTIPLIER * B); 0 when 1LP is disabled (LP_MULTIPLIER <= 0)."""
-    if LP_MULTIPLIER <= 0:
+def lp_bound(bound: int, lp_multiplier: int | None = None) -> int:
+    """1LP cofactor limit min(B^2, lp_multiplier * B); 0 when 1LP is disabled (lp_multiplier <= 0)."""
+    mult = LP_MULTIPLIER if lp_multiplier is None else lp_multiplier
+    if mult <= 0:
         return 0
-    return min(bound * bound, LP_MULTIPLIER * bound)
+    return min(bound * bound, mult * bound)
 
 
-def lp_slack_units(bound: int, scale: int = LOG_SCALE) -> int:
+def lp_slack_units(bound: int, scale: int = LOG_SCALE, lp_multiplier: int | None = None) -> int:
     """Extra log-sieve slack for single-large-prime candidates, in 1/scale-bit units (0 when 1LP is off)."""
-    limit = lp_bound(bound)
+    limit = lp_bound(bound, lp_multiplier)
     if limit == 0:
         return 0
     return LP_SLACK_FACTOR * (limit // bound).bit_length() * scale // 100
@@ -255,28 +332,10 @@ def _sieve_poly(
     return [i for i, v in enumerate(acc) if v >= threshold]
 
 
-def _factor_over_base(q: int, primes: list[int], primorial: int) -> tuple[int, ...] | None:
-    """Exponent vector of positive q over primes, or None if q is not smooth."""
-    g = math.gcd(q, primorial)
-    rest = q
-    while g > 1:
-        rest //= g
-        g = math.gcd(rest, g)
-    if rest != 1:
-        return None
-    exps = [0] * len(primes)
-    rest = q
-    for i, p in enumerate(primes):
-        while rest % p == 0:
-            exps[i] += 1
-            rest //= p
-        if rest == 1:
-            break
-    return tuple(exps)
-
-
-def _factor_with_cofactor(q: int, primes: list[int], primorial: int, limit: int) -> tuple[tuple[int, ...], int] | None:
-    """Stage 3c with 1LP: (exponents over primes, cofactor c) for positive q, or None."""
+def _factor_with_cofactor(
+    q: int, primes: list[int], primorial: int, limit: int
+) -> tuple[list[tuple[int, int]], int] | None:
+    """Stage 3c with 1LP (Spec v4 sparse): (sorted [(prime_idx+1, exp), ...], cofactor c) for positive q, or None."""
     g = math.gcd(q, primorial)
     rest = q
     while g > 1:
@@ -285,37 +344,103 @@ def _factor_with_cofactor(q: int, primes: list[int], primorial: int, limit: int)
     if rest != 1 and rest > limit:
         return None
     smooth = q // rest
-    exps = [0] * len(primes)
+    pairs: list[tuple[int, int]] = []
     left = smooth
     for i, p in enumerate(primes):
-        while left % p == 0:
-            exps[i] += 1
-            left //= p
         if left == 1:
             break
-    return tuple(exps), rest
+        if left % p == 0:
+            e = 1
+            left //= p
+            while left % p == 0:
+                e += 1
+                left //= p
+            pairs.append((i + 1, e))
+    return pairs, rest
+
+
+def _merge_relation_exps(
+    sign_bit: int, prime_pairs: list[tuple[int, int]], a_indices: tuple[int, ...]
+) -> tuple[tuple[int, int], ...]:
+    """Merge sign row (0), sorted prime_pairs [(idx+1, e)], and sorted a_indices into sorted sparse pairs."""
+    out: list[tuple[int, int]] = []
+    if sign_bit:
+        out.append((0, 1))
+    i = 0
+    j = 0
+    n_p = len(prime_pairs)
+    n_a = len(a_indices)
+    while i < n_p and j < n_a:
+        pi, pe = prime_pairs[i]
+        ai = a_indices[j] + 1
+        if pi < ai:
+            out.append((pi, pe))
+            i += 1
+        elif ai < pi:
+            out.append((ai, 1))
+            j += 1
+        else:
+            out.append((pi, pe + 1))
+            i += 1
+            j += 1
+    while i < n_p:
+        out.append(prime_pairs[i])
+        i += 1
+    while j < n_a:
+        out.append((a_indices[j] + 1, 1))
+        j += 1
+    return tuple(out)
+
+
+def _merge_sparse(
+    a: tuple[tuple[int, int], ...], b: tuple[tuple[int, int], ...]
+) -> tuple[tuple[int, int], ...]:
+    """Sum two sorted sparse (fb_index, exp) tuples into a single sorted sparse tuple."""
+    out: list[tuple[int, int]] = []
+    i = 0
+    j = 0
+    na = len(a)
+    nb = len(b)
+    while i < na and j < nb:
+        ia, ea = a[i]
+        ib, eb = b[j]
+        if ia < ib:
+            out.append((ia, ea))
+            i += 1
+        elif ib < ia:
+            out.append((ib, eb))
+            j += 1
+        else:
+            out.append((ia, ea + eb))
+            i += 1
+            j += 1
+    if i < na:
+        out.extend(a[i:])
+    if j < nb:
+        out.extend(b[j:])
+    return tuple(out)
 
 
 def _pair_partial(
-    n: int, hubs: dict[int, GodelRelation], x: int, q: int, exps: tuple[int, ...], c: int
-) -> GodelRelation | None:
-    """Hub/star pairing of a partial relation (K, R, e, c)."""
+    n: int, hubs: dict[int, SparseRelation], x: int, exps: tuple[tuple[int, int], ...], c: int
+) -> SparseRelation | None:
+    """Hub/star pairing of a sparse partial relation (K, sparse_exps, c)."""
     hub = hubs.get(c)
     if hub is None:
-        hubs[c] = GodelRelation(x, q, exps, c)
+        hubs[c] = SparseRelation(x, exps, c)
         return None
-    return GodelRelation(hub.k * x % n, hub.r * q, tuple(a + b for a, b in zip(hub.exponents, exps)), c)
+    return SparseRelation(hub.k * x % n, _merge_sparse(hub.exponents, exps), c)
 
 
-def _parity(exps: tuple[int, ...]) -> int:
+def _parity(exps: tuple[tuple[int, int], ...]) -> int:
     mask = 0
-    for i, e in enumerate(exps):
+    for i, e in exps:
         if e & 1:
             mask |= 1 << i
     return mask
 
 
-def _square_pair(n: int, primes: list[int], relations: list[GodelRelation], dependency: int) -> tuple[int, int]:
+def _square_pair(n: int, primes: list[int], relations: list[SparseRelation], dependency: int) -> tuple[int, int]:
     """Stage 6 for a dependency bitset: (X, Y) with X^2 = Y^2 (mod N).
 
     Index 0 of exponents is the sign -1 (total is guaranteed even by GF(2), so (-1)^total = +1);
@@ -330,8 +455,9 @@ def _square_pair(n: int, primes: list[int], relations: list[GodelRelation], depe
         if rest & 1:
             rel = relations[j]
             x = x * rel.k % n
-            y = y * rel.cofactor % n
-            for i, e in enumerate(rel.exponents):
+            if rel.cofactor != 1:
+                y = y * rel.cofactor % n
+            for i, e in rel.exponents:
                 totals[i] += e
         rest >>= 1
         j += 1
@@ -357,13 +483,7 @@ def _init_a_polynomial(
     roots: list[int],
     a_indices: tuple[int, ...],
 ) -> tuple[int, int, list[int], list[int], list[int], list[list[int]]]:
-    """Contini SIQS initialization for one A = prod(primes[idx] for idx in a_indices).
-
-    Returns (A, B_initial, B_l_list, soln1, soln2, b_ainv) where:
-      B_initial = sum(B_l),
-      soln1[k], soln2[k] are sieve indices in [0, 2*M] (or -1 if primes[k] | A),
-      b_ainv[l][k] = (2 * B_l * A^{-1}) mod primes[k] for l = 0..s-1.
-    """
+    """Contini SIQS initialization for one A = prod(primes[idx] for idx in a_indices)."""
     s = len(a_indices)
     a = 1
     for idx in a_indices:
@@ -414,9 +534,9 @@ def _process_poly_hits(
     primes: list[int],
     primorial: int,
     limit: int,
-    hubs: dict[int, GodelRelation],
+    hubs: dict[int, SparseRelation],
     seen_lhs: set[int],
-    relations: list[GodelRelation],
+    relations: list[SparseRelation],
     basis: IncrementalBasis,
     dependencies: list[int],
     prof: Profile,
@@ -435,12 +555,8 @@ def _process_poly_hits(
         if found is None:
             prof.add("sieve", t0)
             continue
-        prime_exps, cof = found
-        # Build full exponent vector: [sign_bit, *prime_exps] + A's prime factors
-        full_exps = [sign_bit, *prime_exps]
-        for idx in a_indices:
-            full_exps[idx + 1] += 1
-        exps_tuple = tuple(full_exps)
+        prime_pairs, cof = found
+        exps_tuple = _merge_relation_exps(sign_bit, prime_pairs, a_indices)
         lhs = (a * x + b) % n
         canon = lhs if lhs <= n - lhs else n - lhs
         if canon in seen_lhs:
@@ -448,10 +564,10 @@ def _process_poly_hits(
             continue
         seen_lhs.add(canon)
         if cof == 1:
-            rel = GodelRelation(lhs, a * q_val, exps_tuple)
+            rel = SparseRelation(lhs, exps_tuple)
         else:
             prof.partial_relations += 1
-            paired = _pair_partial(n, hubs, lhs, a * q_val, exps_tuple, cof)
+            paired = _pair_partial(n, hubs, lhs, exps_tuple, cof)
             if paired is None:
                 prof.add("sieve", t0)
                 continue
@@ -475,9 +591,9 @@ def _process_poly_hits(
     return None
 
 
-def _attempt(n: int, bound: int, prof: Profile) -> int | None:
+def _attempt(n: int, bound: int, params: SieveParams, prof: Profile) -> int | None:
     prof.begin_attempt(bound)
-    m = sieve_half_width(n)
+    m = params.half_width
     length = 2 * m + 1
     q_ref = max(1, isqrt(n >> 1) * m)
     log2_q_ref = q_ref.bit_length() - 1
@@ -496,15 +612,16 @@ def _attempt(n: int, bound: int, prof: Profile) -> int | None:
     prof.fb_size = fb_size
 
     slack = EXTRA_SLACK_BITS + SLACK_FACTOR * math.log2(bound)
-    extra_units = lp_slack_units(bound, scale)
+    extra_units = lp_slack_units(bound, scale, params.lp_multiplier)
     threshold = math.ceil((log2_q_ref - slack) * scale) - extra_units
 
-    budget = (1 << SIEVE_BUDGET_SHIFT) * (fb_size + 16)
-    limit = lp_bound(bound)
+    base_budget = (1 << SIEVE_BUDGET_SHIFT) * (fb_size + 16)
+    max_budget = base_budget * MAX_SIEVE_EXTENSIONS
+    limit = lp_bound(bound, params.lp_multiplier)
     basis = IncrementalBasis()
-    relations: list[GodelRelation] = []
+    relations: list[SparseRelation] = []
     dependencies: list[int] = []
-    hubs: dict[int, GodelRelation] = {}
+    hubs: dict[int, SparseRelation] = {}
     seen_lhs: set[int] = set()
 
     a_target = isqrt(2 * n) // m
@@ -530,15 +647,17 @@ def _attempt(n: int, bound: int, prof: Profile) -> int | None:
     num_b = 1 << (s - 1)
     num_primes = len(primes)
 
+    # Spec v4: deterministically extend along the A-tuple stream (up to max_budget) instead of
+    # discarding relations and doubling B when base_budget is reached.
     for a_indices in iter_a_tuples(primes, a_target, s, lo_idx, hi_idx):
-        if candidates_sieved >= budget:
+        if candidates_sieved >= max_budget:
             break
         t0 = perf_counter_ns()
         a, b, b_list, soln1, soln2, b_ainv = _init_a_polynomial(n, m, primes, roots, a_indices)
         prof.add("sieve", t0)
 
         for poly_idx in range(num_b):
-            if candidates_sieved >= budget:
+            if candidates_sieved >= max_budget:
                 break
             if poly_idx > 0:
                 t0 = perf_counter_ns()
@@ -619,16 +738,21 @@ def _test_dependency(n, primes, relations, dep, earlier: list[int], prof: Profil
     return None
 
 
-def sieve_factor(n: int, bound: int | None = None, profile: Profile | None = None) -> int:
+def sieve_factor(
+    n: int, bound: int | None = None, profile: Profile | None = None, lp_multiplier: int | None = None
+) -> int:
     """Return a non-trivial divisor of an odd, non-square composite n (guards already applied)."""
     prof = profile if profile is not None else Profile()
-    b = prime_bound(n) if bound is None else bound
+    params = sieve_params(n)
+    if lp_multiplier is not None:
+        params = SieveParams(params.bound, params.half_width, lp_multiplier, params.rel_surplus)
+    b = params.bound if bound is None else bound
     for _ in range(MAX_BOUND_DOUBLINGS):
         try:
-            d = _attempt(n, b, prof)
+            d = _attempt(n, b, params, prof)
         except FactorFound as found:
             return found.divisor
         if d is not None:
             return d
-        b *= 2  # adaptive fallback: widen the smoothness bound
+        b *= 2  # last-resort fallback if deterministic polynomial stream exhausted (tiny N)
     raise FactorizationFailedError(f"no dependency produced a non-trivial factor of N={n}")

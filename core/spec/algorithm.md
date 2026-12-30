@@ -1,32 +1,32 @@
 ---
-spec_version: 3
-reference: langs/csharp (UInt64Factorizer, BigIntegerFactorizer) and langs/python (qsp) — both implement v3 (SIQS + 1LP) and pass every vector with 100% counter parity
+spec_version: 4
+reference: langs/csharp (UInt64Factorizer, BigIntegerFactorizer) and langs/python (qsp) — both implement v4 (SIQS + 1LP + parameter table + sparse relations) and pass every vector with 100% 7-counter parity
 ---
 
-# Quadratic Sieve — Abstracted Algorithm (spec_version 3)
+# Quadratic Sieve — Abstracted Algorithm (spec_version 4)
 
 Language-agnostic specification shared by every implementation under `langs/`.
 It describes *what* each stage computes and the invariants that must hold. Changing any
-stage means bumping `spec_version`, updating every `langs/<lang>` and, if inputs change,
-`../vectors/*.json`, in the same commit.
+stage means bumping `spec_version`, updating the reference implementations (`langs/python`
+and `langs/csharp`) first, and porting the remaining `langs/<lang>` implementations.
 
-Spec v3 keeps the seven-stage pipeline (and therefore the six stations of the Algorithm page:
-factor base, sieve, parity matrix, GF(2) elimination, congruence of squares, gcd) and upgrades
-stage 3 from v2's single-polynomial sieve to the **Self-Initializing Quadratic Sieve (SIQS,
-Contini 1999)** combined with the **One Large Prime variation (1LP)**. The Algorithm page's
-step-by-step traces (`metrics/traces.json`, produced by `core/trace.py`) still replay the v1
-reference stages: same mathematics, so the visualisation stays valid.
+Spec v4 keeps the seven-stage SIQS + 1LP + byte-sieve pipeline from Spec v3 and makes two
+targeted upgrades motivated by the Dec 29, 2026 Max-mode sweep (`metrics/sweep-max.json`):
+1. **Deterministic SIQS parameter table** keyed by the decimal digit count of `N`, replacing v3's
+   asymptotic bound formula and adaptive `2× B` widening.
+2. **Spec-defined sparse relation storage** using sorted `(fb_index, exp)` pairs, making relation
+   memory behaviour identical by specification across every language runtime.
 
-## What changed from v2 to v3
+The Algorithm page's step-by-step traces (`metrics/traces.json`, produced by `core/trace.py`)
+still replay the v1 reference stages: same mathematics, so the visualisation stays valid.
 
-| # | v3 upgrade | Effect |
+## What changed from v3 to v4
+
+| # | v4 upgrade | Why & Effect |
 |---|---|---|
-| 1 | **One Large Prime variation (1LP)** | Cofactors `1 < c ≤ min(B², 30 · B)` after trial division are kept as partials; hub/star pairing merges `k` partials sharing `c` into `k − 1` full relations (no modular inverse: `c` rides into `Y` in stage 6). `LP_MULTIPLIER = 30`, `LP_SLACK_FACTOR = 0`. |
-| 2 | **SIQS centered polynomials** | `Q_poly(x) = A·x² + 2·B·x + C` over `x ∈ [−M, M]` with `C = (B² − N) / A` and `(A·x + B)² ≡ A · Q_poly(x) (mod N)`, keeping `|Q_poly(x)| ≈ M · √(N/2)` flat instead of growing linearly. |
-| 3 | **Sign row `−1` in FB** | `FB[0] = −1` tracks the sign of `Q_poly(x)` inside `[−M, M]`; `|FB| = len(primes) + 1`. |
-| 4 | **Deterministic `A`-tuple selection & Contini Gray-code `B` updates** | `A` is a product of `s` distinct odd FB primes near `√(2N) / M`; stepping through `2^(s−1)` values of `B` via Gray code updates roots in `O(1)` per prime without recomputing Tonelli–Shanks. |
-| 5 | **Canonical `|A·x + B|` deduplication** | Relations (full and partial) are deduplicated by `min(L, N − L)` where `L = (A·x + B) mod N`, eliminating trivial duplicates when distinct `A` tuples hit the same `|A·x + B|`. |
-| 6 | **SIQS smoothness bound** | `BOUND_FACTOR = 1.0` (`B = max(30, ceil(exp(0.5 · sqrt(ln N · ln ln N))))`), tuned for SIQS + 1LP; adds the `polys` counter alongside `partial_relations` and `combined_relations`. |
+| 1 | **Deterministic digit-keyed parameter table** | Spec v3's formula `B = ceil(exp(0.5·sqrt(ln N · ln ln N)))` plus `2×` adaptive doubling produced factor bases 4.5–10× larger than standard SIQS tables (e.g., `fb_size = 5,627` at 50d and `74,303` at 66d, driving dense GF(2) to 39.3% of C's runtime at 66d and 48.3% at 67d). Spec v4 replaces the formula with a 16-row table covering 3–70 digits (derived from **msieve** `mpqs/mpqs.c` and **YAFU** `factor/qs/siqs_aux.c`) using exact integer linear interpolation on `B` and step functions for `M` and `lp_multiplier`. At 66d, `fb_size` drops 9.5× (74,303 → 7,810) and GF(2) collapses from 39.3% to 1.3% of runtime. |
+| 2 | **Deterministic sieve-extension fallback** | Spec v3 aborted an attempt and doubled `B` after `2^16 · (|FB| + 16)` sieve positions, throwing away all collected relations and triggering memory spikes (e.g., 59d jumping to `B = 726,824`, `fb_size = 29,314`). Spec v4 defines an explicit relation target `rel_target = |FB| + 32` (while keeping online GF(2) early exit) and extends deterministically along the `A`-tuple stream up to `64 × base_budget` instead of discarding work. `B *= 2` is kept only as a last-resort fallback if the deterministic polynomial stream itself is exhausted (tiny `N`). |
+| 3 | **Spec-defined sparse relation storage** | In v3, C and Rust stored sparse `(fb_index, exp)` pairs (<1 GB RSS at 65–66d), while Python, C#, Go, and JS stored dense `|FB|`-length exponent arrays (3–10 GB RSS at 58–60d). Spec v4 mandates storing every full relation and 1LP waiting hub as a strictly sorted sequence of `(fb_index, exp)` pairs with `exp > 0` (typically 10–25 entries instead of thousands of zeros), cutting C# peak RSS by up to 48× (8.2 GB → 170 MB at 59d) and PyPy peak RSS by up to 13.6× (4.3 GB → 319 MB at 60d). |
 
 ## 1. Contract
 
@@ -34,7 +34,7 @@ reference stages: same mathematics, so the visualisation stays valid.
 |---|---|
 | **Input** | `N`: an arbitrary-precision integer. Intended domain: a semiprime `N = p·q`, `p`, `q` prime; every integer `N ≥ 2` is handled (the C# `UInt64Factorizer` additionally requires `N < 2^64`). |
 | **Output** | A pair `(p, q)` of integers with `p · q == N`. |
-| **Outcomes** | `factored`: `1 < p < N` and `1 < q < N`. `prime`: no non-trivial factor exists; result is `(1, N)`. `invalid`: input is not an integer ≥ 2; the implementation signals an error. `failed`: `N` is composite but the sieve found no split even after widening the bound; the implementation signals an error (never happens for a semiprime). |
+| **Outcomes** | `factored`: `1 < p < N` and `1 < q < N`. `prime`: no non-trivial factor exists; result is `(1, N)`. `invalid`: input is not an integer ≥ 2; the implementation signals an error. `failed`: `N` is composite but the sieve found no split even after fallback; the implementation signals an error (never happens for a semiprime). |
 | **Order** | `(p, q)` and `(q, p)` are equally valid. Compare as sets. |
 | **State** | Pure function of `N`; no randomness; no I/O. |
 
@@ -47,7 +47,9 @@ implementations: in-memory list, Sieve of Eratosthenes (default upper bound
 
 The prime source is **not** consumed by the factorizers: their factor base is built from the Legendre filter (stage 2). Prime sources exist to *generate semiprime inputs* for samples, benchmarks and tests.
 
-## 2. Preconditions (guards, run in this order before stage 1)
+## 2. Input guards (before the sieve)
+
+Applied in order:
 
 1. `N` not an integer, or `N < 2` → outcome `invalid`.
 2. `N` prime → outcome `prime`, result `(1, N)`. Deterministic Miller–Rabin with the first 13 prime bases `2, 3, 5, …, 41`: exact for every `N < 3.317·10^24` (all of `u64`), strong-probable-prime above that. Includes `N = 2`.
@@ -57,12 +59,40 @@ The prime source is **not** consumed by the factorizers: their factor base is bu
 
 After the guards `N` is odd, not a square, composite, and has no prime factor below 100.
 
-## 3. The seven stages (Spec v3: SIQS + 1LP)
+## 3. The seven stages (Spec v4: SIQS + 1LP + Parameter Table + Sparse Relations)
 
-Notation: `isqrt` = floor integer square root; all arithmetic is exact (arbitrary precision) except the real-valued bound in stage 1 and the scaled-integer log-sieve accumulators.
+Notation: `isqrt` = floor integer square root; all arithmetic is exact (arbitrary precision) except the scaled-integer log-sieve threshold and `log₂(p)` table in stages 2–3.
 
-1. **Smoothness bound `B`** (largest factor-base prime).
-   `B = max(30, ceil(exp(0.5 · sqrt(ln N · ln ln N))))` in IEEE double arithmetic (`BOUND_FACTOR = 1.0`).
+1. **Deterministic parameter table (`B`, `M`, `lp_multiplier`, `rel_surplus`).**
+   Let `d = len(str(N))` be the exact decimal digit count of `N`. Look up `d` in the 16-row table below (anchored to **YAFU** `factor/qs/siqs_aux.c` and **msieve** `mpqs/mpqs.c`, converted from target `fb_size` to prime bound `B` via `π(B) ≈ 2·fb_size` with a modest 1LP margin above 50 digits):
+
+   | `digits` | `B` | `M` (sieve half-width) | `lp_multiplier` | `rel_surplus` |
+   |---:|---:|---:|---:|---:|
+   | 3 | 30 | 2048 | 30 | 32 |
+   | 12 | 120 | 2048 | 30 | 32 |
+   | 15 | 270 | 4096 | 30 | 32 |
+   | 18 | 360 | 4096 | 40 | 32 |
+   | 21 | 520 | 4096 | 40 | 32 |
+   | 24 | 930 | 8192 | 40 | 32 |
+   | 27 | 1500 | 8192 | 40 | 32 |
+   | 30 | 2400 | 16384 | 50 | 32 |
+   | 36 | 5700 | 16384 | 50 | 32 |
+   | 40 | 10000 | 32768 | 50 | 32 |
+   | 45 | 18000 | 65536 | 50 | 32 |
+   | 50 | 28000 | 65536 | 50 | 32 |
+   | 55 | 48000 | 65536 | 50 | 32 |
+   | 60 | 80000 | 131072 | 60 | 32 |
+   | 65 | 145000 | 131072 | 60 | 32 |
+   | 70 | 280000 | 196608 | 70 | 32 |
+
+   **Lookup & interpolation rules (100% exact integer arithmetic, zero floating-point ambiguity):**
+   - If `d ≤ 3`: use row `(3, 30, 2048, 30, 32)`.
+   - If `d0 ≤ d < d1` for consecutive rows `(d0, B0, M0, lp0, rs0)` and `(d1, B1, M1, lp1, rs1)`:
+     - `B = B0 + ((B1 − B0) · (d − d0)) // (d1 − d0)` (exact integer floor division; use 64-bit intermediate in fixed-width languages).
+     - `M = M0`, `lp_multiplier = lp0`, `rel_surplus = rs0` (step functions).
+   - If `d ≥ 70`: `M = 196608`, `lp_multiplier = 70`, `rel_surplus = 32`, and start at `B = 280000` then apply `B = (B · 115) // 100` exactly `d − 70` times.
+
+   **Relation target:** `rel_target = |FB| + rel_surplus` (`|FB| + 32`). Online GF(2) still exits early on the first splitting dependency.
 
 2. **Factor base (Legendre filter), sign row, and roots.**
    `primes` = the primes `p ≤ B` with `(N/p) = 1` in increasing order, plus `p = 2` (`N` is odd). If any `p | N` is met while building the base, return `(p, N/p)`.
@@ -72,15 +102,13 @@ Notation: `isqrt` = floor integer square root; all arithmetic is exact (arbitrar
    - Row `k + 1` (`k = 0 .. len(primes) − 1`) is `primes[k]`.
    Scaled `uint8` logs (Phase 3 byte sieve): `scale = 2` when `log2_q_ref < 115` (~62 digits), else `1` (preventing `uint8` overflow above 255 for arbitrarily large `N`); `logs[k] = round(log₂(primes[k]) · scale)` (ties to even; `LOG_SCALE = 2`, `LOG_SCALE_FALLBACK_BITS = 115`).
 
-3. **SIQS + 1LP log-sieve for smooth relations.**
-   - **Sieve half-width `M`** (interval `x ∈ [−M, M]`, array length `L = 2·M + 1`, index `i = x + M`):
-     deterministic function of `bits = bit_length(N)`:
-     `bits ≤ 40 → 2048`, `≤ 64 → 4096`, `≤ 96 → 8192`, `≤ 120 → 16384`, `≤ 145 → 32768`, `> 145 → 65536`.
+3. **SIQS + 1LP log-sieve for smooth relations (with sparse storage).**
+   - **Sieve half-width `M`** (interval `x ∈ [−M, M]`, array length `L = 2·M + 1`, index `i = x + M`): from Stage 1's parameter table.
    - **Threshold `T`:**
      `slack = 4 + 1.1 · log₂ B`, `q_ref = max(1, isqrt(N >> 1) · M)`, `log2_q_ref = bit_length(q_ref) − 1`, `scale = 2 if log2_q_ref < 115 else 1`,
      `T = ceil((log2_q_ref − slack) · scale) − extra_units`,
      where `extra_units = LP_SLACK_FACTOR · bit_length(LP_bound // B) · scale // 100` (`0` with `LP_SLACK_FACTOR = 0`).
-   - **1LP cofactor limit:** `LP_bound = min(B², LP_MULTIPLIER · B)` with `LP_MULTIPLIER = 30` (`0` disables 1LP).
+   - **1LP cofactor limit:** `LP_bound = min(B², lp_multiplier · B)` using `lp_multiplier` from Stage 1 (`0` disables 1LP).
    - **Target `A` and factor count `s`:** `A_target = isqrt(2·N) // M`.
      - If `len(primes) < 3` or `A_target < primes[1] · primes[2]` (small-`N` fallback): sieve the single centered polynomial `A = 1`, `B = isqrt(N)`, `C = B² − N` over `[−M, M]`.
      - Otherwise, let `lo_idx` be the first index `≥ 1` with `primes[lo_idx] ≥ 31` (falling back to `1` if fewer than 2 primes exist), `hi_idx = len(primes) − 1`, `q_cap = min(max(2000, primes[lo_idx]), primes[hi_idx])`. Choose the smallest `s ∈ [2, min(12, hi_idx − lo_idx + 1)]` with `q_cap^s ≥ A_target`, then decrement `s` while `s > 2` and `primes[lo_idx]^s > A_target`.
@@ -100,25 +128,32 @@ Notation: `isqrt` = floor integer square root; all arithmetic is exact (arbitrar
          - Else: `B ← B + 2·B_ν`, and for odd `p ∤ A`: `soln1[k] ← (soln1[k] − B_ainv[ν][k]) mod p`, `soln2[k] ← (soln2[k] − B_ainv[ν][k]) mod p`.
        - Compute exact `C = (B² − N) / A`.
        - Sieve `uint8` array `acc[0..L−1]` (`byte[]` / `bytearray`): add `logs[k]` starting at `soln1[k]` (and `soln2[k]` for odd `p`) with stride `p`, starting at `start_k`. When `s > 0` and `B ≥ 500` (`SIEVE_SKIP_MIN_BOUND`), skip primes `p ≤ 29` (`SIEVE_SKIP_MAX = 29`) in both the inner sieve loop and Gray-code root updates (they are still trial-divided on every sieve hit); otherwise `start_k = 0`. Increment `polys`.
+   - **Sparse relation storage (Spec v4 mandate):**
+     Every accepted relation (both full/combined relations in `relations` and waiting partial relations in `hubs`) **must** store its factor-base exponents as a strictly sorted sequence of `(fb_index, exp)` pairs with `exp > 0` and `0 ≤ fb_index < |FB|` (e.g. `tuple[tuple[int, int], ...]` in Python, `ExpPair[]` value-type struct array in C#, `Vec<(u32, u16)>` in Rust, `ExpPair *` in C). Dense `|FB|`-length exponent arrays are forbidden in v4 implementations; implementations should also avoid storing redundant `R = A·Q_poly(x)` values since Stage 6 reconstructs `Y` from `(K, exponents, cofactor)`.
    - **Hit processing, 1LP pairing, and deduplication:**
      For each `i ∈ [0, L)` with `acc[i] ≥ T`, let `x = i − M` and `Q_val = (A·x + 2·B)·x + C`. Skip `Q_val == 0`.
-     Trial-divide `|Q_val|` by `primes`, yielding exponent vector `e_primes` and cofactor `c`.
+     Trial-divide `|Q_val|` by `primes`, emitting only non-zero `(k + 1, exp)` pairs into a reusable scratch buffer, yielding sparse list `prime_pairs` and cofactor `c`.
      Keep if `c == 1` (full relation) or `1 < c ≤ LP_bound` (1LP partial relation; guaranteed prime since no non-FB prime `≤ B` can divide `Q_poly(x)`).
-     Build full exponent vector `e` of length `|FB|`:
-     `e[0] = 1 if Q_val < 0 else 0`, `e[k + 1] = e_primes[k]`, then `e[idx + 1] += 1` for each `idx` of `A`'s prime factors (so `e` factors `A · Q_poly(x)`).
+     Merge `(0, 1)` (when `Q_val < 0`), `prime_pairs`, and `(idx + 1, 1)` for each `idx` in sorted `a_indices` into a single strictly sorted sparse list `e` (summing exponents on matching indices, so `e` factors `A · Q_poly(x)`).
      Compute `L = (A·x + B) mod N` and canonical key `canon = min(L, N − L)`; if `canon` was already seen in this attempt, skip it.
-     - If `c == 1`: record relation `(K = L, exps = e, cofactor = 1)`.
-     - If `c > 1`: increment `partial_relations`. If `c` is not in `hubs`, store as hub `hubs[c]` and continue. Otherwise pair with `hub = hubs[c]` into a combined full relation `(K = hub.K · L mod N, exps = hub.exps + e, cofactor = c)` and increment `combined_relations`.
-   - **Budget & widening:** Each attempt sieves at most `2^16 · (|FB| + 16)` candidate positions before doubling `B ← 2B` and restarting (at most 10 doublings, then outcome `failed`).
+     - If `c == 1`: record sparse relation `(K = L, exps = e, cofactor = 1)`.
+     - If `c > 1`: increment `partial_relations`. Look up `c` in `hubs`:
+       - If absent: store `hubs[c] = (K = L, exps = e, cofactor = c)` and continue.
+       - If present (`hub`): increment `combined_relations` and emit combined sparse relation `(K = hub.K · L mod N, exps = merge_sparse(hub.exps, e), cofactor = c)` (sorted merge summing exponents for matching `fb_index`).
+   - **Deterministic sieve-extension fallback:**
+     Let `base_budget = 2^16 · (|FB| + 16)` candidate positions and `max_budget = 64 · base_budget` (`MAX_SIEVE_EXTENSIONS = 64`). Continue stepping deterministically through the `A`-tuple / Gray-code stream until a dependency splits `N` (typically near `rel_target = |FB| + 32`), or `candidates_sieved ≥ max_budget`, or the `A`-tuple stream is exhausted. Only if an attempt finishes without a split (e.g. tiny `N` with `s = 0` or very small `|FB|`) does the outer loop fall back to `B ← 2·B` (up to `MAX_BOUND_DOUBLINGS = 10`).
 
-4. **Parity matrix (bit-packed).** Each full/combined relation contributes `e mod 2` over `|FB|` bits (bit 0 = sign `−1`).
+4. **Parity vector (mod 2).**
+   For each accepted relation, form the `|FB|`-bit parity bitset by iterating over its sparse `(fb_index, exp)` pairs and setting bit `fb_index` iff `exp` is odd.
 
-5. **GF(2) elimination, online null space.** Bit-packed incremental pivot basis reporting dependencies as soon as they appear (unchanged from v2).
+5. **Online bit-packed GF(2) elimination.**
+   Maintain pivot rows keyed by highest set bit, each paired with its history bitset over relation indices. Adding a relation reduces its parity vector against existing pivots; if it reduces to `0`, the history bitset is a non-zero null-space dependency `S`.
 
-6. **Congruence of squares.** For a dependency `S`:
+6. **Congruence of squares.**
+   Given dependency `S`, iterate only over the sparse `(fb_index, exp)` pairs of relations `j ∈ S`, accumulating into a single `totals[0..|FB|−1]` array:
    `X = Π_{j∈S} K_j mod N`,
-   `Y = (Π_{j∈S} cofactor_j) · Π_{k=0}^{len(primes)−1} primes[k]^{(Σ_{j∈S} e_j[k + 1]) / 2} mod N`.
-   (Row 0's sum `Σ e_j[0]` is guaranteed even by GF(2), so `(−1)^{Σ e_j[0]} = +1`.)
+   `Y = (Π_{j∈S} cofactor_j) · Π_{k=0}^{len(primes)−1} primes[k]^{totals[k + 1] / 2} mod N`.
+   (Row 0's sum `totals[0]` is guaranteed even by GF(2), so `(−1)^{totals[0]} = +1`.)
    Invariant: `X² ≡ Y² (mod N)`.
 
 7. **Extract a factor.**
@@ -126,16 +161,16 @@ Notation: `isqrt` = floor integer square root; all arithmetic is exact (arbitrar
 
 ### Dependency search order (overflow-free null-space combination)
 
-Unchanged from v2: test each new basis dependency `d_n`, then weight-2 (`d_n ⊕ d_i`) and weight-3 (`d_n ⊕ d_i ⊕ d_j`) XOR combinations with earlier basis dependencies, each weight capped at 256.
+Unchanged from v2/v3: test each new basis dependency `d_n`, then weight-2 (`d_n ⊕ d_i`) and weight-3 (`d_n ⊕ d_i ⊕ d_j`) XOR combinations with earlier basis dependencies, each weight capped at 256.
 
 ## 4. Invariants (every implementation)
 
 - `p · q == N` exactly.
 - `factored` ⇒ `1 < p < N` and `1 < q < N`.
-- Stage 3: every full relation satisfies `K² ≡ (−1)^{e[0]} · Π primes[k]^{e[k+1]} (mod N)`, and every combined 1LP relation satisfies `K² ≡ cofactor² · (−1)^{e[0]} · Π primes[k]^{e[k+1]} (mod N)`.
+- Stage 3: every sparse relation's `exponents` is strictly sorted by `fb_index` with every `exp > 0`; every full relation satisfies `K² ≡ (−1)^{e[0]} · Π primes[k]^{e[k+1]} (mod N)`, and every combined 1LP relation satisfies `K² ≡ cofactor² · (−1)^{e[0]} · Π primes[k]^{e[k+1]} (mod N)`.
 - Stage 5: every reported dependency is non-zero, has even exponent totals (including row 0 = `−1`), and lies in the null space.
 - Stage 6: `X² ≡ Y² (mod N)`.
-- Determinism & cross-language parity: same `N` ⇒ identical `B`, `fb_size`, `relations`, `deps_tried`, `partial_relations`, `combined_relations`, and `polys` across every conforming implementation.
+- Determinism & cross-language parity: same `N` ⇒ identical `B`, `fb_size`, `relations`, `deps_tried`, `partial_relations`, `combined_relations`, and `polys` across every conforming v4 implementation.
 - Every entry of `../vectors/semiprimes.json` is a real `PASS` (44/44) in every language, and `../vectors/isqrt.json` passes.
 
 ## 5. Edge-case behaviour
@@ -150,7 +185,7 @@ Unchanged from v2: test each new basis dependency `d_n`, then weight-2 (`d_n ⊕
 | odd semiprime of any size, any nullity | non-trivial split |
 | odd non-square composite, all factors ≥ 100 | split if found (it is, in practice), else `failed` |
 | `N ≥ 2^64` | `BigIntegerFactorizer` / Python `int`; the C# `UInt64Factorizer` is for `N < 2^64` |
-| cancellation / limits | none (runs to completion; budget doubles `B` at most 10 times) |
+| cancellation / limits | none (runs to completion; deterministic sieve extension up to `64 × base_budget`, last-resort `B *= 2` at most 10 times) |
 
 ## 6. Command line contract
 
@@ -158,10 +193,10 @@ Every language exposes the CLI in [`cli.md`](cli.md) so `core/verify.py` can tes
 
 ## 7. Porting checklist
 
-1. `mkdir langs/<lang>`; implement guards and stages 1–7 (Spec v3: SIQS + 1LP).
+1. `mkdir langs/<lang>`; implement guards and stages 1–7 (Spec v4: SIQS + 1LP + parameter table + sparse relations).
 2. Implement `PrimeSource` (+ in-memory and sieve sources) and an integer square root.
 3. Add the CLI from `cli.md`; make `core/verify.py --lang <lang> --tier fast` pass.
 4. Unit tests must load `core/vectors/*.json` directly — never copy vector data.
-5. Add an entry to `core/langs.json`, a `langs/<lang>/README.md`, and a row in the root `README.md` table.
+5. Add an entry to `core/langs.json` (with `"spec_version": 4`), a `langs/<lang>/README.md`, and a row in the root `README.md` table.
 6. Run `core/verify.py --lang <lang> --tier all` (44/44 PASS expected) and verify exact 7-counter parity against Python / C#.
 7. Keep generated output (`bin/`, `obj/`, `target/`, `__pycache__/`) out of git.

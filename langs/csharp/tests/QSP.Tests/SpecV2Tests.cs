@@ -261,8 +261,10 @@ public class SpecV2Tests
     [Fact]
     public void PrimeBound_GrowsWithN()
     {
-        Assert.Equal(30, SieveEngine.PrimeBound(Math.Log(10403)));
-        Assert.True(SieveEngine.PrimeBound(Math.Log(1e21)) > SieveEngine.PrimeBound(Math.Log(1e12)));
+        Assert.Equal(30, SieveEngine.PrimeBound(101));
+        Assert.Equal(50, SieveEngine.PrimeBound(10403));
+        Assert.True(SieveEngine.PrimeBound(BigInteger.Pow(10, 21)) > SieveEngine.PrimeBound(BigInteger.Pow(10, 12)));
+        Assert.True(SieveEngine.PrimeBound(BigInteger.Pow(10, 65)) > SieveEngine.PrimeBound(BigInteger.Pow(10, 50)));
     }
 
     [Theory]

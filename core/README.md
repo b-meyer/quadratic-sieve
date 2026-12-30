@@ -5,7 +5,7 @@ includes the conformance runner, the benchmark sweep, and the trace generator.
 
 | file | purpose |
 |---|---|
-| `spec/algorithm.md` | The abstracted Quadratic Sieve (`spec_version: 3`): contract, prime-source abstraction, 7 stages, invariants, edge cases, reference deviations, porting checklist |
+| `spec/algorithm.md` | The abstracted Quadratic Sieve (`spec_version: 4`): contract, prime-source abstraction, 7 stages, invariants, edge cases, reference deviations, porting checklist |
 | `spec/cli.md` | The tiny CLI every language exposes (`<cmd> <N>` → one JSON line) |
 | `vectors/semiprimes.json` | Conformance vectors (semiprimes, primes, even composites, squares, invalid input) in `fast` and `standard` tiers |
 | `vectors/isqrt.json` | Integer square-root vectors |

@@ -207,11 +207,13 @@ def _record_run(tier: str, note, machine, lang_summaries: dict) -> str:
 
 def list_targets(langs: dict) -> int:
     head = set(registry.headline_targets(langs))
-    print(f"{'target':14} {'family':8} {'headline':8} {'avail':5} reason / command")
+    default_sv = _spec_version()
+    print(f"{'target':14} {'family':8} {'spec':4} {'headline':8} {'avail':5} reason / command")
     for name, spec in langs.items():
         ok, why = registry.is_target_available(spec, ROOT)
         detail = why if not ok else " ".join(spec.get("cmd") or [])
-        print(f"{name:14} {str(spec.get('family') or '-'):8} {'yes' if name in head else '':8} {'yes' if ok else 'no':5} {detail}")
+        sv = f"v{spec.get('spec_version', default_sv)}"
+        print(f"{name:14} {str(spec.get('family') or '-'):8} {sv:4} {'yes' if name in head else '':8} {'yes' if ok else 'no':5} {detail}")
     return 0
 
 
@@ -242,6 +244,7 @@ def main() -> int:
     ap.add_argument("--record", action="store_true", help="append a run snapshot to metrics/runs.json")
     ap.add_argument("--note", metavar="TEXT", help="note stored with a --record snapshot")
     ap.add_argument("--quiet", action="store_true", help="only print the summary")
+    ap.add_argument("--spec", type=int, help="only run targets whose spec_version matches N (e.g. --spec 4 or --spec 3)")
     ap.add_argument("--list", action="store_true", help="list registered targets with availability (and why not) and exit")
     ap.add_argument("--skip-missing", action="store_true",
                     help="when no --lang is given, skip unavailable targets with a one-line reason instead of failing")
@@ -256,6 +259,9 @@ def main() -> int:
     if args.list:
         return list_targets(langs)
     names = args.lang or [n for n, s in langs.items() if s.get("cmd")]
+    if args.spec is not None:
+        default_sv = _spec_version()
+        names = [n for n in names if langs[n].get("spec_version", default_sv) == args.spec]
     unknown = [n for n in names if n not in langs]
     if unknown:
         print(f"unknown language(s): {', '.join(unknown)}; registered: {', '.join(langs)}", file=sys.stderr)
