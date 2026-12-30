@@ -12,7 +12,7 @@ public class SiqsTests
     [Fact]
     public void ChooseS_And_IterATuples_AreDeterministicAndDistinct()
     {
-        int bound = SieveEngine.PrimeBound(BigInteger.Log(N));
+        int bound = SieveEngine.PrimeBound(N);
         Assert.True(SieveEngine.BuildFactorBase(N, bound, out var primes, out _, out _));
         int m = SieveEngine.SieveHalfWidth(N);
         BigInteger aTarget = Spec2.ISqrt(N << 1) / m;
@@ -38,7 +38,7 @@ public class SiqsTests
     [Fact]
     public void PolynomialIdentity_And_GrayCodeRootUpdates_AreExact()
     {
-        int bound = SieveEngine.PrimeBound(BigInteger.Log(N));
+        int bound = SieveEngine.PrimeBound(N);
         Assert.True(SieveEngine.BuildFactorBase(N, bound, out var primes, out var roots, out _));
         int m = SieveEngine.SieveHalfWidth(N);
         BigInteger aTarget = Spec2.ISqrt(N << 1) / m;
@@ -134,7 +134,7 @@ public class SiqsTests
         Assert.Equal(1, SieveEngine.LogScaleFor(SieveEngine.LogScaleFallbackBits));
         Assert.Equal(1, SieveEngine.LogScaleFor(200));
 
-        int bound = SieveEngine.PrimeBound(BigInteger.Log(N));
+        int bound = SieveEngine.PrimeBound(N);
         Assert.True(SieveEngine.BuildFactorBase(N, bound, out var primes, out _, out _));
         BigInteger limit = BigInteger.One << 114;
         BigInteger prod = BigInteger.One;
@@ -164,7 +164,7 @@ public class SiqsTests
     [Fact]
     public void Phase3_ByteSieve_MatchesReferenceIntSieveWithoutOverflow()
     {
-        int bound = SieveEngine.PrimeBound(BigInteger.Log(N));
+        int bound = SieveEngine.PrimeBound(N);
         Assert.True(SieveEngine.BuildFactorBase(N, bound, out var primes, out var roots, out _));
         int m = SieveEngine.SieveHalfWidth(N);
         int length = 2 * m + 1;

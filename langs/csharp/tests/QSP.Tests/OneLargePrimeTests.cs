@@ -8,7 +8,7 @@ namespace QSP.Tests;
 public class OneLargePrimeTests
 {
     private static readonly BigInteger N = new BigInteger(1000003) * 1000033;
-    private static readonly int Bound = SieveEngine.PrimeBound(BigInteger.Log(N));
+    private static readonly int Bound = SieveEngine.PrimeBound(N);
     private static readonly long Limit = SieveEngine.LpBound(Bound);
     private static readonly int[] Primes;
     private static readonly BigInteger[] PrimesBig;
@@ -20,7 +20,7 @@ public class OneLargePrimeTests
     }
 
     /// <summary>(x, Q, exps, c) for every full or partial relation among the first <paramref name="count"/> sieve points.</summary>
-    private static IEnumerable<(BigInteger x, BigInteger q, int[] exps, long c)> Scan(int count)
+    private static IEnumerable<(BigInteger x, BigInteger q, ExpPair[] exps, long c)> Scan(int count)
     {
         var x0 = Spec2.ISqrt(N) + 1;
         for (int i = 0; i < count; i++)
@@ -39,15 +39,32 @@ public class OneLargePrimeTests
         return n;
     }
 
-    private static ulong[] Parity(int[] exps)
+    private static ulong[] Parity(ExpPair[] exps, int fbSize)
     {
-        var parity = new ulong[(exps.Length + 63) >> 6];
-        for (int k = 0; k < exps.Length; k++)
-        {
-            if ((exps[k] & 1) != 0)
-                parity[k >> 6] |= 1UL << (k & 63);
-        }
+        var parity = new ulong[(fbSize + 63) >> 6];
+        foreach (var pair in exps)
+            if ((pair.Exp & 1) != 0)
+                parity[pair.Index >> 6] |= 1UL << (pair.Index & 63);
         return parity;
+    }
+
+    [Fact]
+    public void SpecV4_ParamTableAndSparseMerge()
+    {
+        var p3 = SieveEngine.GetSieveParamsForDigits(3);
+        var p50 = SieveEngine.GetSieveParamsForDigits(50);
+        var p52 = SieveEngine.GetSieveParamsForDigits(52);
+        var p70 = SieveEngine.GetSieveParamsForDigits(70);
+        var p72 = SieveEngine.GetSieveParamsForDigits(72);
+        Assert.Equal(30, p3.Bound);
+        Assert.Equal(28000, p50.Bound);
+        Assert.Equal(28000 + ((48000 - 28000) * 2) / 5, p52.Bound);
+        Assert.Equal(280000, p70.Bound);
+        Assert.Equal((((280000L * 115) / 100) * 115) / 100, p72.Bound);
+        var merged = SieveEngine.MergeSparse(
+            [new ExpPair(0, 1), new ExpPair(2, 3), new ExpPair(5, 1)],
+            [new ExpPair(2, 1), new ExpPair(4, 2), new ExpPair(5, 2)]);
+        Assert.Equal([new ExpPair(0, 1), new ExpPair(2, 4), new ExpPair(4, 2), new ExpPair(5, 3)], merged);
     }
 
     [Theory]
@@ -99,15 +116,18 @@ public class OneLargePrimeTests
         Assert.True(d > 1 && d < N && (N % d).IsZero);
         Assert.Equal((0, 0), (prof.PartialRelations, prof.CombinedRelations));
 
-        // limit 0 accepts exactly the factor-base-smooth values, with the full exponent vector
+        // limit 0 accepts exactly the factor-base-smooth values, with sparse (idx+1, exp) pairs
         for (int q = 2; q < 3000; q++)
         {
             bool found = SieveEngine.TryFactorWithCofactor(new BigInteger(q), PrimesBig, 0, out var exps, out var c);
-            BigInteger product = BigInteger.One;
-            for (int i = 0; i < Primes.Length; i++)
-                product *= BigInteger.Pow(Primes[i], exps[i]);
             Assert.Equal(found, c.IsOne);
-            Assert.Equal(new BigInteger(q), product * c);
+            if (found)
+            {
+                BigInteger product = BigInteger.One;
+                foreach (var pair in exps)
+                    product *= BigInteger.Pow(Primes[pair.Index - 1], pair.Exp);
+                Assert.Equal(new BigInteger(q), product);
+            }
         }
     }
 
@@ -117,7 +137,8 @@ public class OneLargePrimeTests
         const long c = 1009;
         var hubs = new Dictionary<long, LargePrimeRelation>();
         var xs = new BigInteger[] { 10, 11, 12, 13, 14 };
-        var results = xs.Select(x => SieveEngine.PairPartial(N, hubs, x, 5 * x, [1, 0], c)).ToList();
+        ExpPair[] e1 = [new ExpPair(1, 1)];
+        var results = xs.Select(x => SieveEngine.PairPartial(N, hubs, x, e1, c)).ToList();
         Assert.Null(results[0]);
         Assert.Equal(4, results.Count(r => r is not null));
         Assert.Equal(new BigInteger(10), hubs[c].K); // the first partial stays the hub
@@ -125,16 +146,14 @@ public class OneLargePrimeTests
         {
             var r = results[i]!;
             Assert.Equal(10 * xs[i] % N, r.K);
-            Assert.Equal(new[] { 2, 0 }, r.Exponents);
+            Assert.Equal(new[] { new ExpPair(1, 2) }, r.Exponents);
             Assert.Equal(c, r.Cofactor);
-            Assert.Equal(50 * xs[i] * 5, r.R);
         }
         var fresh = new Dictionary<long, LargePrimeRelation>();
-        var again = xs.Select(x => SieveEngine.PairPartial(N, fresh, x, 5 * x, [1, 0], c)).ToList();
+        var again = xs.Select(x => SieveEngine.PairPartial(N, fresh, x, e1, c)).ToList();
         for (int i = 0; i < xs.Length; i++) // deterministic
         {
             Assert.Equal(results[i]?.K, again[i]?.K);
-            Assert.Equal(results[i]?.R, again[i]?.R);
             Assert.Equal(results[i]?.Exponents, again[i]?.Exponents);
         }
     }
@@ -144,19 +163,19 @@ public class OneLargePrimeTests
     {
         var hubs = new Dictionary<long, LargePrimeRelation>();
         var combined = new List<LargePrimeRelation>();
-        foreach (var (x, q, exps, c) in Scan(40000))
+        foreach (var (x, _q, exps, c) in Scan(40000))
         {
-            if (c > 1 && SieveEngine.PairPartial(N, hubs, x, q, exps, c) is { } rel)
+            if (c > 1 && SieveEngine.PairPartial(N, hubs, x, exps, c) is { } rel)
                 combined.Add(rel);
         }
         Assert.True(combined.Count > 10, $"only {combined.Count} combined relations");
         foreach (var rel in combined)
         {
             BigInteger smooth = BigInteger.One;
-            for (int i = 0; i < Primes.Length; i++)
-                smooth *= BigInteger.Pow(Primes[i], rel.Exponents[i]);
-            Assert.Equal(new BigInteger(rel.Cofactor) * rel.Cofactor * smooth, rel.R);
-            Assert.Equal(BigInteger.ModPow(rel.K, 2, N), rel.R % N);
+            foreach (var pair in rel.Exponents)
+                smooth *= BigInteger.Pow(Primes[pair.Index - 1], pair.Exp);
+            BigInteger rhs = (new BigInteger(rel.Cofactor) * rel.Cofactor * smooth) % N;
+            Assert.Equal(BigInteger.ModPow(rel.K, 2, N), rhs);
         }
     }
 
@@ -165,27 +184,25 @@ public class OneLargePrimeTests
     {
         var hubs = new Dictionary<long, LargePrimeRelation>();
         var xs = new List<BigInteger>();
-        var exps = new List<int[]>();
+        var exps = new List<ExpPair[]>();
         var cofactors = new List<long>();
         var basis = new Gf2Basis(Primes.Length + 1);
         int tested = 0;
-        foreach (var (x, q, e, c) in Scan(60000))
+        foreach (var (x, _q, e, c) in Scan(60000))
         {
-            var signedE = new int[e.Length + 1];
-            Array.Copy(e, 0, signedE, 1, e.Length);
             BigInteger k = x;
-            int[] ex = signedE;
+            ExpPair[] ex = e;
             long cof = 1;
             if (c > 1)
             {
-                if (SieveEngine.PairPartial(N, hubs, x, q, signedE, c) is not { } rel)
+                if (SieveEngine.PairPartial(N, hubs, x, e, c) is not { } rel)
                     continue;
                 (k, ex, cof) = (rel.K, rel.Exponents, rel.Cofactor);
             }
             xs.Add(k);
             exps.Add(ex);
             cofactors.Add(cof);
-            if (basis.Add(Parity(ex)) is { } dep)
+            if (basis.Add(Parity(ex, Primes.Length + 1)) is { } dep)
             {
                 tested++;
                 var (a, b) = SieveEngine.SquarePair(N, Primes, xs, exps, cofactors, dep);

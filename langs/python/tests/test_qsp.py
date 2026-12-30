@@ -380,8 +380,10 @@ class SpecV2Tests(unittest.TestCase):
                     self.assertEqual(r * r % p, a % p, (a, p))
 
     def test_prime_bound_grows(self):
-        self.assertEqual(sieve.prime_bound(10403), 30)
+        self.assertEqual(sieve.prime_bound(101), 30)
+        self.assertEqual(sieve.prime_bound(10403), 50)
         self.assertGreater(sieve.prime_bound(10**21), sieve.prime_bound(10**12))
+        self.assertGreater(sieve.prime_bound(10**65), sieve.prime_bound(10**50))
 
     def test_factor_base_is_legendre_filtered_with_roots(self):
         n = 10403
@@ -421,7 +423,7 @@ class SpecV2Tests(unittest.TestCase):
         truth = [
             i for i in range(length)
             if (qv := abs((a * (i - m) + 2 * b) * (i - m) + c)) > 0
-            and sieve._factor_over_base(qv, primes, primorial) is not None
+            and sieve._factor_with_cofactor(qv, primes, primorial, 0) is not None
         ]
         self.assertTrue(set(truth) <= set(hits))
         self.assertLess(len(hits), length // 4)  # only a small fraction is trial-factored
@@ -626,20 +628,20 @@ class OneLargePrimeTests(unittest.TestCase):
                     self.assertEqual(sieve.lp_slack_units(360), expected)
 
     def test_disabled_path_matches_v2(self):
-        from unittest import mock
-
-        with mock.patch.object(sieve, "LP_MULTIPLIER", 0):
-            self.assertEqual(sieve.lp_bound(self.bound), 0)
-            self.assertEqual(sieve.lp_slack_units(self.bound), 0)
-            prof = Profile()
-            result = factorizer.QuadraticSieveFactorizer().factor(self.N, prof)
-            self.assertEqual(result.p * result.q, self.N)
-            self.assertEqual(prof.partial_relations, 0)
-            self.assertEqual(prof.combined_relations, 0)
-        for q in range(2, 3000):  # limit 0 behaves exactly like _factor_over_base
-            old = sieve._factor_over_base(q, self.primes, self.primorial)
-            new = sieve._factor_with_cofactor(q, self.primes, self.primorial, 0)
-            self.assertEqual(new, None if old is None else (old, 1))
+        self.assertEqual(sieve.lp_bound(self.bound, 0), 0)
+        self.assertEqual(sieve.lp_slack_units(self.bound, lp_multiplier=0), 0)
+        prof = Profile()
+        d = sieve.sieve_factor(self.N, profile=prof, lp_multiplier=0)
+        self.assertTrue(1 < d < self.N and self.N % d == 0)
+        self.assertEqual(prof.partial_relations, 0)
+        self.assertEqual(prof.combined_relations, 0)
+        for q in range(2, 3000):  # limit 0 accepts only FB-smooth values
+            res = sieve._factor_with_cofactor(q, self.primes, self.primorial, 0)
+            if res is not None:
+                pairs, cof = res
+                self.assertEqual(cof, 1)
+                prod = self.math.prod(self.primes[i - 1] ** e for i, e in pairs)
+                self.assertEqual(prod, q)
 
     def test_extra_units_lower_the_threshold_only(self):
         primes, roots = sieve.build_factor_base(self.N, self.bound)
@@ -660,54 +662,67 @@ class OneLargePrimeTests(unittest.TestCase):
         self.assertEqual(wide, shifted)
 
     def test_hub_pairing_k_partials_give_k_minus_1_combined(self):
-        hubs: dict[int, GodelRelation] = {}
+        hubs: dict[int, sieve.SparseRelation] = {}
         c = 1009
-        results = [sieve._pair_partial(self.N, hubs, x, 5 * x, (1, 0), c) for x in (10, 11, 12, 13, 14)]
+        results = [sieve._pair_partial(self.N, hubs, x, ((1, 1),), c) for x in (10, 11, 12, 13, 14)]
         self.assertIsNone(results[0])
         self.assertEqual(sum(r is not None for r in results), 4)
         self.assertEqual(hubs[c].k, 10)  # the first partial stays the hub
         for r, x in zip(results[1:], (11, 12, 13, 14)):
             self.assertEqual(r.k, 10 * x % self.N)
-            self.assertEqual(r.exponents, (2, 0))
+            self.assertEqual(r.exponents, ((1, 2),))
             self.assertEqual(r.cofactor, c)
-            self.assertEqual(r.r, 50 * x * 5)
-        fresh: dict[int, GodelRelation] = {}
-        again = [sieve._pair_partial(self.N, fresh, x, 5 * x, (1, 0), c) for x in (10, 11, 12, 13, 14)]
+        fresh: dict[int, sieve.SparseRelation] = {}
+        again = [sieve._pair_partial(self.N, fresh, x, ((1, 1),), c) for x in (10, 11, 12, 13, 14)]
         self.assertEqual(results, again)  # deterministic
 
     def test_combined_relations_satisfy_congruence(self):
         math = self.math
-        hubs: dict[int, GodelRelation] = {}
-        combined: list[GodelRelation] = []
-        for x, q, exps, c in self.scan(40000):
+        hubs: dict[int, sieve.SparseRelation] = {}
+        combined: list[sieve.SparseRelation] = []
+        for x, _q, pairs, c in self.scan(40000):
             if c > 1:
-                rel = sieve._pair_partial(self.N, hubs, x, q, exps, c)
+                rel = sieve._pair_partial(self.N, hubs, x, tuple(pairs), c)
                 if rel is not None:
                     combined.append(rel)
         self.assertGreater(len(combined), 10)
         for rel in combined:
-            smooth = math.prod(p**e for p, e in zip(self.primes, rel.exponents))
-            self.assertEqual(rel.r, rel.cofactor**2 * smooth)
-            self.assertEqual(pow(rel.k, 2, self.N), rel.r % self.N)
+            smooth = math.prod(self.primes[i - 1] ** e for i, e in rel.exponents)
+            rhs = (rel.cofactor * rel.cofactor * smooth) % self.N
+            self.assertEqual(pow(rel.k, 2, self.N), rhs)
 
     def test_square_pair_with_combined_relations(self):
-        hubs: dict[int, GodelRelation] = {}
-        relations: list[GodelRelation] = []
+        hubs: dict[int, sieve.SparseRelation] = {}
+        relations: list[sieve.SparseRelation] = []
         basis = gf2.IncrementalBasis()
         tested = 0
-        for x, q, exps, c in self.scan(60000):
-            signed_exps = (0, *exps)
-            rel = GodelRelation(x, q, signed_exps) if c == 1 else sieve._pair_partial(self.N, hubs, x, q, signed_exps, c)
+        for x, _q, pairs, c in self.scan(60000):
+            sp = tuple(pairs)
+            rel = sieve.SparseRelation(x, sp) if c == 1 else sieve._pair_partial(self.N, hubs, x, sp, c)
             if rel is None:
                 continue
             relations.append(rel)
-            dep = basis.add(rel.parity_mask())
+            dep = basis.add(sieve._parity(rel.exponents))
             if dep is not None:
                 tested += 1
                 a, b = sieve._square_pair(self.N, self.primes, relations, dep)
                 self.assertEqual(a * a % self.N, b * b % self.N)
         self.assertGreater(tested, 0)
         self.assertTrue(any(r.cofactor > 1 for r in relations))
+
+    def test_spec_v4_param_table_and_sparse_merge(self):
+        p3 = sieve.sieve_params_for_digits(3)
+        p50 = sieve.sieve_params_for_digits(50)
+        p52 = sieve.sieve_params_for_digits(52)
+        p70 = sieve.sieve_params_for_digits(70)
+        p72 = sieve.sieve_params_for_digits(72)
+        self.assertEqual(p3.bound, 30)
+        self.assertEqual(p50.bound, 28000)
+        self.assertEqual(p52.bound, 28000 + ((48000 - 28000) * 2) // 5)
+        self.assertEqual(p70.bound, 280000)
+        self.assertEqual(p72.bound, ((280000 * 115) // 100 * 115) // 100)
+        merged = sieve._merge_sparse(((0, 1), (2, 3), (5, 1)), ((2, 1), (4, 2), (5, 2)))
+        self.assertEqual(merged, ((0, 1), (2, 4), (4, 2), (5, 3)))
 
     def test_profile_counters(self):
         prof = Profile()

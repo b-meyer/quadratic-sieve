@@ -2,21 +2,26 @@ using System.Numerics;
 
 namespace QSP.Internal;
 
+/// <summary>Spec v4 deterministic SIQS parameters for a given decimal digit count of N.</summary>
+internal readonly record struct SieveParams(int Bound, int HalfWidth, int LpMultiplier, int RelSurplus);
+
 /// <summary>
-/// Spec v3 SIQS + 1LP sieving engine (core/spec/algorithm.md, spec_version 3):
-/// Legendre-filtered factor base with row 0 = -1 (sign), Contini SIQS centered polynomials
-/// Q_poly(x) = A*x^2 + 2*B*x + C over [-M, M] with Gray-code B updates, uint8 byte[] log-sieve
-/// accumulators (LogScale = 2, stepping down to 1 for log2(q_ref) >= 115), small-prime skipping
-/// (p &lt;= 29 for B &gt;= 500), 1LP hub/star pairing (LpMultiplier = 30), canonical |A*x + B|
-/// deduplication, bit-packed online GF(2) elimination, and adaptive bound doubling.
+/// Spec v4 SIQS + 1LP sieving engine (core/spec/algorithm.md, spec_version 4):
+/// deterministic digit-keyed parameter table (derived from msieve and YAFU), sparse sorted
+/// (fb_index, exp) relation storage, Legendre-filtered factor base with row 0 = -1 (sign),
+/// Contini SIQS centered polynomials Q_poly(x) = A*x^2 + 2*B*x + C over [-M, M] with Gray-code B
+/// updates, uint8 byte[] log-sieve accumulators (LogScale = 2, stepping down to 1 for
+/// log2(q_ref) &gt;= 115), small-prime skipping (p &lt;= 29 for B &gt;= 500), 1LP hub/star pairing,
+/// canonical |A*x + B| deduplication, bit-packed online GF(2) elimination, and deterministic
+/// sieve-extension fallback.
 /// </summary>
 internal static class SieveEngine
 {
     internal const int MinBound = 30;
-    internal const double BoundFactor = 1.0;
     internal const double ExtraSlackBits = 4.0;
     internal const double SlackFactor = 1.1;
     internal const int SieveBudgetShift = 16;
+    internal const int MaxSieveExtensions = 64;
     internal const int LogScale = 2;
     internal const int LogScaleFallbackBits = 115;
     internal const int SieveSkipMax = 29;
@@ -24,32 +29,78 @@ internal static class SieveEngine
     internal const int MaxCombinationWeight = 3;
     internal const int MaxCombinationsPerDependency = 256;
 
-    // One Large Prime variation (1LP), integer math identical to langs/python/qsp/sieve.py.
+    // Default 1LP parameters (overridden per digit count by ParamTable).
     internal const int LpMultiplier = 30;
     internal const int LpSlackFactor = 0;
+    internal const int RelSurplus = 32;
 
     // SIQS polynomial parameters (all deterministic integer rules, bit-exact with Python).
     internal const int AMinPrime = 31;
     internal const int AIdealPrime = 2000;
     internal const int AMaxFactors = 12;
 
-    /// <summary>Spec v3 stage 1: B = max(30, ceil(BoundFactor * exp(0.5 * sqrt(ln N * ln ln N)))).</summary>
-    internal static int PrimeBound(double lnN) =>
-        (int)Math.Max(MinBound, Math.Ceiling(BoundFactor * Math.Exp(0.5 * Math.Sqrt(lnN * Math.Log(lnN)))));
+    // Spec v4 parameter table: (digits, B, M, lp_multiplier, rel_surplus)
+    // Exact match to langs/python/qsp/sieve.py PARAM_TABLE.
+    internal static readonly (int Digits, int Bound, int HalfWidth, int LpMult, int RelSurplus)[] ParamTable =
+    [
+        (3, 30, 2048, 30, 32),
+        (12, 120, 2048, 30, 32),
+        (15, 270, 4096, 30, 32),
+        (18, 360, 4096, 40, 32),
+        (21, 520, 4096, 40, 32),
+        (24, 930, 8192, 40, 32),
+        (27, 1500, 8192, 40, 32),
+        (30, 2400, 16384, 50, 32),
+        (36, 5700, 16384, 50, 32),
+        (40, 10000, 32768, 50, 32),
+        (45, 18000, 65536, 50, 32),
+        (50, 28000, 65536, 50, 32),
+        (55, 48000, 65536, 50, 32),
+        (60, 80000, 131072, 60, 32),
+        (65, 145000, 131072, 60, 32),
+        (70, 280000, 196608, 70, 32),
+    ];
+
+    internal static int DecimalDigits(BigInteger n) => n.ToString().Length;
+
+    /// <summary>Spec v4 stage 1: deterministic table lookup with exact integer linear interpolation on B.</summary>
+    internal static SieveParams GetSieveParamsForDigits(int digits)
+    {
+        if (digits <= ParamTable[0].Digits)
+        {
+            var r = ParamTable[0];
+            return new SieveParams(r.Bound, r.HalfWidth, r.LpMult, r.RelSurplus);
+        }
+        var last = ParamTable[^1];
+        if (digits >= last.Digits)
+        {
+            long b = last.Bound;
+            for (int i = 0; i < digits - last.Digits; i++)
+                b = (b * 115) / 100;
+            return new SieveParams((int)b, last.HalfWidth, last.LpMult, last.RelSurplus);
+        }
+        for (int i = 0; i < ParamTable.Length - 1; i++)
+        {
+            var r0 = ParamTable[i];
+            var r1 = ParamTable[i + 1];
+            if (r0.Digits <= digits && digits < r1.Digits)
+            {
+                int b = r0.Bound + (int)((long)(r1.Bound - r0.Bound) * (digits - r0.Digits) / (r1.Digits - r0.Digits));
+                return new SieveParams(b, r0.HalfWidth, r0.LpMult, r0.RelSurplus);
+            }
+        }
+        return new SieveParams(last.Bound, last.HalfWidth, last.LpMult, last.RelSurplus);
+    }
+
+    internal static SieveParams GetSieveParams(BigInteger n) => GetSieveParamsForDigits(DecimalDigits(n));
+
+    /// <summary>Spec v4 stage 1: factor-base smoothness bound B from the deterministic digit table.</summary>
+    internal static int PrimeBound(BigInteger n) => GetSieveParams(n).Bound;
 
     internal static int MaxBoundDoublings { get; set; } = 10;
 
-    /// <summary>Deterministic SIQS sieve half-width M based on N.GetBitLength() (interval [-M, M], length 2*M + 1).</summary>
-    internal static int SieveHalfWidth(BigInteger n)
-    {
-        long bits = n.GetBitLength();
-        if (bits <= 40) return 2048;
-        if (bits <= 64) return 4096;
-        if (bits <= 96) return 8192;
-        if (bits <= 120) return 16384;
-        if (bits <= 145) return 32768;
-        return 65536;
-    }
+    /// <summary>Spec v4 deterministic SIQS sieve half-width M from the digit table (interval [-M, M]).</summary>
+    internal static int SieveHalfWidth(BigInteger n) => GetSieveParams(n).HalfWidth;
 
     internal static long LpBound(long bound, int multiplier = LpMultiplier) =>
         multiplier <= 0 ? 0 : Math.Min(bound * bound, multiplier * bound);
@@ -95,7 +146,6 @@ internal static class SieveEngine
         return lo;
     }
 
-    /// <summary>Choose (s, loIdx, hiIdx) for A = prod of s distinct odd primes in primes[loIdx..hiIdx]; s = 0 for small-N fallback.</summary>
     internal static (int S, int LoIdx, int HiIdx) ChooseS(int[] primes, BigInteger aTarget)
     {
         int hiIdx = primes.Length - 1;
@@ -270,47 +320,59 @@ internal static class SieveEngine
         return r.Sign < 0 ? r + n : r;
     }
 
-    /// <summary>Stage 3c with 1LP (generic overload kept for tests and fallback).</summary>
-    internal static bool TryFactorWithCofactor<T>(T q, T[] primes, long limit, out int[] exponents, out T cofactor) where T : struct, IBinaryInteger<T>
+    /// <summary>Stage 3c with 1LP (Spec v4 sparse): outputs sorted (prime_idx + 1, exp) pairs.</summary>
+    internal static bool TryFactorWithCofactor<T>(T q, T[] primes, long limit, out ExpPair[] exponents, out T cofactor) where T : struct, IBinaryInteger<T>
     {
-        exponents = new int[primes.Length];
+        var list = new List<ExpPair>(16);
         for (int k = 0; k < primes.Length; k++)
         {
-            while (T.IsZero(q % primes[k]))
-            {
-                exponents[k]++;
-                q /= primes[k];
-            }
             if (q == T.One)
                 break;
+            int e = 0;
+            while (T.IsZero(q % primes[k]))
+            {
+                e++;
+                q /= primes[k];
+            }
+            if (e > 0)
+                list.Add(new ExpPair(k + 1, e));
         }
         cofactor = q;
-        return q == T.One || (limit > 0 && q <= T.CreateChecked(limit));
+        if (q == T.One || (limit > 0 && q <= T.CreateChecked(limit)))
+        {
+            exponents = [.. list];
+            return true;
+        }
+        exponents = [];
+        return false;
     }
 
-    /// <summary>Fast trial division over int[] primes for positive BigInteger q using ulong / UInt128 fast paths.</summary>
-    private static bool TryFactorPositive(BigInteger q, int[] primes, long limit, out int[] exponents, out long cofactor)
+    /// <summary>Fast sparse trial division over int[] primes for positive BigInteger q using ulong / UInt128 fast paths.</summary>
+    private static bool TryFactorPositive(BigInteger q, int[] primes, long limit, List<ExpPair> scratch, out long cofactor)
     {
+        scratch.Clear();
         if (q <= ulong.MaxValue)
-            return TryFactorU64((ulong)q, primes, limit, out exponents, out cofactor);
+            return ContinueFactorU64((ulong)q, 0, primes, limit, scratch, out cofactor);
         if (q <= (BigInteger)UInt128.MaxValue)
-            return TryFactorU128((UInt128)q, primes, limit, out exponents, out cofactor);
-        exponents = new int[primes.Length];
+            return ContinueFactorU128((UInt128)q, 0, primes, limit, scratch, out cofactor);
         for (int k = 0; k < primes.Length; k++)
         {
             int p = primes[k];
+            int e = 0;
             while ((q % p).IsZero)
             {
-                exponents[k]++;
+                e++;
                 q /= p;
             }
+            if (e > 0)
+                scratch.Add(new ExpPair(k + 1, e));
             if (q.IsOne)
             {
                 cofactor = 1;
                 return true;
             }
             if (q <= (BigInteger)UInt128.MaxValue)
-                return ContinueFactorU128((UInt128)q, k + 1, primes, limit, exponents, out cofactor);
+                return ContinueFactorU128((UInt128)q, k + 1, primes, limit, scratch, out cofactor);
         }
         if (limit > 0 && q <= limit)
         {
@@ -321,27 +383,27 @@ internal static class SieveEngine
         return false;
     }
 
-    private static bool TryFactorU64(ulong q, int[] primes, long limit, out int[] exponents, out long cofactor)
-    {
-        exponents = new int[primes.Length];
-        return ContinueFactorU64(q, 0, primes, limit, exponents, out cofactor);
-    }
-
-    private static bool ContinueFactorU64(ulong q, int startIdx, int[] primes, long limit, int[] exponents, out long cofactor)
+    private static bool ContinueFactorU64(ulong q, int startIdx, int[] primes, long limit, List<ExpPair> scratch, out long cofactor)
     {
         int len = primes.Length;
         for (int k = startIdx; k < len; k++)
         {
             ulong p = (ulong)primes[k];
-            while (q % p == 0)
+            if (q % p == 0)
             {
-                exponents[k]++;
+                int e = 1;
                 q /= p;
-            }
-            if (q == 1)
-            {
-                cofactor = 1;
-                return true;
+                while (q % p == 0)
+                {
+                    e++;
+                    q /= p;
+                }
+                scratch.Add(new ExpPair(k + 1, e));
+                if (q == 1)
+                {
+                    cofactor = 1;
+                    return true;
+                }
             }
         }
         if (limit > 0 && q <= (ulong)limit)
@@ -353,30 +415,30 @@ internal static class SieveEngine
         return false;
     }
 
-    private static bool TryFactorU128(UInt128 q, int[] primes, long limit, out int[] exponents, out long cofactor)
-    {
-        exponents = new int[primes.Length];
-        return ContinueFactorU128(q, 0, primes, limit, exponents, out cofactor);
-    }
-
-    private static bool ContinueFactorU128(UInt128 q, int startIdx, int[] primes, long limit, int[] exponents, out long cofactor)
+    private static bool ContinueFactorU128(UInt128 q, int startIdx, int[] primes, long limit, List<ExpPair> scratch, out long cofactor)
     {
         int len = primes.Length;
         for (int k = startIdx; k < len; k++)
         {
             uint p = (uint)primes[k];
-            while (q % p == 0)
+            if (q % p == 0)
             {
-                exponents[k]++;
+                int e = 1;
                 q /= p;
+                while (q % p == 0)
+                {
+                    e++;
+                    q /= p;
+                }
+                scratch.Add(new ExpPair(k + 1, e));
+                if (q == 1)
+                {
+                    cofactor = 1;
+                    return true;
+                }
+                if (q <= ulong.MaxValue)
+                    return ContinueFactorU64((ulong)q, k + 1, primes, limit, scratch, out cofactor);
             }
-            if (q == 1)
-            {
-                cofactor = 1;
-                return true;
-            }
-            if (q <= ulong.MaxValue)
-                return ContinueFactorU64((ulong)q, k + 1, primes, limit, exponents, out cofactor);
         }
         if (limit > 0 && q <= (ulong)limit)
         {
@@ -387,28 +449,94 @@ internal static class SieveEngine
         return false;
     }
 
-    internal static LargePrimeRelation? PairPartial(BigInteger n, Dictionary<long, LargePrimeRelation> hubs, BigInteger x, BigInteger q, int[] exponents, long cofactor)
+    /// <summary>Merge sign row (0), sorted primePairs (idx+1, exp), and sorted aIndices into sorted ExpPair[].</summary>
+    internal static ExpPair[] MergeRelationExps(int signBit, List<ExpPair> primePairs, int[] aIndices)
+    {
+        int np = primePairs.Count;
+        int na = aIndices.Length;
+        var buf = new List<ExpPair>(signBit + np + na);
+        if (signBit != 0)
+            buf.Add(new ExpPair(0, 1));
+        int i = 0, j = 0;
+        while (i < np && j < na)
+        {
+            var pp = primePairs[i];
+            int ai = aIndices[j] + 1;
+            if (pp.Index < ai)
+            {
+                buf.Add(pp);
+                i++;
+            }
+            else if (ai < pp.Index)
+            {
+                buf.Add(new ExpPair(ai, 1));
+                j++;
+            }
+            else
+            {
+                buf.Add(new ExpPair(pp.Index, pp.Exp + 1));
+                i++;
+                j++;
+            }
+        }
+        while (i < np) buf.Add(primePairs[i++]);
+        while (j < na) buf.Add(new ExpPair(aIndices[j++] + 1, 1));
+        return [.. buf];
+    }
+
+    /// <summary>Sum two sorted sparse ExpPair[] arrays into a single sorted ExpPair[].</summary>
+    internal static ExpPair[] MergeSparse(ExpPair[] a, ExpPair[] b)
+    {
+        int na = a.Length, nb = b.Length;
+        var buf = new List<ExpPair>(na + nb);
+        int i = 0, j = 0;
+        while (i < na && j < nb)
+        {
+            var pa = a[i];
+            var pb = b[j];
+            if (pa.Index < pb.Index)
+            {
+                buf.Add(pa);
+                i++;
+            }
+            else if (pb.Index < pa.Index)
+            {
+                buf.Add(pb);
+                j++;
+            }
+            else
+            {
+                buf.Add(new ExpPair(pa.Index, pa.Exp + pb.Exp));
+                i++;
+                j++;
+            }
+        }
+        while (i < na) buf.Add(a[i++]);
+        while (j < nb) buf.Add(b[j++]);
+        return [.. buf];
+    }
+
+    internal static LargePrimeRelation? PairPartial(BigInteger n, Dictionary<long, LargePrimeRelation> hubs, BigInteger x, ExpPair[] exponents, long cofactor)
     {
         if (!hubs.TryGetValue(cofactor, out var hub))
         {
-            hubs.Add(cofactor, new LargePrimeRelation(x, q, exponents, cofactor));
+            hubs.Add(cofactor, new LargePrimeRelation(x, exponents, cofactor));
             return null;
         }
-        var sum = new int[exponents.Length];
-        for (int i = 0; i < sum.Length; i++)
-            sum[i] = hub.Exponents[i] + exponents[i];
-        return new LargePrimeRelation(hub.K * x % n, hub.R * q, sum, cofactor);
+        return new LargePrimeRelation(hub.K * x % n, MergeSparse(hub.Exponents, exponents), cofactor);
     }
 
-    internal static T SieveFactor<T>(T n, int bound = 0, StageProfile? profile = null, int lpMultiplier = LpMultiplier, int lpSlackFactor = LpSlackFactor)
+    internal static T SieveFactor<T>(T n, int bound = 0, StageProfile? profile = null, int lpMultiplier = -1, int lpSlackFactor = LpSlackFactor)
         where T : struct, IBinaryInteger<T>
     {
         profile ??= new StageProfile();
         var nBig = BigInteger.CreateChecked(n);
-        int b = bound > 0 ? bound : PrimeBound(BigInteger.Log(nBig));
+        var p = GetSieveParams(nBig);
+        int b = bound > 0 ? bound : p.Bound;
+        int effectiveLp = lpMultiplier >= 0 ? lpMultiplier : p.LpMultiplier;
         for (int attempt = 0; attempt < MaxBoundDoublings; attempt++, b = checked(b * 2))
         {
-            if (TryAttempt(nBig, b, profile, lpMultiplier, lpSlackFactor, out BigInteger d))
+            if (TryAttempt(nBig, b, p, profile, effectiveLp, lpSlackFactor, out BigInteger d))
                 return T.CreateChecked(d);
         }
         throw new InvalidOperationException($"No dependency produced a non-trivial factor of N={nBig}.");
@@ -532,7 +660,7 @@ internal static class SieveEngine
         }
     }
 
-    private static bool TryAttempt(BigInteger nBig, int bound, StageProfile prof, int lpMultiplier, int lpSlackFactor, out BigInteger divisor)
+    private static bool TryAttempt(BigInteger nBig, int bound, SieveParams param, StageProfile prof, int lpMultiplier, int lpSlackFactor, out BigInteger divisor)
     {
         divisor = BigInteger.Zero;
         prof.BeginAttempt(bound);
@@ -549,7 +677,7 @@ internal static class SieveEngine
             return false;
         }
 
-        int m = SieveHalfWidth(nBig);
+        int m = param.HalfWidth;
         int length = 2 * m + 1;
         BigInteger qRef = BigInteger.Max(BigInteger.One, Spec2.ISqrt(nBig >> 1) * m);
         int log2QRef = (int)qRef.GetBitLength() - 1;
@@ -567,17 +695,19 @@ internal static class SieveEngine
         int extraUnits = LpSlackUnits(bound, lpMultiplier, lpSlackFactor, scale);
         int threshold = (int)Math.Ceiling((log2QRef - slack) * scale) - extraUnits;
 
-        long budget = (1L << SieveBudgetShift) * (fbSize + 16);
+        long baseBudget = (1L << SieveBudgetShift) * (fbSize + 16);
+        long maxBudget = baseBudget * MaxSieveExtensions;
         long lpLimit = LpBound(bound, lpMultiplier);
         int words = (fbSize + 63) >> 6;
         var basis = new Gf2Basis(fbSize);
         var xs = new List<BigInteger>();
-        var exps = new List<int[]>();
+        var exps = new List<ExpPair[]>();
         var cofactors = new List<long>();
         var hubs = new Dictionary<long, LargePrimeRelation>();
         var seenLhs = new HashSet<BigInteger>();
         var dependencies = new List<ulong[]>();
         var acc = new byte[length];
+        var scratch = new List<ExpPair>(32);
 
         BigInteger aTarget = Spec2.ISqrt(nBig << 1) / m;
         var (s, loIdx, hiIdx) = ChooseS(primes, aTarget);
@@ -610,7 +740,7 @@ internal static class SieveEngine
             prof.Polys++;
             prof.AddSieve(t0);
             return ProcessPolyHits(nBig, BigInteger.One, b, c, m, [], acc, length, threshold, primes, lpLimit,
-                words, hubs, seenLhs, xs, exps, cofactors, basis, dependencies, prof, out divisor);
+                words, scratch, hubs, seenLhs, xs, exps, cofactors, basis, dependencies, prof, out divisor);
         }
 
         int startK = SieveStartIndex(primes, bound, s);
@@ -618,16 +748,18 @@ internal static class SieveEngine
         long candidatesSieved = 0;
         int numB = 1 << (s - 1);
 
+        // Spec v4: deterministically extend along the A-tuple stream (up to maxBudget) instead of
+        // discarding relations and doubling B when baseBudget is reached.
         foreach (int[] aIndices in IterATuples(primes, aTarget, s, loIdx, hiIdx))
         {
-            if (candidatesSieved >= budget) break;
+            if (candidatesSieved >= maxBudget) break;
             t0 = StageProfile.Now();
             var (a, b, bList, soln1, soln2, bAinv) = InitAPolynomial(m, primes, roots, aIndices);
             prof.AddSieve(t0);
 
             for (int polyIdx = 0; polyIdx < numB; polyIdx++)
             {
-                if (candidatesSieved >= budget) break;
+                if (candidatesSieved >= maxBudget) break;
                 if (polyIdx > 0)
                 {
                     t0 = StageProfile.Now();
@@ -678,7 +810,7 @@ internal static class SieveEngine
                 prof.AddSieve(t0);
 
                 if (ProcessPolyHits(nBig, a, b, c, m, aIndices, acc, length, threshold, primes, lpLimit,
-                    words, hubs, seenLhs, xs, exps, cofactors, basis, dependencies, prof, out divisor))
+                    words, scratch, hubs, seenLhs, xs, exps, cofactors, basis, dependencies, prof, out divisor))
                     return true;
             }
         }
@@ -688,13 +820,13 @@ internal static class SieveEngine
     private static bool ProcessPolyHits(
         BigInteger nBig, BigInteger a, BigInteger b, BigInteger c, int m, int[] aIndices,
         byte[] acc, int length, int threshold, int[] primes, long lpLimit, int words,
+        List<ExpPair> scratch,
         Dictionary<long, LargePrimeRelation> hubs, HashSet<BigInteger> seenLhs,
-        List<BigInteger> xs, List<int[]> exps, List<long> cofactors,
+        List<BigInteger> xs, List<ExpPair[]> exps, List<long> cofactors,
         Gf2Basis basis, List<ulong[]> dependencies, StageProfile prof, out BigInteger divisor)
     {
         divisor = BigInteger.Zero;
         BigInteger twoB = b << 1;
-        int fbSize = primes.Length + 1;
 
         for (int i = 0; i < length; i++)
         {
@@ -709,16 +841,12 @@ internal static class SieveEngine
             }
             int signBit = qVal.Sign < 0 ? 1 : 0;
             BigInteger qAbs = signBit != 0 ? -qVal : qVal;
-            if (!TryFactorPositive(qAbs, primes, lpLimit, out var primeExps, out long cof))
+            if (!TryFactorPositive(qAbs, primes, lpLimit, scratch, out long cof))
             {
                 prof.AddSieve(t0);
                 continue;
             }
-            var fullExps = new int[fbSize];
-            fullExps[0] = signBit;
-            Array.Copy(primeExps, 0, fullExps, 1, primeExps.Length);
-            for (int j = 0; j < aIndices.Length; j++)
-                fullExps[aIndices[j] + 1]++;
+            var fullExps = MergeRelationExps(signBit, scratch, aIndices);
 
             BigInteger lhs = Mod(a * x + b, nBig);
             BigInteger negLhs = nBig - lhs;
@@ -730,12 +858,12 @@ internal static class SieveEngine
             }
 
             BigInteger xk = lhs;
-            int[] e = fullExps;
+            ExpPair[] e = fullExps;
             long relCof = 1;
             if (cof != 1)
             {
                 prof.PartialRelations++;
-                var paired = PairPartial(nBig, hubs, lhs, a * qVal, fullExps, cof);
+                var paired = PairPartial(nBig, hubs, lhs, fullExps, cof);
                 if (paired is null)
                 {
                     prof.AddSieve(t0);
@@ -751,10 +879,13 @@ internal static class SieveEngine
             exps.Add(e);
             cofactors.Add(relCof);
             var parity = new ulong[words];
-            for (int k = 0; k < fbSize; k++)
+            for (int k = 0; k < e.Length; k++)
             {
-                if ((e[k] & 1) != 0)
-                    parity[k >> 6] |= 1UL << (k & 63);
+                if ((e[k].Exp & 1) != 0)
+                {
+                    int idx = e[k].Index;
+                    parity[idx >> 6] |= 1UL << (idx & 63);
+                }
             }
             prof.Relations = xs.Count;
             prof.AddSieve(t0);
@@ -776,7 +907,7 @@ internal static class SieveEngine
         return false;
     }
 
-    private static BigInteger TestDependency(BigInteger n, int[] primes, List<BigInteger> xs, List<int[]> exps, List<long> cofactors, ulong[] dep, List<ulong[]> earlier, StageProfile prof)
+    private static BigInteger TestDependency(BigInteger n, int[] primes, List<BigInteger> xs, List<ExpPair[]> exps, List<long> cofactors, ulong[] dep, List<ulong[]> earlier, StageProfile prof)
     {
         var candidates = new List<ulong[]> { dep };
         int count = earlier.Count;
@@ -800,7 +931,7 @@ internal static class SieveEngine
         return BigInteger.Zero;
     }
 
-    private static BigInteger Split(BigInteger n, int[] primes, List<BigInteger> xs, List<int[]> exps, List<long> cofactors, ulong[] dependency)
+    private static BigInteger Split(BigInteger n, int[] primes, List<BigInteger> xs, List<ExpPair[]> exps, List<long> cofactors, ulong[] dependency)
     {
         var (x, y) = SquarePair(n, primes, xs, exps, cofactors, dependency);
         var p = BigInteger.GreatestCommonDivisor(BigInteger.Abs(x - y), n);
@@ -813,7 +944,7 @@ internal static class SieveEngine
     }
 
     /// <summary>Stage 6 for a dependency bitset: (X, Y) with X^2 ≡ Y^2 (mod n); index 0 is sign -1 (even total).</summary>
-    internal static (BigInteger X, BigInteger Y) SquarePair(BigInteger n, int[] primes, List<BigInteger> xs, List<int[]> exps, List<long> cofactors, ulong[] dependency)
+    internal static (BigInteger X, BigInteger Y) SquarePair(BigInteger n, int[] primes, List<BigInteger> xs, List<ExpPair[]> exps, List<long> cofactors, ulong[] dependency)
     {
         BigInteger x = BigInteger.One;
         BigInteger y = BigInteger.One;
@@ -826,10 +957,11 @@ internal static class SieveEngine
                 int j = (w << 6) + BitOperations.TrailingZeroCount(bits);
                 bits &= bits - 1;
                 x = x * xs[j] % n;
-                y = y * cofactors[j] % n;
+                if (cofactors[j] != 1)
+                    y = y * cofactors[j] % n;
                 var e = exps[j];
                 for (int i = 0; i < e.Length; i++)
-                    totals[i] += e[i];
+                    totals[e[i].Index] += e[i].Exp;
             }
         }
         for (int k = 0; k < primes.Length; k++)
