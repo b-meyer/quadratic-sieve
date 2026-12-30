@@ -293,20 +293,78 @@ static bool tupleset_insert(TupleSet *ts, const size_t *tuple) {
 
 /* ---- Spec v3 parameter helpers ---- */
 
+typedef struct {
+    size_t digits;
+    uint64_t bound;
+    size_t half_width;
+    uint64_t lp_multiplier;
+    size_t rel_surplus;
+} ParamRow;
+
+/* Spec v4 deterministic SIQS parameter table (core/spec/algorithm.md, spec_version 4). */
+static const ParamRow PARAM_TABLE[] = {
+    { 3, 30ULL, 2048, 30ULL, 32 },
+    { 12, 120ULL, 2048, 30ULL, 32 },
+    { 15, 270ULL, 4096, 30ULL, 32 },
+    { 18, 360ULL, 4096, 40ULL, 32 },
+    { 21, 520ULL, 4096, 40ULL, 32 },
+    { 24, 930ULL, 8192, 40ULL, 32 },
+    { 27, 1500ULL, 8192, 40ULL, 32 },
+    { 30, 2400ULL, 16384, 50ULL, 32 },
+    { 36, 5700ULL, 16384, 50ULL, 32 },
+    { 40, 10000ULL, 32768, 50ULL, 32 },
+    { 45, 18000ULL, 65536, 50ULL, 32 },
+    { 50, 28000ULL, 65536, 50ULL, 32 },
+    { 55, 48000ULL, 65536, 50ULL, 32 },
+    { 60, 80000ULL, 131072, 60ULL, 32 },
+    { 65, 145000ULL, 131072, 60ULL, 32 },
+    { 70, 280000ULL, 196608, 70ULL, 32 },
+};
+
+static const size_t PARAM_TABLE_LEN = sizeof(PARAM_TABLE) / sizeof(PARAM_TABLE[0]);
+
+size_t decimal_digits(const BigUint *n) {
+    char *s = bu_to_dec(n);
+    size_t len = strlen(s);
+    free(s);
+    return len;
+}
+
+SieveParams sieve_params_for_digits(size_t digits) {
+    if (digits <= PARAM_TABLE[0].digits) {
+        ParamRow r = PARAM_TABLE[0];
+        return (SieveParams){ r.bound, r.half_width, r.lp_multiplier, r.rel_surplus };
+    }
+    ParamRow last = PARAM_TABLE[PARAM_TABLE_LEN - 1];
+    if (digits >= last.digits) {
+        uint64_t b = last.bound;
+        for (size_t i = 0; i < digits - last.digits; i++) {
+            b = (b * 115ULL) / 100ULL;
+        }
+        return (SieveParams){ b, last.half_width, last.lp_multiplier, last.rel_surplus };
+    }
+    for (size_t i = 0; i + 1 < PARAM_TABLE_LEN; i++) {
+        ParamRow r0 = PARAM_TABLE[i];
+        ParamRow r1 = PARAM_TABLE[i + 1];
+        if (r0.digits <= digits && digits < r1.digits) {
+            uint64_t b = r0.bound + ((r1.bound - r0.bound) * (uint64_t)(digits - r0.digits))
+                                        / (uint64_t)(r1.digits - r0.digits);
+            return (SieveParams){ b, r0.half_width, r0.lp_multiplier, r0.rel_surplus };
+        }
+    }
+    return (SieveParams){ last.bound, last.half_width, last.lp_multiplier, last.rel_surplus };
+}
+
+SieveParams sieve_params(const BigUint *n) {
+    return sieve_params_for_digits(decimal_digits(n));
+}
+
 uint64_t prime_bound(const BigUint *n) {
-    double ln_n = biguint_ln(n);
-    uint64_t b = (uint64_t)ceil(BOUND_FACTOR * exp(0.5 * sqrt(ln_n * log(ln_n))));
-    return b < MIN_BOUND ? MIN_BOUND : b;
+    return sieve_params(n).bound;
 }
 
 size_t sieve_half_width(const BigUint *n) {
-    size_t bits = bu_bitlen(n);
-    if (bits <= 40) return 2048;
-    if (bits <= 64) return 4096;
-    if (bits <= 96) return 8192;
-    if (bits <= 120) return 16384;
-    if (bits <= 145) return 32768;
-    return 65536;
+    return sieve_params(n).half_width;
 }
 
 void int_nth_root(BigUint *out, const BigUint *value, uint32_t n) {
@@ -647,16 +705,20 @@ size_t sieve_start_index(const uint64_t *primes, size_t nprimes, uint64_t bound,
     return k;
 }
 
-uint64_t lp_bound(uint64_t bound) {
-    if (LP_MULTIPLIER == 0) return 0;
+uint64_t lp_bound_with(uint64_t bound, uint64_t lp_multiplier) {
+    if (lp_multiplier == 0) return 0;
     u128 b_sq = (u128)bound * (u128)bound;
-    u128 b_mul = (u128)bound * (u128)LP_MULTIPLIER;
+    u128 b_mul = (u128)bound * (u128)lp_multiplier;
     u128 lim = b_sq < b_mul ? b_sq : b_mul;
     return lim > UINT64_MAX ? UINT64_MAX : (uint64_t)lim;
 }
 
-int lp_slack_units(uint64_t bound, int scale) {
-    uint64_t limit = lp_bound(bound);
+uint64_t lp_bound(uint64_t bound) {
+    return lp_bound_with(bound, LP_MULTIPLIER);
+}
+
+int lp_slack_units(uint64_t bound, int scale, uint64_t lp_multiplier) {
+    uint64_t limit = lp_bound_with(bound, lp_multiplier);
     if (limit == 0 || LP_SLACK_FACTOR == 0) return 0;
     uint64_t ratio = limit / bound;
     int bits = ratio ? (64 - __builtin_clzll(ratio)) : 0;
@@ -1387,9 +1449,9 @@ static bool process_poly_hits(
 }
 
 /* Returns: 1 = divisor found in d_out, 0 = none found (retry with 2*B). */
-static int attempt(const BigUint *n, uint64_t bound, Profile *prof, BigUint *d_out) {
+static int attempt(const BigUint *n, uint64_t bound, const SieveParams *params, Profile *prof, BigUint *d_out) {
     profile_begin_attempt(prof, bound);
-    size_t m = sieve_half_width(n);
+    size_t m = params->half_width;
     size_t length = 2 * m + 1;
 
     BigUint half_n, sq_half, q_ref;
@@ -1429,11 +1491,12 @@ static int attempt(const BigUint *n, uint64_t bound, Profile *prof, BigUint *d_o
     size_t parity_words = (fb_size + 63) >> 6;
 
     double slack = EXTRA_SLACK_BITS + SLACK_FACTOR * log2((double)bound);
-    int extra_units = lp_slack_units(bound, scale);
+    int extra_units = lp_slack_units(bound, scale, params->lp_multiplier);
     int threshold = (int)ceil(((double)log2_q_ref - slack) * (double)scale) - extra_units;
 
-    size_t budget = ((size_t)1 << SIEVE_BUDGET_SHIFT) * (fb_size + 16);
-    uint64_t limit = lp_bound(bound);
+    uint64_t base_budget = (1ULL << SIEVE_BUDGET_SHIFT) * (uint64_t)(fb_size + 16);
+    uint64_t max_budget = base_budget * MAX_SIEVE_EXTENSIONS;
+    uint64_t limit = lp_bound_with(bound, params->lp_multiplier);
 
     IncrementalBasis basis;
     gf2_init(&basis, fb_size);
@@ -1528,7 +1591,7 @@ static int attempt(const BigUint *n, uint64_t bound, Profile *prof, BigUint *d_o
     } else {
         size_t start_k = sieve_start_index(primes, nprimes, bound, s);
         size_t upd_start = start_k > 1 ? start_k : 1;
-        size_t candidates_sieved = 0;
+        uint64_t candidates_sieved = 0;
         size_t num_b = (size_t)1 << (s - 1);
 
         int32_t *soln1 = (int32_t *)malloc(nprimes * sizeof(int32_t));
@@ -1560,7 +1623,7 @@ static int attempt(const BigUint *n, uint64_t bound, Profile *prof, BigUint *d_o
         aiter_init(&aiter, primes, &a_target, s, lo_idx, hi_idx);
         size_t a_indices[A_MAX_FACTORS];
 
-        while (candidates_sieved < budget && aiter_next(&aiter, a_indices)) {
+        while (candidates_sieved < max_budget && aiter_next(&aiter, a_indices)) {
             uint64_t ti = now_ns();
             init_a_polynomial(m, primes, roots, nprimes, a_indices, s,
                               soln1, soln2, b_ainv, &a, &b, b_list);
@@ -1572,7 +1635,7 @@ static int attempt(const BigUint *n, uint64_t bound, Profile *prof, BigUint *d_o
             profile_add(prof, STAGE_SIEVE, ti);
 
             for (size_t poly_idx = 0; poly_idx < num_b; poly_idx++) {
-                if (candidates_sieved >= budget) break;
+                if (candidates_sieved >= max_budget) break;
                 if (poly_idx > 0) {
                     uint64_t tu = now_ns();
                     size_t nu = (size_t)__builtin_ctzll((uint64_t)poly_idx) + 1;
@@ -1616,7 +1679,7 @@ static int attempt(const BigUint *n, uint64_t bound, Profile *prof, BigUint *d_o
                 uint64_t ts = now_ns();
                 sieve_poly(acc, length, &hits, primes, nprimes, logs, soln1, soln2, threshold, start_k);
                 prof->polys++;
-                candidates_sieved += length;
+                candidates_sieved += (uint64_t)length;
                 profile_add(prof, STAGE_SIEVE, ts);
 
                 if (process_poly_hits(n, &a, &a_int, &b, &c, m, a_indices, s, &hits,
@@ -1665,9 +1728,10 @@ static int attempt(const BigUint *n, uint64_t bound, Profile *prof, BigUint *d_o
 }
 
 bool sieve_factor(const BigUint *n, uint64_t initial_bound, Profile *prof, BigUint *d_out) {
-    uint64_t b = initial_bound ? initial_bound : prime_bound(n);
+    SieveParams params = sieve_params(n);
+    uint64_t b = initial_bound ? initial_bound : params.bound;
     for (int i = 0; i < MAX_BOUND_DOUBLINGS; i++) {
-        if (attempt(n, b, prof, d_out)) return true;
+        if (attempt(n, b, &params, prof, d_out)) return true;
         b *= 2;
     }
     return false;

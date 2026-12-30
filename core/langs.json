@@ -22,26 +22,26 @@
     },
     "js": {
       "cwd": "langs/js",
-      "notes": "Pure JavaScript with native BigInt, zero external dependencies; the identical langs/js/qsp.mjs runs on Node.js, Bun and Deno. Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve.",
-      "spec_version": 3
+      "notes": "Pure JavaScript with native BigInt, zero external dependencies; the identical langs/js/qsp.mjs runs on Node.js, Bun and Deno. Spec v4 SIQS + 1LP + parameter table + sparse relations (uint8 byte sieve).",
+      "spec_version": 4
     },
     "c": {
       "cwd": "langs/c",
       "build": "./build.sh all",
-      "notes": "Native compiled zero-dependency C17 (-O3 -flto); Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve with Granlund-Montgomery exact divisibility and i128/u64 fast paths. The identical langs/c/src/*.c is compiled by every C variant (GCC 14, GCC 14 -march=native, Clang); './build.sh all' builds each variant whose compiler is installed into bin/qsp-cli-<variant>.",
-      "spec_version": 3
+      "notes": "Native compiled zero-dependency C17 (-O3 -flto); Spec v4 SIQS + 1LP + parameter table + sparse relations (uint8 byte sieve) with Granlund-Montgomery exact divisibility and i128/u64 fast paths. The identical langs/c/src/*.c is compiled by every C variant (GCC 14, GCC 14 -march=native, Clang); './build.sh all' builds each variant whose compiler is installed into bin/qsp-cli-<variant>.",
+      "spec_version": 4
     },
     "rust": {
       "cwd": "langs/rust",
       "build": "./build.sh all",
-      "notes": "Native compiled Rust (release, fat LTO, codegen-units=1); Spec v3 SIQS + 1LP + Phase 3 byte sieve with i128/u64 fast paths. The identical langs/rust/src/*.rs is compiled by every Rust variant (system rustc 1.85, rustup stable, -C target-cpu=native); './build.sh all' builds each variant whose toolchain / target is installed into bin/qsp-cli-<variant>, each in its own target/variants/<variant> dir.",
-      "spec_version": 3
+      "notes": "Native compiled Rust (release, fat LTO, codegen-units=1); Spec v4 SIQS + 1LP + parameter table + sparse relations (uint8 byte sieve) with i128/u64 fast paths. The identical langs/rust/src/*.rs is compiled by every Rust variant (system rustc 1.85, rustup stable, -C target-cpu=native); './build.sh all' builds each variant whose toolchain / target is installed into bin/qsp-cli-<variant>, each in its own target/variants/<variant> dir.",
+      "spec_version": 4
     },
     "go": {
       "cwd": "langs/go",
       "build": "./build.sh all",
-      "notes": "Pure Go standard library (math/big), zero external dependencies; Spec v3 SIQS + 1LP + Phase 3 uint8 byte sieve. The identical langs/go/main.go is compiled by every Go variant (Go 1.22 .. 1.27 toolchains, Go 1.27 with PGO); './build.sh all' builds each variant whose toolchain is installed into bin/qsp-cli-<variant>.",
-      "spec_version": 3
+      "notes": "Pure Go standard library (math/big), zero external dependencies; Spec v4 SIQS + 1LP + parameter table + sparse relations (uint8 byte sieve). The identical langs/go/main.go is compiled by every Go variant (Go 1.22 .. 1.27 toolchains, Go 1.27 with PGO); './build.sh all' builds each variant whose toolchain is installed into bin/qsp-cli-<variant>.",
+      "spec_version": 4
     }
   },
   "languages": {
@@ -123,10 +123,10 @@
           "qsp_numpy"
         ]
       ],
-      "notes": "Vectorized NumPy (2.5.5) on CPython 3.13; Spec v3 SIQS + 1LP with hybrid strided/bincount uint8 sieve and vectorized Gray-code root updates. Separate target from stdlib langs/python; 100% 7-counter parity.",
+      "notes": "Vectorized NumPy (2.5.5) on CPython 3.13; Spec v4 SIQS + 1LP + parameter table + sparse relations with hybrid strided/bincount uint8 sieve and vectorized Gray-code root updates. Separate target from stdlib langs/python; 100% 7-counter parity.",
       "requires_module": "numpy",
       "install": "./scripts/setup-runtimes.sh   # creates ~/.local/share/qsp-venvs/numpy (uv venv + numpy)",
-      "spec_version": 3
+      "spec_version": 4
     },
     "csharp-net8": {
       "family": "csharp",

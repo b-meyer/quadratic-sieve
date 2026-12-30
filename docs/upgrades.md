@@ -1,6 +1,6 @@
 # QSP Algorithm & Platform Upgrade Roadmap
 
-This document tracks the evolution of QSP. The reference implementations (`langs/python` stdlib and `langs/csharp`) now run **Spec v4 (SIQS + 1LP + byte sieve + deterministic parameter table + sparse relation storage)**, while the remaining 20 targets (`python-numpy`, C, Rust, Go, JS) are on Spec v3 pending the Spec v4 port. All upgrades preserve QSP's core invariant: identical single-threaded work and exact 7-counter parity across every conforming language.
+This document tracks the evolution of QSP. All **33 active runtime targets** across all 6 language families now run **Spec v4 (SIQS + 1LP + byte sieve + deterministic parameter table + sparse relation storage)**. All upgrades preserve QSP's core invariant: identical single-threaded work and exact 7-counter parity across every conforming language.
 
 ---
 
@@ -46,8 +46,8 @@ Phases 1–3 and Phase 5 shipped in Python and C# first (so major spec changes a
 
 - Onboarded Rust, C, NumPy Python, Go, and JavaScript (Node.js, Bun, Deno) with exact 7-counter parity on Spec v3.
 
-### Phase 5 — Spec v4: Deterministic Parameter Table & Sparse Relation Storage — ✅ Shipped (Python & C# reference)
-**Status:** Shipped in `langs/python` (stdlib) and `langs/csharp` (13 targets); porting to the remaining 20 targets (`python-numpy`, C, Rust, Go, JS) is the next step before the final repeated-run sweep.
+### Phase 5 — Spec v4: Deterministic Parameter Table & Sparse Relation Storage — ✅ Shipped (all 33 targets)
+**Status:** Shipped across all 33 runtime targets (Python stdlib & NumPy, C#, Rust, C, Go, JS) with 44/44 conformance and exact 7-counter parity.
 
 - **Why (evidence from `metrics/sweep-max.json`):**
   1. Spec v3's asymptotic bound formula plus `2×` adaptive doubling inflated `fb_size` 4.5–10× above standard SIQS tables (5,627 at 50d; 29,314 at 59d; 74,303 at 66d), driving dense GF(2) to 39.3% of C Clang's runtime at 66d and 48.3% at 67d.
