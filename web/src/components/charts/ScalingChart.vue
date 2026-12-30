@@ -225,7 +225,7 @@ const theory = computed(() => {
   const c = lowAnchor.c;
   const tailLabel = lowAnchor.tailLabel;
   if (!(c > 0)) return null;
-  const cHi = split ? geomean(above.slice(-3).map((p) => p.med / lnShape(p.digits))) : c;
+  const cHi = split ? anchorC(above).c : c;
   if (!(cHi > 0)) return null;
   const guard = guardFloorMs.value;
   const hasGuard = guard > 0 && lo <= 4 && hi >= 5;
