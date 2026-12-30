@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Warm N-digit sweep & Max test: Full (3-48d across all targets with repeats) and Max (50d+ per family).
+"""Warm N-digit sweep & Max test: Full (3-55d across all targets with repeats) and Max (50d+ per family).
 
-For Full mode, every digit count from --min-digits (3) to --max-digits (48) generates balanced semiprimes
+For Full mode, every digit count from --min-digits (3) to --max-digits (55) generates balanced semiprimes
 N = p*q (distinct odd primes, p < q <= 2p — RSA-like balance), tiered by size:
 
   3d-20d   10 per digit; bucket statistics TRIM the single fastest and single slowest vector (middle 8), so
            lucky/unlucky smoothness outliers do not distort the curve (all 10 raw results are kept)
   21d-35d   5 per digit, no trimming
-  36d-48d   5 per digit, no trimming (the wide top end exposes run-to-run variance and separates the ceilings)
+  36d-48d   5 per digit, no trimming (40 s per-vector timeout; all 33 targets run full --repeats)
+  49d-55d   3 per digit, no trimming (120 s per-vector timeout; 29 fast targets run full --repeats, while
+           targets flagged "slow": true in core/langs.json — the 4 CPython builds — run 1 repeat; reduced-repeat
+           cells are recorded in metrics/sweep.json and omit 95% confidence intervals)
 
 Seeds: every run draws DEFAULT_SEED_COUNT (5) fresh rotated seeds (secrets.randbelow(10**8), distinct from each
 other and from the seeds of the previous metrics/sweep.json). Each digit bucket is generated round-robin across the
@@ -31,7 +34,7 @@ Per-run OS metrics: alongside inner elapsed_ms (primary) and wall_ms (sanity che
   All 33 registered targets invoke their runtime or native binary directly without wrapper shells, so os.wait4()
   on the direct child captures the solver process (and any waited descendants under standard RUSAGE_CHILDREN).
 
-A vector that takes longer than --timeout seconds (40) is marked `timeout`: its process is killed and discarded,
+A vector that takes longer than its tier's timeout (--timeout = 40 s for 3-48d, --top-timeout = 120 s for 49-55d) is marked `timeout`: its process is killed and discarded,
 and a fresh one is started and re-warmed for the rest of that digit bucket. As soon as a **majority** of a bucket
 has timed out (timeouts > per_digit // 2, e.g. the 3rd of 5) the bucket stops immediately: its remaining vectors and
 all higher buckets are `skipped`. Max digits solved is the highest bucket where a majority of vectors passed under
@@ -41,7 +44,7 @@ Vectors finishing in under STABLE_MS (5 ms) are re-run twice more in the same wa
 three runs (by elapsed_ms) is recorded so tiny-N timings are free of single-shot GC / scheduler jitter.
 
 Modes (--mode full|max):
-  full   (default) all 33 registered targets on the 3-48d ladder -> metrics/sweep.json + core/vectors/sweep.json
+  full   (default) all 33 registered targets on the 3-55d ladder -> metrics/sweep.json + core/vectors/sweep.json
   max    highest digit count per language family within 60 s inner time -> metrics/sweep-max.json
 
 --merge (full mode): load the existing metrics/sweep.json and run ONLY the selected --lang target(s) (default:
@@ -101,10 +104,14 @@ DEFAULT_REPEATS = 3
 SEED_SPACE = 10**8
 STAGES = ("guards", "factor_base", "sieve", "gf2", "extract")
 COUNTERS = ("B", "fb_size", "relations", "deps_tried", "partial_relations", "combined_relations", "polys")
+DEFAULT_MAX_DIGITS = 55
+TOP_TIER_TIMEOUT = 120.0
+TOP_TIER_SLOW_REPEATS = 1
 DEFAULT_TIERS = [
     {"from": 3, "to": 20, "per_digit": 10, "trim": 1},
     {"from": 21, "to": 35, "per_digit": 5, "trim": 0},
     {"from": 36, "to": 48, "per_digit": 5, "trim": 0},
+    {"from": 49, "to": 55, "per_digit": 3, "trim": 0, "timeout_s": TOP_TIER_TIMEOUT, "slow_repeats": TOP_TIER_SLOW_REPEATS},
 ]
 BALANCE = 2  # q / p <= BALANCE (RSA-like)
 STABLE_MS = 5.0  # re-run tiny vectors this many times and take the median
@@ -364,18 +371,52 @@ def balanced_semiprime(rng: random.Random, digits: int, taken: set[int]) -> tupl
     raise RuntimeError(f"could not draw balanced {digits}-digit semiprime")
 
 
-def make_tiers(min_d: int, max_d: int, low_until: int, low_n: int, mid_until: int, mid_n: int, high_n: int, trim: int) -> list[dict]:
+def make_tiers(
+    min_d: int, max_d: int,
+    low_until: int, low_n: int,
+    mid_until: int, mid_n: int,
+    high_n: int, trim: int,
+    *,
+    high_until: int = 48,
+    top_n: int = 3,
+    top_timeout: float | None = TOP_TIER_TIMEOUT,
+    top_slow_repeats: int | None = TOP_TIER_SLOW_REPEATS,
+) -> list[dict]:
     tiers = []
     for a, b, n, t in ((min_d, min(max_d, low_until), low_n, trim),
                        (max(min_d, low_until + 1), min(max_d, mid_until), mid_n, 0),
-                       (max(min_d, mid_until + 1), max_d, high_n, 0)):
+                       (max(min_d, mid_until + 1), min(max_d, high_until), high_n, 0)):
         if a <= b:
             tiers.append({"from": a, "to": b, "per_digit": n, "trim": t})
+    a, b = max(min_d, high_until + 1), max_d
+    if a <= b:
+        top: dict = {"from": a, "to": b, "per_digit": top_n, "trim": 0}
+        if top_timeout is not None:
+            top["timeout_s"] = float(top_timeout)
+        if top_slow_repeats is not None:
+            top["slow_repeats"] = int(top_slow_repeats)
+        tiers.append(top)
     return tiers
 
 
 def tier_of(tiers: list[dict], d: int) -> dict:
     return next(t for t in tiers if t["from"] <= d <= t["to"])
+
+
+def tier_timeout(tiers: list[dict], d: int, default_timeout: float) -> float:
+    """Per-vector timeout (seconds) for digit count d: tier override if set, else default_timeout."""
+    t = tier_of(tiers, d)
+    return float(t["timeout_s"]) if t.get("timeout_s") is not None else float(default_timeout)
+
+
+def repeats_for_tier(tier: dict, lang: dict, total_repeats: int) -> int:
+    """How many repeats 'lang' runs in 'tier' (capped by tier slow_repeats / max_repeats)."""
+    cap = total_repeats
+    if tier.get("max_repeats") is not None:
+        cap = min(cap, int(tier["max_repeats"]))
+    if lang.get("slow") and tier.get("slow_repeats") is not None:
+        cap = min(cap, int(tier["slow_repeats"]))
+    return max(1, cap)
 
 
 def previous_seeds(path: Path = SWEEP_OUT) -> set[int]:
@@ -739,9 +780,15 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
     MAX_BUCKET_RESTARTS restarts are made per digit bucket; beyond that the rest of the bucket is marked failed
     (reason "restart limit") and the run moves on to the next bucket.
     """
+    scheduled = [v for v in vectors if repeat_idx < repeats_for_tier(tier_of(tiers, v["digits"]), lang, repeats)]
+    skipped_tiers = [t for t in tiers if repeat_idx >= repeats_for_tier(t, lang, repeats)]
+    skip_note = (
+        f" (skipping {', '.join(f'{t["from"]}-{t["to"]}d' for t in skipped_tiers)}: reduced repeats)"
+        if skipped_tiers else ""
+    )
     rep_tag = f" [repeat {repeat_idx + 1}/{repeats}]" if repeats > 1 else ""
     label = f"{name}{rep_tag}: "
-    print(f"== {name}{rep_tag}: warm-up ({args.warmup_passes} x {len(warmup)} vectors) then {len(vectors)} timed vectors ==", flush=True)
+    print(f"== {name}{rep_tag}: warm-up ({args.warmup_passes} x {len(warmup)} vectors) then {len(scheduled)} timed vectors{skip_note} ==", flush=True)
     t0 = time.perf_counter()
     rusages: list[dict] = []
     results: list[dict] = []
@@ -755,7 +802,7 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
             start_failures += 1
             if start_failures > MAX_BUCKET_RESTARTS:
                 print(f"  {label}initial warm-up failed {start_failures} times - target marked failed for this repeat", flush=True)
-                for vec in vectors:
+                for vec in scheduled:
                     results.append({"id": vec["id"], "digits": vec["digits"], "seed": vec.get("seed"),
                                     "status": "failed", "reason": "warm-up failed"})
                 return _language_result(repeat_idx, order_index, t0, rusages, results, tiers, None)
@@ -777,8 +824,9 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
                 return fresh
 
     try:
-        for vec in vectors:
+        for vec in scheduled:
             d = vec["digits"]
+            vec_timeout = tier_timeout(tiers, d, args.timeout)
             row = {"id": vec["id"], "digits": d, "seed": vec.get("seed")}
             if cutoff_digits is not None and d >= cutoff_digits:
                 row.update(status="skipped", reason=f"cutoff at {cutoff_digits}d")
@@ -804,7 +852,7 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
                     print(f"  {d:>2}d {vec['id']:<14} FAILED - restart limit ({MAX_BUCKET_RESTARTS}) reached", flush=True)
                     results.append(row)
                     continue
-            out, wall_ms, failure, pdelta = _time_one(proc, vec["n"], args.timeout)
+            out, wall_ms, failure, pdelta = _time_one(proc, vec["n"], vec_timeout)
             if failure:
                 if first_timeout_digits is None:
                     first_timeout_digits = d
@@ -818,9 +866,9 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
                 results.append(row)
                 if bucket_timeouts[d] > size // 2:
                     cutoff_digits = d
-                    print(f"  {d:>2}d {vec['id']:<14} {failure.upper()} (> {args.timeout:g}s) - majority timeout ({bucket_timeouts[d]}/{size}), rest of bucket and higher buckets skipped", flush=True)
+                    print(f"  {d:>2}d {vec['id']:<14} {failure.upper()} (> {vec_timeout:g}s) - majority timeout ({bucket_timeouts[d]}/{size}), rest of bucket and higher buckets skipped", flush=True)
                     continue
-                print(f"  {d:>2}d {vec['id']:<14} {failure.upper()} (> {args.timeout:g}s) - continuing bucket ({bucket_timeouts[d]}/{size} timeouts)", flush=True)
+                print(f"  {d:>2}d {vec['id']:<14} {failure.upper()} (> {vec_timeout:g}s) - continuing bucket ({bucket_timeouts[d]}/{size} timeouts)", flush=True)
                 proc = restart_bounded(d, f"after {failure} on {vec['id']}")
                 continue
             err = judge(vec, out)
@@ -871,23 +919,26 @@ def _language_result(repeat_idx: int, order_index: int, t0: float, rusages: list
 
 
 
-def _spread(values: list[float]) -> dict:
+def _spread(values: list[float], *, include_ci: bool = True) -> dict:
     n = len(values)
     mean = statistics.fmean(values)
     med = statistics.median(values)
-    sd = statistics.stdev(values) if n >= 2 else 0.0
-    half = (_t_crit_95(n - 1) * sd / math.sqrt(n)) if n >= 2 else 0.0
-    return {
+    out: dict = {
         "n": n,
         "median": round(med, 6),
         "mean": round(mean, 6),
-        "stdev": round(sd, 6),
         "min": round(min(values), 6),
         "max": round(max(values), 6),
-        "ci95_low": round(mean - half, 6),
-        "ci95_high": round(mean + half, 6),
-        "ci95_half": round(half, 6),
     }
+    if n >= 2:
+        sd = statistics.stdev(values)
+        out["stdev"] = round(sd, 6)
+        if include_ci:
+            half = _t_crit_95(n - 1) * sd / math.sqrt(n)
+            out["ci95_low"] = round(mean - half, 6)
+            out["ci95_high"] = round(mean + half, 6)
+            out["ci95_half"] = round(half, 6)
+    return out
 
 
 def _trim_rows(ok_rows: list[dict], trim: int) -> list[dict]:
@@ -934,43 +985,55 @@ def aggregate(results: list[dict], tiers: list[dict]) -> list[dict]:
     return buckets
 
 
-def aggregate_across_repeats(repeat_runs: list[dict], tiers: list[dict]) -> list[dict]:
-    """Per digit bucket across all repeats: trim each repeat's bucket, then pool kept observations for CI/spread."""
+def aggregate_across_repeats(repeat_runs: list[dict], tiers: list[dict], *, planned_repeats: int | None = None) -> list[dict]:
+    """Per digit bucket across repeats: trim each repeat's bucket, then pool kept observations for CI/spread.
+
+    Digits run in fewer repeats than planned_repeats (e.g. slow targets in the 49-55d tier) record their actual
+    bucket repeat count, set reduced_repeats=True, and omit 95% CIs when repeats < 2.
+    """
     by_d_kept: dict[int, list[dict]] = {}
     by_d_all: dict[int, list[dict]] = {}
+    by_d_repeats: dict[int, int] = {}
     for run in repeat_runs:
         per_d: dict[int, list[dict]] = {}
         for r in run["vectors"]:
             per_d.setdefault(r["digits"], []).append(r)
             by_d_all.setdefault(r["digits"], []).append(r)
         for d, rows in per_d.items():
+            by_d_repeats[d] = by_d_repeats.get(d, 0) + 1
             ok = [r for r in rows if r["status"] == "ok"]
             t = tier_of(tiers, d)
             by_d_kept.setdefault(d, []).extend(_trim_rows(ok, t["trim"]))
+    expected_repeats = planned_repeats if planned_repeats is not None else len(repeat_runs)
     buckets = []
     for d in sorted(by_d_all):
         rows = by_d_all[d]
         ok = [r for r in rows if r["status"] == "ok"]
         kept = by_d_kept.get(d, [])
+        bucket_repeats = by_d_repeats[d]
+        is_reduced = bucket_repeats < expected_repeats
+        include_ci = bucket_repeats >= 2
         skipped = sum(1 for r in rows if r["status"] == "skipped")
         timeouts = sum(1 for r in rows if r["status"] == "timeout")
         crashes = sum(1 for r in rows if r["status"] == "crash")
         failed = sum(1 for r in rows if r["status"] == "failed")
         b: dict = {
             "digits": d, "total": len(rows), "solved": len(ok), "kept": len(kept),
-            "trimmed": len(ok) - len(kept), "repeats": len(repeat_runs),
+            "trimmed": len(ok) - len(kept), "repeats": bucket_repeats,
             "timeouts": timeouts, "crashes": crashes, "failed": failed, "skipped": skipped,
             "status": "ok" if len(ok) == len(rows) else ("skipped" if skipped == len(rows) else ("timeout" if timeouts else "partial")),
         }
+        if is_reduced:
+            b["reduced_repeats"] = True
         if kept:
-            b["elapsed_ms"] = _spread([r["elapsed_ms"] for r in kept])
-            b["wall_ms"] = _spread([r["wall_ms"] for r in kept if r.get("wall_ms") is not None])
+            b["elapsed_ms"] = _spread([r["elapsed_ms"] for r in kept], include_ci=include_ci)
+            b["wall_ms"] = _spread([r["wall_ms"] for r in kept if r.get("wall_ms") is not None], include_ci=include_ci)
             for field in ("cpu_ms", "user_cpu_ms", "sys_cpu_ms", "cpu_util", "peak_rss_mb", "rss_mb"):
                 vals = [r[field] for r in kept if r.get(field) is not None]
                 if vals:
-                    b[field] = _spread(vals)
+                    b[field] = _spread(vals, include_ci=include_ci)
             if all(r.get("stage_ms") for r in kept):
-                b["stage_ms_sum"] = {s: round(sum(r["stage_ms"][s] for r in kept) / len(repeat_runs), 6) for s in STAGES}
+                b["stage_ms_sum"] = {s: round(sum(r["stage_ms"][s] for r in kept) / bucket_repeats, 6) for s in STAGES}
                 b["stage_ms_median"] = {s: round(statistics.median(r["stage_ms"][s] for r in kept), 6) for s in STAGES}
             present_counters = [c for c in COUNTERS if all(r.get("counters") and c in r["counters"] for r in kept)]
             if present_counters:
@@ -995,7 +1058,7 @@ def _summarize_rusage_repeats(repeat_runs: list[dict]) -> dict | None:
     return out
 
 
-def combine_repeats(name: str, lang: dict, version: str | None, repeat_runs: list[dict], vectors: list[dict], tiers: list[dict]) -> dict:
+def combine_repeats(name: str, lang: dict, version: str | None, repeat_runs: list[dict], vectors: list[dict], tiers: list[dict], *, planned_repeats: int | None = None) -> dict:
     """Combine N repeat runs of one target into the recorded language entry (raw repeats + aggregated vectors/buckets)."""
     by_id: dict[str, list[dict]] = {}
     for run in repeat_runs:
@@ -1045,10 +1108,11 @@ def combine_repeats(name: str, lang: dict, version: str | None, repeat_runs: lis
                 out["wall_ms"] = round(statistics.median(wall_vals), 1)
         agg_vectors.append(out)
 
-    buckets = aggregate_across_repeats(repeat_runs, tiers)
+    buckets = aggregate_across_repeats(repeat_runs, tiers, planned_repeats=planned_repeats)
+    reduced = {str(b["digits"]): b["repeats"] for b in buckets if b.get("reduced_repeats")}
     summ = summarize(agg_vectors, tiers)
     first_tos = [r["first_timeout_digits"] for r in repeat_runs if r.get("first_timeout_digits") is not None]
-    return {
+    entry: dict = {
         **lang_meta(name, lang),
         "version": version,
         "sweep_wall_s": round(sum(r["sweep_wall_s"] for r in repeat_runs), 1),
@@ -1059,6 +1123,9 @@ def combine_repeats(name: str, lang: dict, version: str | None, repeat_runs: lis
         **summ,
         "first_timeout_digits": min(first_tos) if first_tos else None,
     }
+    if reduced:
+        entry["reduced_repeats"] = reduced
+    return entry
 
 
 def summarize(results: list[dict], tiers: list[dict]) -> dict:
@@ -1482,7 +1549,7 @@ def main_max(args, ap) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--mode", choices=("full", "max"), default="full", help="'full' (default: all 33 targets on the 3-48d ladder -> metrics/sweep.json) or 'max' (Max test: climb past 48d with the best Full-sweep variant per family, 60 s -> metrics/sweep-max.json)")
+    ap.add_argument("--mode", choices=("full", "max"), default="full", help="'full' (default: all 33 targets on the 3-55d ladder -> metrics/sweep.json) or 'max' (Max test: climb from 50d with the best Full-sweep variant per family, 60 s -> metrics/sweep-max.json)")
     ap.add_argument("--merge", action="store_true", help="reuse the recorded seeds / vectors / tiers / timeout of metrics/sweep.json and run ONLY --lang target(s) (default: registered languages missing from it); updates their entries in place")
     ap.add_argument("--seed", default="rotate", help="'rotate' (default: --seed-count fresh rotated seeds), 'random' (--seed-count random seeds) or one integer (single fixed seed)")
     ap.add_argument("--seeds", metavar="A,B,C", help="explicit comma-separated seeds (exact replay of a recorded run); overrides --seed")
@@ -1493,14 +1560,18 @@ def main() -> int:
     ap.add_argument("--headline", action="store_true", help="sweep only the headline runtime per language family: " + ", ".join(HEADLINE_LANGS) + " (exclusive with --lang / --all; with --record requires --merge)")
     ap.add_argument("--select", action="store_true", help="print the targets this invocation would run and exit without running anything")
     ap.add_argument("--min-digits", type=int, default=3)
-    ap.add_argument("--max-digits", type=int, default=48)
+    ap.add_argument("--max-digits", type=int, default=DEFAULT_MAX_DIGITS)
     ap.add_argument("--low-until", type=int, default=20, help="last digit of the trimmed low tier (default 20)")
     ap.add_argument("--low-per-bucket", type=int, default=10, help="vectors per digit in the low tier (default 10)")
     ap.add_argument("--trim", type=int, default=1, help="fastest AND slowest vectors dropped from low-tier bucket statistics (default 1)")
     ap.add_argument("--mid-until", type=int, default=35, help="last digit of the mid tier (default 35)")
     ap.add_argument("--mid-per-bucket", type=int, default=5, help="vectors per digit in the mid tier (default 5)")
-    ap.add_argument("--per-bucket", type=int, default=5, help="vectors per digit above the mid tier (default 5)")
-    ap.add_argument("--timeout", type=float, default=None, help=f"seconds per vector (default {FULL_TIMEOUT:g} in full mode, {MAX_TIMEOUT:g} in max mode; with --merge the recorded timeout is reused)")
+    ap.add_argument("--high-until", type=int, default=48, help="last digit of the 5-vector high tier (default 48)")
+    ap.add_argument("--per-bucket", type=int, default=5, help="vectors per digit in the high tier (default 5)")
+    ap.add_argument("--top-per-bucket", type=int, default=3, help="vectors per digit in the top tier above --high-until (default 3)")
+    ap.add_argument("--top-timeout", type=float, default=TOP_TIER_TIMEOUT, help=f"per-vector timeout (s) for the top tier above --high-until (default {TOP_TIER_TIMEOUT:g})")
+    ap.add_argument("--top-slow-repeats", type=int, default=TOP_TIER_SLOW_REPEATS, help=f"max repeats in the top tier for targets flagged slow in langs.json (default {TOP_TIER_SLOW_REPEATS})")
+    ap.add_argument("--timeout", type=float, default=None, help=f"seconds per vector for 3-48d (default {FULL_TIMEOUT:g} in full mode, {MAX_TIMEOUT:g} in max mode; top tier uses --top-timeout; with --merge the recorded timeout is reused)")
     ap.add_argument("--warmup-passes", type=int, default=2)
     ap.add_argument("--record", action="store_true", help="write metrics/sweep.json (or metrics/sweep-max.json in max mode)")
     ap.add_argument("--note", metavar="TEXT")
@@ -1583,7 +1654,7 @@ def main() -> int:
         seed, seed_mode = resume_doc.get("seed", seeds[0]), resume_doc.get("seed_mode", "multi-fixed")
         tiers, vectors = resume_doc["tiers"], resume_doc["vectors"]
         args.timeout = float(resume_doc["timeout_s"])
-        args.min_digits, args.max_digits = resume_doc.get("min_digits", 3), resume_doc.get("max_digits", 48)
+        args.min_digits, args.max_digits = resume_doc.get("min_digits", 3), resume_doc.get("max_digits", DEFAULT_MAX_DIGITS)
         args.repeats = int(resume_doc.get("repeats", args.repeats))
         warmup = warmup_vectors(seeds[0], {int(v["n"]) for v in vectors})
         names = list(resume_doc["repeat_order"][0])
@@ -1604,7 +1675,16 @@ def main() -> int:
         else:
             seeds, seed_mode = [int(args.seed)], "fixed"
         seed = seeds[0]
-        tiers = make_tiers(args.min_digits, args.max_digits, args.low_until, args.low_per_bucket, args.mid_until, args.mid_per_bucket, args.per_bucket, args.trim)
+        tiers = make_tiers(
+            args.min_digits, args.max_digits,
+            args.low_until, args.low_per_bucket,
+            args.mid_until, args.mid_per_bucket,
+            args.per_bucket, args.trim,
+            high_until=args.high_until,
+            top_n=args.top_per_bucket,
+            top_timeout=args.top_timeout,
+            top_slow_repeats=args.top_slow_repeats,
+        )
         vectors, warmup = generate(seeds, tiers)
         names, summary = select_targets(langs, mode, lang=args.lang, headline=args.headline, all_=args.all,
                                         skip_missing=args.skip_missing)
@@ -1697,6 +1777,7 @@ def main() -> int:
             "timeout_s": args.timeout, "min_digits": args.min_digits, "max_digits": args.max_digits,
             "tiers": tiers, "balance": BALANCE,
             "repeats": args.repeats, "repeat_order": orders,
+            "reduced_repeats": {n: per_lang_map[n]["reduced_repeats"] for n in per_lang_map if per_lang_map[n].get("reduced_repeats")},
             "warmup": warmup_doc,
             "total_wall_s": round(total_s, 1),
             "vectors": [{k: v[k] for k in ("id", "digits", "seed", "n", "p", "q")} for v in vectors],
@@ -1706,7 +1787,7 @@ def main() -> int:
     def checkpoint() -> None:
         if not partial:
             return
-        interim = {n: combine_repeats(n, langs[n], versions[n], runs_by_lang[n], vectors, tiers) for n in names if runs_by_lang[n]}
+        interim = {n: combine_repeats(n, langs[n], versions[n], runs_by_lang[n], vectors, tiers, planned_repeats=args.repeats) for n in names if runs_by_lang[n]}
         tmp = partial.with_suffix(".partial.tmp")
         tmp.write_text(json.dumps(build_doc(interim, prior_wall_s + time.perf_counter() - t_start), indent=1) + "\n")
         os.replace(tmp, partial)
@@ -1723,7 +1804,7 @@ def main() -> int:
             checkpoint()  # incremental: every completed (target, repeat) is saved
 
     total_s = prior_wall_s + time.perf_counter() - t_start
-    per_lang = {n: combine_repeats(n, langs[n], versions[n], runs_by_lang[n], vectors, tiers) for n in names}
+    per_lang = {n: combine_repeats(n, langs[n], versions[n], runs_by_lang[n], vectors, tiers, planned_repeats=args.repeats) for n in names}
 
     shown = list(range(args.min_digits, args.max_digits + 1))
     print("\nsummary (median inner ms per digit bucket):")

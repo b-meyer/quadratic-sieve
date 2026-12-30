@@ -194,8 +194,18 @@ class StatsAndRepeats(unittest.TestCase):
         self.assertAlmostEqual(sp["ci95_high"], 12.0 + expected_half, places=4)
 
         sp1 = sweep._spread([5.0])
-        self.assertEqual(sp1["stdev"], 0.0)
-        self.assertEqual(sp1["ci95_half"], 0.0)
+        self.assertEqual(sp1["n"], 1)
+        self.assertEqual(sp1["median"], 5.0)
+        self.assertNotIn("stdev", sp1)
+        self.assertNotIn("ci95_low", sp1)
+        self.assertNotIn("ci95_high", sp1)
+        self.assertNotIn("ci95_half", sp1)
+
+        sp_no_ci = sweep._spread([10.0, 12.0, 14.0], include_ci=False)
+        self.assertAlmostEqual(sp_no_ci["stdev"], 2.0)
+        self.assertNotIn("ci95_low", sp_no_ci)
+        self.assertNotIn("ci95_high", sp_no_ci)
+        self.assertNotIn("ci95_half", sp_no_ci)
 
     def test_combine_repeats_preserves_raw_and_aggregates(self):
         tiers = [{"from": 12, "to": 12, "per_digit": 2, "trim": 0}]
@@ -229,6 +239,85 @@ class StatsAndRepeats(unittest.TestCase):
         self.assertIn("cpu_ms", comb["buckets"][0])
         self.assertIn("peak_rss_mb", comb["buckets"][0])
         self.assertEqual(comb["rusage"]["repeats"], 2)
+
+    def test_default_tiers_extend_to_55d_with_top_timeout_and_slow_repeats(self):
+        tiers = sweep.make_tiers(3, 55, 20, 10, 35, 5, 5, 1)
+        self.assertEqual(len(tiers), 4)
+        self.assertEqual(tiers[0], {"from": 3, "to": 20, "per_digit": 10, "trim": 1})
+        self.assertEqual(tiers[1], {"from": 21, "to": 35, "per_digit": 5, "trim": 0})
+        self.assertEqual(tiers[2], {"from": 36, "to": 48, "per_digit": 5, "trim": 0})
+        self.assertEqual(tiers[3], {"from": 49, "to": 55, "per_digit": 3, "trim": 0, "timeout_s": 120.0, "slow_repeats": 1})
+        self.assertEqual(sweep.tier_timeout(tiers, 48, 40.0), 40.0)
+        self.assertEqual(sweep.tier_timeout(tiers, 49, 40.0), 120.0)
+        self.assertEqual(sweep.tier_timeout(tiers, 55, 40.0), 120.0)
+        # Capping at 48d omits the top tier cleanly.
+        tiers48 = sweep.make_tiers(3, 48, 20, 10, 35, 5, 5, 1)
+        self.assertEqual(len(tiers48), 3)
+        self.assertEqual(tiers48[-1]["to"], 48)
+
+    def test_repeats_for_tier_and_registry_slow_flags(self):
+        tiers = sweep.DEFAULT_TIERS
+        low, top = tiers[0], tiers[-1]
+        slow_lang = {"family": "python", "slow": True}
+        fast_lang = {"family": "c"}
+        self.assertEqual(sweep.repeats_for_tier(low, slow_lang, 3), 3)
+        self.assertEqual(sweep.repeats_for_tier(top, slow_lang, 3), 1)
+        self.assertEqual(sweep.repeats_for_tier(top, fast_lang, 3), 3)
+        self.assertEqual(sweep.repeats_for_tier(top, slow_lang, 1), 1)
+        # Checked-in registry flags only the 4 CPython builds as slow.
+        reg = registry.load_languages(discover=False)
+        slow_names = sorted(k for k, v in reg.items() if v.get("slow"))
+        self.assertEqual(slow_names, ["python-3.12", "python-3.13", "python-3.14", "python-3.15"])
+
+    def test_combine_repeats_reduced_top_tier_and_n1_bucket(self):
+        tiers = [
+            {"from": 48, "to": 48, "per_digit": 2, "trim": 0},
+            {"from": 49, "to": 50, "per_digit": 3, "trim": 0, "timeout_s": 120.0, "slow_repeats": 1},
+        ]
+        vecs = [
+            {"id": "48d-1", "digits": 48, "seed": 1, "n": "1"},
+            {"id": "48d-2", "digits": 48, "seed": 1, "n": "2"},
+            {"id": "49d-1", "digits": 49, "seed": 1, "n": "3"},
+            {"id": "49d-2", "digits": 49, "seed": 1, "n": "4"},
+            {"id": "49d-3", "digits": 49, "seed": 1, "n": "5"},
+            {"id": "50d-1", "digits": 50, "seed": 1, "n": "6"},
+        ]
+        def mk_row(vid, d, ms):
+            return {"id": vid, "digits": d, "status": "ok", "elapsed_ms": ms, "wall_ms": ms + 0.1,
+                    "stage_ms": {s: ms / 5.0 for s in sweep.STAGES}}
+        runs = [
+            {"repeat": 0, "order_index": 0, "sweep_wall_s": 2.0, "rusage": None,
+             "vectors": [mk_row("48d-1", 48, 10.0), mk_row("48d-2", 48, 12.0),
+                         mk_row("49d-1", 49, 20.0), mk_row("49d-2", 49, 22.0), mk_row("49d-3", 49, 24.0),
+                         mk_row("50d-1", 50, 30.0)],
+             "buckets": [], "max_digits_solved": 50, "cutoff_digits": None, "first_timeout_digits": None},
+            {"repeat": 1, "order_index": 0, "sweep_wall_s": 1.0, "rusage": None,
+             "vectors": [mk_row("48d-1", 48, 11.0), mk_row("48d-2", 48, 13.0)],
+             "buckets": [], "max_digits_solved": 48, "cutoff_digits": None, "first_timeout_digits": None},
+            {"repeat": 2, "order_index": 0, "sweep_wall_s": 1.0, "rusage": None,
+             "vectors": [mk_row("48d-1", 48, 10.5), mk_row("48d-2", 48, 12.5)],
+             "buckets": [], "max_digits_solved": 48, "cutoff_digits": None, "first_timeout_digits": None},
+        ]
+        comb = sweep.combine_repeats("py-a", {**LANGS["py-a"], "slow": True}, "Python 3.14", runs, vecs, tiers, planned_repeats=3)
+        by_d = {b["digits"]: b for b in comb["buckets"]}
+        # 48d ran all 3 repeats -> full CI, not reduced
+        self.assertEqual(by_d[48]["repeats"], 3)
+        self.assertNotIn("reduced_repeats", by_d[48])
+        self.assertIn("ci95_low", by_d[48]["elapsed_ms"])
+        # 49d ran 1 repeat (3 vectors) -> reduced_repeats=True, stdev present, no CI, stage_ms_sum not divided by 3
+        self.assertEqual(by_d[49]["repeats"], 1)
+        self.assertTrue(by_d[49]["reduced_repeats"])
+        self.assertIn("stdev", by_d[49]["elapsed_ms"])
+        self.assertNotIn("ci95_low", by_d[49]["elapsed_ms"])
+        self.assertAlmostEqual(by_d[49]["stage_ms_sum"]["sieve"], (20.0 + 22.0 + 24.0) / 5.0, places=4)
+        # 50d ran 1 repeat (1 vector) -> n=1, no stdev and no CI
+        self.assertEqual(by_d[50]["repeats"], 1)
+        self.assertTrue(by_d[50]["reduced_repeats"])
+        self.assertNotIn("stdev", by_d[50]["elapsed_ms"])
+        self.assertNotIn("ci95_low", by_d[50]["elapsed_ms"])
+        # Language entry records reduced_repeats map
+        self.assertEqual(comb["reduced_repeats"], {"49": 1, "50": 1})
+
 
 
 class SweepCli(unittest.TestCase):
