@@ -9,6 +9,8 @@ import {
   polyline,
 } from '../../chart';
 import { fmtMem } from '../../lib/maxData';
+import type { RefPoint } from '../../lib/theory';
+import { buildTheory, halfSteps } from '../../lib/theory';
 import type { Run, SweepDoc } from '../../metrics';
 import { fmtMs, langColors } from '../../metrics';
 import { langLabel } from '../../runtimes';
@@ -18,12 +20,12 @@ import {
   bucketize,
   describeTiers,
   geomean,
-  lnShape,
   medianOf,
   recordedBuckets,
   samplesFor,
 } from '../../sweepData';
 import { fmtCi, fmtPct, fmtTimeTick, timeUnit } from '../../units';
+import TheoryLine from './TheoryLine.vue';
 
 const props = defineProps<{
   run: Run | null;
@@ -122,11 +124,6 @@ const range = computed(() => {
   return Number.isFinite(lo) ? { lo, hi } : { lo: 0.001, hi: 1 };
 });
 
-interface RefPoint {
-  digits: number;
-  med: number;
-}
-
 /**
  * Representative series of the currently shown data: the single shown series' bucket medians, or,
  * with several series, the per-digit geometric mean of the bucket medians of the shown series that
@@ -169,88 +166,11 @@ const setupFloorMs = computed(() => {
   return geomean((above.length ? above : pts).slice(0, 2).map((p) => p.med));
 });
 
-function halfSteps(lo: number, hi: number): number[] {
-  const out: number[] = [];
-  for (let d = lo; d <= hi + 1e-9; d += 0.5) out.push(Math.round(d * 2) / 2);
-  return out;
-}
-
-/**
- * Anchors c on the sieve-dominated tail of `pts`: points >= 28d when at least 2 exist and the data
- * reaches 28d, otherwise the top 3 buckets.
- */
-function anchorC(pts: RefPoint[]): { c: number; tailLabel: string } {
-  const maxD = pts[pts.length - 1].digits;
-  let tail = pts.filter((p) => p.digits >= 28);
-  let tailLabel = 'tail ≥28d';
-  if (maxD < 28 || tail.length < 2) {
-    tail = pts.slice(-3);
-    tailLabel = 'top ' + tail.length + ' buckets';
-  }
-  return { c: geomean(tail.map((p) => p.med / lnShape(p.digits))), tailLabel };
-}
-
-/**
- * Bisects for the digit count in (a, b) where c * L_N crosses `floor`, or null when it doesn't.
- */
-function findKnee(c: number, floor: number, a: number, b: number): number | null {
-  if (!(a < b && c * lnShape(a) < floor && c * lnShape(b) > floor)) return null;
-  for (let i = 0; i < 60; i++) {
-    const m = (a + b) / 2;
-    if (c * lnShape(m) < floor) a = m;
-    else b = m;
-  }
-  return (a + b) / 2;
-}
-
-// Curve 1: piecewise theory.
-//  - with guard buckets (d <= 4): flat guard floor -> step up at 5d -> max(setup floor, c * L_N[1/2, 1]);
-//  - otherwise: max(setup floor, c * L_N[1/2, 1]);
-//  - when the data spans PARAM_TABLE_MIN_DIGITS (>= 2 buckets on each side), c is anchored separately
-//    below it (v3 formula) and from it up (parameter table), with one more step at that break.
-// c is anchored on the sieve-dominated tail.
+// Curve 1: piecewise theory (shared with the Max time chart, see lib/theory.ts).
 const theory = computed(() => {
-  const pts = representative.value;
-  const floor = setupFloorMs.value;
-  if (pts.length < 2 || !(floor > 0)) return null;
+  if (!(setupFloorMs.value > 0)) return null;
   const [lo, hi] = digitsDomain.value;
-  const below = pts.filter((p) => p.digits < PARAM_TABLE_MIN_DIGITS);
-  const above = pts.filter((p) => p.digits >= PARAM_TABLE_MIN_DIGITS);
-  const split =
-    below.length >= 2 &&
-    above.length >= 2 &&
-    lo < PARAM_TABLE_MIN_DIGITS &&
-    hi >= PARAM_TABLE_MIN_DIGITS;
-  const lowAnchor = anchorC(split ? below : pts);
-  const c = lowAnchor.c;
-  const tailLabel = lowAnchor.tailLabel;
-  if (!(c > 0)) return null;
-  const cHi = split ? anchorC(above).c : c;
-  if (!(cHi > 0)) return null;
-  const guard = guardFloorMs.value;
-  const hasGuard = guard > 0 && lo <= 4 && hi >= 5;
-  const cAt = (d: number) => (split && d >= PARAM_TABLE_MIN_DIGITS ? cHi : c);
-  const upper = (d: number) => Math.max(floor, cAt(d) * lnShape(d));
-  const from = hasGuard ? 5.5 : lo;
-  const upTo = split ? PARAM_TABLE_MIN_DIGITS - 1 : hi;
-  let curve: { digits: number; ms: number }[];
-  if (hasGuard) {
-    curve = [{ digits: lo, ms: guard }];
-    if (lo < 4) curve.push({ digits: 4, ms: guard });
-    curve.push({ digits: 5, ms: upper(5) });
-  } else {
-    curve = [];
-  }
-  curve.push(...halfSteps(from, upTo).map((d) => ({ digits: d, ms: upper(d) })));
-  if (split) {
-    curve.push(...halfSteps(PARAM_TABLE_MIN_DIGITS, hi).map((d) => ({ digits: d, ms: upper(d) })));
-  }
-  // Knee: where c * L_N crosses the setup floor (bisection), searched from 5d when guard buckets exist.
-  const klo = hasGuard ? Math.max(lo, 5) : lo;
-  const knee =
-    findKnee(c, floor, klo, split ? PARAM_TABLE_MIN_DIGITS - 1 : hi) ??
-    (split ? findKnee(cHi, floor, PARAM_TABLE_MIN_DIGITS, hi) : null);
-  return { c, tailLabel, knee, curve, hasGuard, guard, floor, split };
+  return buildTheory(representative.value, setupFloorMs.value, guardFloorMs.value, lo, hi);
 });
 
 /**
@@ -625,22 +545,7 @@ watch(
       <!-- Reference curves drawn last so they sit on top of the runtime lines; pointer-events none keeps data-dot hover working. -->
       <g pointer-events="none" clip-path="url(#scaling-plot-clip)">
         <template v-if="showTheory && theory">
-          <polyline
-            :points="polyline(theory.curve.map((p) => [x(p.digits), y(p.ms)]))"
-            fill="none"
-            stroke="var(--color-panel)"
-            stroke-width="5"
-            stroke-linejoin="round"
-            opacity="0.9"
-          />
-          <polyline
-            :points="polyline(theory.curve.map((p) => [x(p.digits), y(p.ms)]))"
-            fill="none"
-            stroke="var(--color-fg)"
-            stroke-width="2.4"
-            stroke-dasharray="6 4"
-            stroke-linejoin="round"
-          />
+          <TheoryLine :points="theory.curve.map((p) => [x(p.digits), y(p.ms)])" />
         </template>
         <template v-if="showFit && fit">
           <polyline
