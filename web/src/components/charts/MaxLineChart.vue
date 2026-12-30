@@ -241,6 +241,16 @@ onUnmounted(() => observer?.disconnect());
           stroke-width="2.2"
           stroke-linejoin="round"
         />
+        <line
+          v-if="kind === 'time' && s.lang.first_fail_digits != null && s.points.length"
+          :x1="x(s.points[s.points.length - 1].size.digits)"
+          :y1="y(Math.max(s.points[s.points.length - 1].v, yLo))"
+          :x2="x(s.lang.first_fail_digits)"
+          :y2="y(doc.timeout_s * 1000)"
+          :stroke="colors[s.lang.key]"
+          stroke-width="1.5"
+          stroke-dasharray="3 3"
+        />
         <g v-if="kind === 'time' && s.lang.first_fail_digits != null" class="text-[15px] font-bold">
           <text
             :x="x(s.lang.first_fail_digits)"
