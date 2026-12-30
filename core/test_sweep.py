@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for best-per-family target selection (core/registry.best_per_family, core/sweep.select_targets).
+"""Unit tests for core/registry.best_per_family and core/sweep.py (target selection, repeats, CI, rusage, Max).
 
   python3 -m unittest discover -s core -p 'test_*.py'
 """
@@ -42,8 +42,8 @@ def vectors(times: dict[int, list[float]], skip_ids: set[str] = frozenset()) -> 
     return out
 
 
-def quick_doc(per_lang: dict[str, list[dict]]) -> dict:
-    return {"mode": "quick", "languages": {n: {"vectors": v} for n, v in per_lang.items()}}
+def full_doc(per_lang: dict[str, list[dict]]) -> dict:
+    return {"mode": "full", "languages": {n: {"vectors": v} for n, v in per_lang.items()}}
 
 
 def gm(vals):
@@ -59,7 +59,7 @@ class BestPerFamily(unittest.TestCase):
         self.tmp.cleanup()
 
     def write(self, doc) -> Path:
-        p = self.dir / "sweep-quick.json"
+        p = self.dir / "sweep.json"
         p.write_text(json.dumps(doc))
         return p
 
@@ -67,8 +67,7 @@ class BestPerFamily(unittest.TestCase):
         return {p["family"]: p for p in registry.best_per_family(LANGS, path, **kw)}
 
     def test_picks_fastest_ge12_geomean(self):
-        # py-a is headline but slow at >= 12d; py-c is fastest. Sub-12d buckets are ignored (py-b fastest there).
-        doc = quick_doc({
+        doc = full_doc({
             "py-a": vectors({6: [0.001], 12: [2.0, 2.0], 24: [8.0]}),
             "py-b": vectors({6: [0.0001], 12: [1.5, 1.5], 24: [6.0]}),
             "py-c": vectors({6: [0.01], 12: [1.0, 1.0], 24: [4.0]}),
@@ -77,16 +76,15 @@ class BestPerFamily(unittest.TestCase):
             "rs": vectors({12: [0.1], 24: [0.3]}),
         })
         picks = self.picks(self.write(doc))
-        self.assertEqual(list(picks), ["py", "cs", "rs", "zz"])  # family order, CLI-less family excluded
+        self.assertEqual(list(picks), ["py", "cs", "rs", "zz"])
         self.assertEqual(picks["py"]["target"], "py-c")
-        self.assertEqual(picks["py"]["reason"], "sweep-quick.json")
+        self.assertEqual(picks["py"]["reason"], "sweep.json")
         self.assertAlmostEqual(picks["py"]["score_ms"], gm([1.0, 1.0, 4.0]))
         self.assertEqual(picks["cs"]["target"], "cs-2")
         self.assertEqual(picks["rs"]["target"], "rs")
 
     def test_only_solved_vectors_count_and_common_set(self):
-        # py-b timed out on 24-0; the common >=12d set is {12-0, 12-1}, so py-a's slow 24d vector is not counted.
-        doc = quick_doc({
+        doc = full_doc({
             "py-a": vectors({12: [1.0, 1.0], 24: [100.0]}),
             "py-b": vectors({12: [1.2, 1.2], 24: [3.0]}, skip_ids={"24-0"}),
         })
@@ -94,15 +92,15 @@ class BestPerFamily(unittest.TestCase):
         self.assertEqual(picks["py"]["target"], "py-a")
         self.assertAlmostEqual(picks["py"]["score_ms"], 1.0)
 
-    def test_family_absent_from_quick_falls_back_to_headline_then_first(self):
-        doc = quick_doc({"py-a": vectors({12: [1.0]}), "py-b": vectors({12: [0.5]})})
+    def test_family_absent_from_full_falls_back_to_headline_then_first(self):
+        doc = full_doc({"py-a": vectors({12: [1.0]}), "py-b": vectors({12: [0.5]})})
         picks = self.picks(self.write(doc))
         self.assertEqual(picks["py"]["target"], "py-b")
         self.assertEqual((picks["cs"]["target"], picks["cs"]["reason"]), ("cs-2", "headline fallback"))
         self.assertEqual((picks["zz"]["target"], picks["zz"]["reason"]), ("zz-1", "first target fallback"))
-        self.assertEqual((picks["rs"]["target"], picks["rs"]["reason"]), ("rs", "first target fallback"))  # no headline flag
+        self.assertEqual((picks["rs"]["target"], picks["rs"]["reason"]), ("rs", "first target fallback"))
 
-    def test_missing_or_unreadable_quick_file_falls_back(self):
+    def test_missing_or_unreadable_full_file_falls_back(self):
         for path in (self.dir / "does-not-exist.json", None):
             picks = self.picks(path)
             self.assertEqual([p["target"] for p in picks.values()], ["py-a", "cs-2", "rs", "zz-1"])
@@ -112,26 +110,25 @@ class BestPerFamily(unittest.TestCase):
         self.assertEqual(self.picks(bad)["py"]["target"], "py-a")
 
     def test_available_restricts_to_installed_targets(self):
-        doc = quick_doc({
+        doc = full_doc({
             "py-a": vectors({12: [2.0]}), "py-b": vectors({12: [1.5]}), "py-c": vectors({12: [1.0]}),
             "cs-1": vectors({12: [0.5]}), "cs-2": vectors({12: [0.4]}),
         })
         path = self.write(doc)
         picks = self.picks(path, available={"py-a", "py-b", "cs-2", "zz-2"})
-        self.assertEqual(picks["py"]["target"], "py-b")  # winner py-c not installed -> next fastest installed
+        self.assertEqual(picks["py"]["target"], "py-b")
         self.assertEqual(picks["py"]["skipped"], ["py-c"])
         self.assertEqual(picks["cs"]["target"], "cs-2")
-        self.assertIsNone(picks["rs"]["target"])  # nothing installed in the family
-        self.assertEqual(picks["zz"]["target"], "zz-2")  # fallback among installed only
-        # without the restriction the uninstalled winner is kept (the availability check reports it)
+        self.assertIsNone(picks["rs"]["target"])
+        self.assertEqual(picks["zz"]["target"], "zz-2")
         self.assertEqual(self.picks(path)["py"]["target"], "py-c")
 
 
 class SweepSelection(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.quick = Path(self.tmp.name) / "sweep-quick.json"
-        self.quick.write_text(json.dumps(quick_doc({
+        self.full = Path(self.tmp.name) / "sweep.json"
+        self.full.write_text(json.dumps(full_doc({
             "py-a": vectors({12: [2.0]}), "py-b": vectors({12: [1.0]}), "py-c": vectors({12: [3.0]}),
             "cs-1": vectors({12: [0.5]}), "cs-2": vectors({12: [0.4]}), "rs": vectors({12: [0.1]}),
         })))
@@ -141,22 +138,20 @@ class SweepSelection(unittest.TestCase):
         self.tmp.cleanup()
 
     def sel(self, mode, **kw):
-        return sweep.select_targets(LANGS, mode, quick_path=self.quick, **kw)
+        return sweep.select_targets(LANGS, mode, full_path=self.full, **kw)
 
-    def test_full_default_is_best_per_family(self):
-        names, summary = self.sel("full")
+    def test_full_default_is_every_target(self):
+        self.assertEqual(self.sel("full"), (self.every, None))
+
+    def test_max_default_is_best_per_family(self):
+        names, summary = self.sel("max")
         self.assertEqual(names, ["py-b", "cs-2", "rs", "zz-1"])
-        self.assertIn("py: py-b (sweep-quick.json", summary)
+        self.assertIn("py: py-b (sweep.json", summary)
         self.assertIn("zz: zz-1 (first target fallback)", summary)
-
-    def test_quick_default_is_every_target(self):
-        self.assertEqual(self.sel("quick"), (self.every, None))
 
     def test_all_headline_and_lang(self):
         self.assertEqual(self.sel("full", all_=True), (self.every, None))
-        self.assertEqual(self.sel("quick", all_=True), (self.every, None))
         self.assertEqual(self.sel("full", headline=True)[0], list(sweep.HEADLINE_LANGS))
-        self.assertEqual(self.sel("quick", headline=True)[0], list(sweep.HEADLINE_LANGS))
         self.assertEqual(self.sel("full", lang=["py-c", "zz-2"]), (["py-c", "zz-2"], None))
 
     def test_merge_without_lang_keeps_missing_targets(self):
@@ -165,15 +160,75 @@ class SweepSelection(unittest.TestCase):
         self.assertEqual(names, [n for n in self.every if n not in ("py-a", "rs")])
         self.assertIsNone(summary)
 
-    def test_full_default_skip_missing_uses_installed(self):
+    def test_max_default_skip_missing_uses_installed(self):
         names, summary = sweep.select_targets(
             {**LANGS, "py-b": {"family": "py", "cmd": ["/definitely/not/here"]},
              "rs": {"family": "rs", "cmd": ["/definitely/not/here"]}},
-            "full", skip_missing=True, quick_path=self.quick)
+            "max", skip_missing=True, full_path=self.full)
         self.assertNotIn("py-b", names)
-        self.assertEqual(names[0], "py-a")  # next fastest installed python
+        self.assertEqual(names[0], "py-a")
         self.assertNotIn("rs", names)
         self.assertIn("rs: skipped (no installed target)", summary)
+
+
+class StatsAndRepeats(unittest.TestCase):
+    def test_interleaved_order_rotates(self):
+        names = ["a", "b", "c", "d", "e", "f"]
+        orders = sweep.interleaved_order(names, 3)
+        self.assertEqual(orders, [
+            ["a", "b", "c", "d", "e", "f"],
+            ["c", "d", "e", "f", "a", "b"],
+            ["e", "f", "a", "b", "c", "d"],
+        ])
+        self.assertEqual(sweep.interleaved_order(names, 1), [names])
+
+    def test_spread_includes_stdev_and_ci95(self):
+        sp = sweep._spread([10.0, 12.0, 14.0])
+        self.assertEqual(sp["n"], 3)
+        self.assertAlmostEqual(sp["mean"], 12.0)
+        self.assertAlmostEqual(sp["median"], 12.0)
+        self.assertAlmostEqual(sp["stdev"], 2.0)
+        expected_half = sweep._T_CRIT_95[2] * 2.0 / math.sqrt(3)
+        self.assertAlmostEqual(sp["ci95_half"], expected_half, places=4)
+        self.assertAlmostEqual(sp["ci95_low"], 12.0 - expected_half, places=4)
+        self.assertAlmostEqual(sp["ci95_high"], 12.0 + expected_half, places=4)
+
+        sp1 = sweep._spread([5.0])
+        self.assertEqual(sp1["stdev"], 0.0)
+        self.assertEqual(sp1["ci95_half"], 0.0)
+
+    def test_combine_repeats_preserves_raw_and_aggregates(self):
+        tiers = [{"from": 12, "to": 12, "per_digit": 2, "trim": 0}]
+        vecs = [{"id": "12d-1", "digits": 12, "seed": 1, "n": "100000000003"}, {"id": "12d-2", "digits": 12, "seed": 1, "n": "100000000019"}]
+        runs = [
+            {
+                "repeat": 0, "order_index": 0, "sweep_wall_s": 1.0,
+                "rusage": {"user_cpu_ms": 10.0, "sys_cpu_ms": 2.0, "cpu_ms": 12.0, "cpu_util": 0.9, "peak_rss_mb": 20.0, "wall_ms": 13.3, "minflt": 100, "majflt": 0, "nvcsw": 5, "nivcsw": 1},
+                "vectors": [
+                    {"id": "12d-1", "digits": 12, "status": "ok", "elapsed_ms": 1.0, "wall_ms": 1.2, "cpu_ms": 1.1, "user_cpu_ms": 1.0, "sys_cpu_ms": 0.1, "cpu_util": 0.92, "rss_mb": 18.0, "peak_rss_mb": 20.0},
+                    {"id": "12d-2", "digits": 12, "status": "ok", "elapsed_ms": 2.0, "wall_ms": 2.2, "cpu_ms": 2.1, "user_cpu_ms": 2.0, "sys_cpu_ms": 0.1, "cpu_util": 0.95, "rss_mb": 19.0, "peak_rss_mb": 20.0},
+                ],
+                "buckets": [], "max_digits_solved": 12, "cutoff_digits": None, "first_timeout_digits": None,
+            },
+            {
+                "repeat": 1, "order_index": 1, "sweep_wall_s": 1.1,
+                "rusage": {"user_cpu_ms": 11.0, "sys_cpu_ms": 2.0, "cpu_ms": 13.0, "cpu_util": 0.95, "peak_rss_mb": 21.0, "wall_ms": 13.7, "minflt": 102, "majflt": 0, "nvcsw": 6, "nivcsw": 1},
+                "vectors": [
+                    {"id": "12d-1", "digits": 12, "status": "ok", "elapsed_ms": 1.4, "wall_ms": 1.6, "cpu_ms": 1.5, "user_cpu_ms": 1.4, "sys_cpu_ms": 0.1, "cpu_util": 0.94, "rss_mb": 18.5, "peak_rss_mb": 21.0},
+                    {"id": "12d-2", "digits": 12, "status": "ok", "elapsed_ms": 2.4, "wall_ms": 2.6, "cpu_ms": 2.5, "user_cpu_ms": 2.4, "sys_cpu_ms": 0.1, "cpu_util": 0.96, "rss_mb": 19.5, "peak_rss_mb": 21.0},
+                ],
+                "buckets": [], "max_digits_solved": 12, "cutoff_digits": None, "first_timeout_digits": None,
+            },
+        ]
+        comb = sweep.combine_repeats("py-a", LANGS["py-a"], "Python 3.14", runs, vecs, tiers)
+        self.assertEqual(len(comb["repeats"]), 2)
+        self.assertEqual(comb["vectors"][0]["repeats_elapsed_ms"], [1.0, 1.4])
+        self.assertAlmostEqual(comb["vectors"][0]["elapsed_ms"], 1.2)
+        self.assertEqual(comb["buckets"][0]["elapsed_ms"]["n"], 4)
+        self.assertIn("ci95_low", comb["buckets"][0]["elapsed_ms"])
+        self.assertIn("cpu_ms", comb["buckets"][0])
+        self.assertIn("peak_rss_mb", comb["buckets"][0])
+        self.assertEqual(comb["rusage"]["repeats"], 2)
 
 
 class SweepCli(unittest.TestCase):
@@ -182,13 +237,18 @@ class SweepCli(unittest.TestCase):
         return subprocess.run([sys.executable, str(CORE / "sweep.py"), *args], capture_output=True, text=True, timeout=120)
 
     def test_select_modes(self):
+        n = len(registry.load_languages())
         full = self.run_cli("--select")
         self.assertEqual(full.returncode, 0, full.stderr)
-        self.assertIn("best target per language family", full.stdout)
-        quick = self.run_cli("--quick", "--select")
-        n = len(registry.load_languages())
-        self.assertIn(f"quick selection ({n})", quick.stdout)
-        self.assertIn(f"all selection ({n})", self.run_cli("--all", "--select").stdout)
+        self.assertIn(f"full selection ({n})", full.stdout)
+        self.assertIn(f"full --all selection ({n})", self.run_cli("--all", "--select").stdout)
+        mx = self.run_cli("--mode", "max", "--select")
+        self.assertEqual(mx.returncode, 0, mx.stderr)
+        self.assertIn("max selection (6)", mx.stdout)
+
+    def test_quick_flag_removed(self):
+        self.assertEqual(self.run_cli("--quick").returncode, 2)
+        self.assertEqual(self.run_cli("--mode", "quick").returncode, 2)
 
     def test_exclusive_flags_and_record(self):
         self.assertEqual(self.run_cli("--all", "--headline", "--select").returncode, 2)
@@ -196,10 +256,6 @@ class SweepCli(unittest.TestCase):
         p = self.run_cli("--headline", "--record", "--select")
         self.assertEqual(p.returncode, 2)
         self.assertIn("--merge", p.stderr)
-        # Full default + --record must not be rejected for selecting a subset.
-        import inspect
-        src = inspect.getsource(sweep.main)
-        self.assertNotIn("best", "".join(l for l in src.splitlines() if "ap.error" in l and "record" in l))
 
 
 class MaxRuntimeSettings(unittest.TestCase):

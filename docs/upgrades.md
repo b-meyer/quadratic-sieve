@@ -16,7 +16,6 @@ This document tracks the evolution of QSP. All **33 active runtime targets** acr
   - **On Spec v3 pending v4 port (20 targets):** `langs/python-numpy` (`CPython 3.13`), `langs/rust` (Rust 1.85 and 1.100, default and native CPU), `langs/c` (GCC 14, GCC 14 native, Clang), `langs/go` (Go 1.22–1.27 and 1.27 PGO), and `langs/js` (Node.js 20, 22, 24, Bun, Deno).
   - The complete list and per-target `spec_version` live in `core/langs.json`. Use `python3 core/verify.py --spec 4 --tier all` or `--spec 3 --tier all` to verify each spec cohort independently.
 - **Benchmarking & Recorded Metrics:**
-  - `core/sweep.py --quick` (`metrics/sweep-quick.json`): fast 21-vector locked-seed iteration loop across all 33 targets.
   - `core/sweep.py` (`metrics/sweep.json`): Full sweep (5 rotated seeds, 40 s cutoff, 3–48 digits) across all 33 targets.
   - `core/sweep.py --mode max` (`metrics/sweep-max.json`): Max test — climbs digit counts from 50d upward (3 vectors per size, 60 s inner-time cutoff) for the fastest Full-sweep variant in each of the 6 language families, recording both inner time and peak RSS. Under Spec v3, Max ceilings were C Clang 66d (0.9 GB), Rust 1.100 native 65d (0.6 GB), .NET 10 AOT 59d (8.3 GB), PyPy 58d (3.2 GB), Go 1.27 PGO 58d (4.7 GB), and Deno 58d (3.0 GB).
 
