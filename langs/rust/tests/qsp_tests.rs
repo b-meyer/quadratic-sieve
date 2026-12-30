@@ -143,7 +143,7 @@ fn intmath_biguint_ln_accuracy() {
 
 #[test]
 fn sieve_parameters_and_nth_root() {
-    assert_eq!(prime_bound(&bu("10403")), 50); // 5 digits -> 30 + (90*2)/9 = 50
+    assert_eq!(prime_bound(&bu("10403")), 30); // < 50d uses Spec v3 formula
     assert_eq!(sieve_half_width(&bu("10403")), 2048);
     assert_eq!(sieve_half_width(&(BigUint::from(1u64) << 50u32)), 4096); // 16 digits
     assert_eq!(sieve_half_width(&(BigUint::from(1u64) << 80u32)), 8192); // 25 digits

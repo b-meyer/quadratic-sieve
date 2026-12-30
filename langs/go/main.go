@@ -292,6 +292,11 @@ func roundTo(v float64, digits int) float64 {
 
 const (
 	minBound           = 30
+	boundFactor        = 1.0
+	// Spec v5 crossover: below 50d use Spec v3 formula + adaptive 2x doubling; at 50d+ use Spec v4 table.
+	// Measured on Full sweep: v4 table is 1.4-2.3x slower at 45-48d (smaller FB needs 3-4x more polys)
+	// while winning decisively at 50d+ (+3 to +8 digits on Max across all 6 families).
+	tableMinDigits     = 50
 	maxBoundDoublings  = 10
 	maxSieveExtensions = 64
 	extraSlackBits     = 4.0
@@ -315,10 +320,11 @@ type factorFound struct{ d *big.Int }
 var errFailed = errors.New("failed")
 
 type sieveParams struct {
-	bound        int
-	halfWidth    int
-	lpMultiplier int
-	relSurplus   int
+	bound              int
+	halfWidth          int
+	lpMultiplier       int
+	relSurplus         int
+	maxSieveExtensions int
 }
 
 type paramRow struct {
@@ -365,10 +371,37 @@ func decimalDigits(n *big.Int) int {
 	return len(n.String())
 }
 
+func v3PrimeBound(n *big.Int) int {
+	lnN := lnBig(n)
+	b := int(math.Ceil(boundFactor * math.Exp(0.5*math.Sqrt(lnN*math.Log(lnN)))))
+	if b < minBound {
+		return minBound
+	}
+	return b
+}
+
+func v3SieveHalfWidth(n *big.Int) int {
+	bits := n.BitLen()
+	switch {
+	case bits <= 40:
+		return 2048
+	case bits <= 64:
+		return 4096
+	case bits <= 96:
+		return 8192
+	case bits <= 120:
+		return 16384
+	case bits <= 145:
+		return 32768
+	default:
+		return 65536
+	}
+}
+
 func sieveParamsForDigits(digits int) sieveParams {
 	if digits <= paramTable[0].digits {
 		r := paramTable[0]
-		return sieveParams{r.bound, r.halfWidth, r.lpMultiplier, r.relSurplus}
+		return sieveParams{r.bound, r.halfWidth, r.lpMultiplier, r.relSurplus, maxSieveExtensions}
 	}
 	last := paramTable[len(paramTable)-1]
 	if digits >= last.digits {
@@ -376,21 +409,25 @@ func sieveParamsForDigits(digits int) sieveParams {
 		for i := 0; i < digits-last.digits; i++ {
 			b = (b * 115) / 100
 		}
-		return sieveParams{int(b), last.halfWidth, last.lpMultiplier, last.relSurplus}
+		return sieveParams{int(b), last.halfWidth, last.lpMultiplier, last.relSurplus, maxSieveExtensions}
 	}
 	for i := 0; i < len(paramTable)-1; i++ {
 		r0 := paramTable[i]
 		r1 := paramTable[i+1]
 		if r0.digits <= digits && digits < r1.digits {
 			b := int64(r0.bound) + (int64(r1.bound-r0.bound)*int64(digits-r0.digits))/int64(r1.digits-r0.digits)
-			return sieveParams{int(b), r0.halfWidth, r0.lpMultiplier, r0.relSurplus}
+			return sieveParams{int(b), r0.halfWidth, r0.lpMultiplier, r0.relSurplus, maxSieveExtensions}
 		}
 	}
-	return sieveParams{last.bound, last.halfWidth, last.lpMultiplier, last.relSurplus}
+	return sieveParams{last.bound, last.halfWidth, last.lpMultiplier, last.relSurplus, maxSieveExtensions}
 }
 
 func sieveParamsForN(n *big.Int) sieveParams {
-	return sieveParamsForDigits(decimalDigits(n))
+	digits := decimalDigits(n)
+	if digits < tableMinDigits {
+		return sieveParams{v3PrimeBound(n), v3SieveHalfWidth(n), lpMultiplier, relSurplusDefault, 1}
+	}
+	return sieveParamsForDigits(digits)
 }
 
 func powFits(base *big.Int, n int, value *big.Int) int {
@@ -1029,7 +1066,7 @@ func attempt(n *big.Int, bound int, params sieveParams, prof *Profile) (*big.Int
 	threshold := int(math.Ceil((float64(log2QRef)-slack)*float64(scale))) - extraUnits
 
 	baseBudget := int64(1<<16) * int64(fbSize+16)
-	maxBudget := baseBudget * maxSieveExtensions
+	maxBudget := baseBudget * int64(params.maxSieveExtensions)
 	limit := lpBound(bound, params.lpMultiplier)
 	bs := newBasis()
 	var relations []*relation

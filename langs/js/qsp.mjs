@@ -249,6 +249,11 @@ class Profile {
 // SIQS + 1LP engine (langs/python/qsp/sieve.py)
 // ---------------------------------------------------------------------------
 const MIN_BOUND = 30;
+const BOUND_FACTOR = 1.0;
+// Spec v5 crossover: below 50d use Spec v3 formula + adaptive 2x doubling; at 50d+ use Spec v4 table.
+// Measured on Full sweep: v4 table is 1.4-2.3x slower at 45-48d (smaller FB needs 3-4x more polys)
+// while winning decisively at 50d+ (+3 to +8 digits on Max across all 6 families).
+const TABLE_MIN_DIGITS = 50;
 const MAX_BOUND_DOUBLINGS = 10;
 const MAX_SIEVE_EXTENSIONS = 64;
 const EXTRA_SLACK_BITS = 4.0;
@@ -299,10 +304,25 @@ function decimalDigits(n) {
   return n.toString().length;
 }
 
+function v3PrimeBound(n) {
+  const lnN = lnBig(n);
+  return Math.max(MIN_BOUND, Math.ceil(BOUND_FACTOR * Math.exp(0.5 * Math.sqrt(lnN * Math.log(lnN)))));
+}
+
+function v3SieveHalfWidth(n) {
+  const bits = bitLength(n);
+  if (bits <= 40) return 2048;
+  if (bits <= 64) return 4096;
+  if (bits <= 96) return 8192;
+  if (bits <= 120) return 16384;
+  if (bits <= 145) return 32768;
+  return 65536;
+}
+
 function sieveParamsForDigits(digits) {
   if (digits <= PARAM_TABLE[0][0]) {
     const [, bound, halfWidth, lpMultiplier, relSurplus] = PARAM_TABLE[0];
-    return { bound, halfWidth, lpMultiplier, relSurplus };
+    return { bound, halfWidth, lpMultiplier, relSurplus, maxSieveExtensions: MAX_SIEVE_EXTENSIONS };
   }
   const [lastD, lastB, lastM, lastLp, lastRs] = PARAM_TABLE[PARAM_TABLE.length - 1];
   if (digits >= lastD) {
@@ -310,21 +330,31 @@ function sieveParamsForDigits(digits) {
     for (let i = 0; i < digits - lastD; i++) {
       b = Math.floor((b * 115) / 100);
     }
-    return { bound: b, halfWidth: lastM, lpMultiplier: lastLp, relSurplus: lastRs };
+    return { bound: b, halfWidth: lastM, lpMultiplier: lastLp, relSurplus: lastRs, maxSieveExtensions: MAX_SIEVE_EXTENSIONS };
   }
   for (let i = 0; i < PARAM_TABLE.length - 1; i++) {
     const [d0, b0, m0, lp0, rs0] = PARAM_TABLE[i];
     const [d1, b1] = PARAM_TABLE[i + 1];
     if (d0 <= digits && digits < d1) {
       const bound = b0 + Math.floor(((b1 - b0) * (digits - d0)) / (d1 - d0));
-      return { bound, halfWidth: m0, lpMultiplier: lp0, relSurplus: rs0 };
+      return { bound, halfWidth: m0, lpMultiplier: lp0, relSurplus: rs0, maxSieveExtensions: MAX_SIEVE_EXTENSIONS };
     }
   }
-  return { bound: lastB, halfWidth: lastM, lpMultiplier: lastLp, relSurplus: lastRs };
+  return { bound: lastB, halfWidth: lastM, lpMultiplier: lastLp, relSurplus: lastRs, maxSieveExtensions: MAX_SIEVE_EXTENSIONS };
 }
 
 function sieveParams(n) {
-  return sieveParamsForDigits(decimalDigits(n));
+  const digits = decimalDigits(n);
+  if (digits < TABLE_MIN_DIGITS) {
+    return {
+      bound: v3PrimeBound(n),
+      halfWidth: v3SieveHalfWidth(n),
+      lpMultiplier: LP_MULTIPLIER,
+      relSurplus: REL_SURPLUS,
+      maxSieveExtensions: 1,
+    };
+  }
+  return sieveParamsForDigits(digits);
 }
 
 function intNthRoot(value, n) {
@@ -808,7 +838,7 @@ function attempt(n, bound, params, prof) {
   const threshold = Math.ceil((log2QRef - slack) * scale) - extraUnits;
 
   const baseBudget = 2 ** 16 * (fbSize + 16);
-  const maxBudget = baseBudget * MAX_SIEVE_EXTENSIONS;
+  const maxBudget = baseBudget * params.maxSieveExtensions;
   const limit = lpBound(bound, params.lpMultiplier);
   const basis = new IncrementalBasis();
   const relations = [];

@@ -1,4 +1,4 @@
-//! Spec v4 SIQS + 1LP + parameter table + sparse relations engine (core/spec/algorithm.md, spec_version 4).
+//! Spec v5 SIQS + 1LP + hybrid parameter selection + sparse relations engine (core/spec/algorithm.md, spec_version 5).
 
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
@@ -9,12 +9,17 @@ use num_traits::{One, Signed, ToPrimitive, Zero};
 
 use crate::gf2::{xor_vecs, IncrementalBasis};
 use crate::intmath::{
-    gcd_biguint, isqrt, mod_inverse_u64, primes_upto, sqrt_mod_prime,
+    biguint_ln, gcd_biguint, isqrt, mod_inverse_u64, primes_upto, sqrt_mod_prime,
 };
 use crate::profile::{Profile, Stage};
 use crate::QspError;
 
 pub const MIN_BOUND: u64 = 30;
+pub const BOUND_FACTOR: f64 = 1.0;
+/// Spec v5 crossover: below 50d use Spec v3 formula + adaptive 2x doubling; at 50d+ use Spec v4 table.
+/// Measured on Full sweep: v4 table is 1.4-2.3x slower at 45-48d (smaller FB needs 3-4x more polys)
+/// while winning decisively at 50d+ (+3 to +8 digits on Max across all 6 families).
+pub const TABLE_MIN_DIGITS: usize = 50;
 pub const MAX_BOUND_DOUBLINGS: usize = 10;
 pub const MAX_SIEVE_EXTENSIONS: u64 = 64;
 pub const EXTRA_SLACK_BITS: f64 = 4.0;
@@ -36,13 +41,14 @@ pub const A_MAX_FACTORS: usize = 12;
 pub const MAX_COMBINATION_WEIGHT: usize = 3;
 pub const MAX_COMBINATIONS_PER_DEPENDENCY: usize = 256;
 
-/// Spec v4 deterministic SIQS parameters for a given decimal digit count of N.
+/// Spec v5 deterministic SIQS parameters for N.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SieveParams {
     pub bound: u64,
     pub half_width: usize,
     pub lp_multiplier: u64,
     pub rel_surplus: usize,
+    pub max_sieve_extensions: u64,
 }
 
 /// Spec v4 parameter table: (digits, B, M, lp_multiplier, rel_surplus).
@@ -80,7 +86,30 @@ pub fn decimal_digits(n: &BigUint) -> usize {
     n.to_string().len()
 }
 
-/// Spec v4 stage 1: deterministic table lookup with exact integer linear interpolation on B.
+fn v3_prime_bound(n: &BigUint) -> u64 {
+    let ln_n = biguint_ln(n);
+    let b = (BOUND_FACTOR * (0.5 * (ln_n * ln_n.ln()).sqrt()).exp()).ceil() as u64;
+    b.max(MIN_BOUND)
+}
+
+fn v3_sieve_half_width(n: &BigUint) -> usize {
+    let bits = n.bits();
+    if bits <= 40 {
+        2048
+    } else if bits <= 64 {
+        4096
+    } else if bits <= 96 {
+        8192
+    } else if bits <= 120 {
+        16384
+    } else if bits <= 145 {
+        32768
+    } else {
+        65536
+    }
+}
+
+/// Spec v4/v5 table lookup with exact integer linear interpolation on B.
 pub fn sieve_params_for_digits(digits: usize) -> SieveParams {
     let first = PARAM_TABLE[0];
     if digits <= first.0 {
@@ -89,6 +118,7 @@ pub fn sieve_params_for_digits(digits: usize) -> SieveParams {
             half_width: first.2,
             lp_multiplier: first.3,
             rel_surplus: first.4,
+            max_sieve_extensions: MAX_SIEVE_EXTENSIONS,
         };
     }
     let last = PARAM_TABLE[PARAM_TABLE.len() - 1];
@@ -102,6 +132,7 @@ pub fn sieve_params_for_digits(digits: usize) -> SieveParams {
             half_width: last.2,
             lp_multiplier: last.3,
             rel_surplus: last.4,
+            max_sieve_extensions: MAX_SIEVE_EXTENSIONS,
         };
     }
     for w in PARAM_TABLE.windows(2) {
@@ -114,6 +145,7 @@ pub fn sieve_params_for_digits(digits: usize) -> SieveParams {
                 half_width: m0,
                 lp_multiplier: lp0,
                 rel_surplus: rs0,
+                max_sieve_extensions: MAX_SIEVE_EXTENSIONS,
             };
         }
     }
@@ -122,20 +154,31 @@ pub fn sieve_params_for_digits(digits: usize) -> SieveParams {
         half_width: last.2,
         lp_multiplier: last.3,
         rel_surplus: last.4,
+        max_sieve_extensions: MAX_SIEVE_EXTENSIONS,
     }
 }
 
-/// Spec v4 stage 1: deterministic SIQS parameters for N.
+/// Spec v5 stage 1: v3 formula + adaptive doubling below TABLE_MIN_DIGITS (50d), v4 table at 50d+.
 pub fn sieve_params(n: &BigUint) -> SieveParams {
-    sieve_params_for_digits(decimal_digits(n))
+    let digits = decimal_digits(n);
+    if digits < TABLE_MIN_DIGITS {
+        return SieveParams {
+            bound: v3_prime_bound(n),
+            half_width: v3_sieve_half_width(n),
+            lp_multiplier: LP_MULTIPLIER,
+            rel_surplus: REL_SURPLUS,
+            max_sieve_extensions: 1,
+        };
+    }
+    sieve_params_for_digits(digits)
 }
 
-/// Spec v4 stage 1: factor-base smoothness bound B from the deterministic digit table.
+/// Spec v5 stage 1: factor-base smoothness bound B (v3 formula below 50d, v4 table at 50d+).
 pub fn prime_bound(n: &BigUint) -> u64 {
     sieve_params(n).bound
 }
 
-/// Spec v4 deterministic SIQS sieve half-width M from the digit table.
+/// Spec v5 deterministic SIQS sieve half-width M (v3 bit-length steps below 50d, v4 table at 50d+).
 pub fn sieve_half_width(n: &BigUint) -> usize {
     sieve_params(n).half_width
 }
@@ -1148,7 +1191,7 @@ fn attempt(
     let threshold = (((log2_q_ref as f64) - slack) * (scale as f64)).ceil() as i32 - extra_units;
 
     let base_budget = (1u64 << SIEVE_BUDGET_SHIFT) * ((fb_size + 16) as u64);
-    let max_budget = base_budget * MAX_SIEVE_EXTENSIONS;
+    let max_budget = base_budget * params.max_sieve_extensions;
     let limit = lp_bound_with(bound, params.lp_multiplier);
     let mut basis = IncrementalBasis::new(fb_size);
     let mut relations: Vec<Relation> = Vec::with_capacity(fb_size + 64);

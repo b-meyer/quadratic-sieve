@@ -1,4 +1,4 @@
-"""Vectorized NumPy Spec v4 SIQS + 1LP sieving engine (core/spec/algorithm.md, spec_version 4).
+"""Vectorized NumPy Spec v5 SIQS + 1LP sieving engine (core/spec/algorithm.md, spec_version 5).
 
 Self-Initializing Quadratic Sieve (Contini 1997) with One Large Prime variation:
 
@@ -30,6 +30,11 @@ from .intmath import isqrt, primes_upto, sqrt_mod_prime
 from .profile import Profile
 
 MIN_BOUND = 30
+BOUND_FACTOR = 1.0
+# Spec v5 crossover: below 50d use Spec v3 formula + adaptive 2x doubling; at 50d+ use Spec v4 table.
+# Measured on Full sweep: v4 table is 1.4-2.3x slower at 45-48d (smaller FB needs 3-4x more polys)
+# while winning decisively at 50d+ (+3 to +8 digits on Max across all 6 families).
+TABLE_MIN_DIGITS = 50
 MAX_BOUND_DOUBLINGS = 10
 MAX_SIEVE_EXTENSIONS = 64
 EXTRA_SLACK_BITS = 4.0
@@ -66,12 +71,13 @@ class _SparseRelation:
 
 @dataclass(frozen=True, slots=True)
 class SieveParams:
-    """Spec v4 deterministic SIQS parameters for a given decimal digit count of N."""
+    """Spec v5 deterministic SIQS parameters for N."""
 
     bound: int
     half_width: int
     lp_multiplier: int
     rel_surplus: int
+    max_sieve_extensions: int = MAX_SIEVE_EXTENSIONS
 
 
 PARAM_TABLE: tuple[tuple[int, int, int, int, int], ...] = (
@@ -119,18 +125,43 @@ def sieve_params_for_digits(digits: int) -> SieveParams:
     return SieveParams(last_b, last_m, last_lp, last_rs)
 
 
+def _v3_prime_bound(n: int) -> int:
+    """Spec v3 stage 1: B = max(30, ceil(BOUND_FACTOR * exp(0.5 * sqrt(ln N * ln ln N))))."""
+    ln_n = math.log(n)
+    return max(MIN_BOUND, math.ceil(BOUND_FACTOR * math.exp(0.5 * math.sqrt(ln_n * math.log(ln_n)))))
+
+
+def _v3_sieve_half_width(n: int) -> int:
+    """Spec v3 deterministic SIQS sieve half-width M based on N.bit_length()."""
+    bits = n.bit_length()
+    if bits <= 40:
+        return 2048
+    if bits <= 64:
+        return 4096
+    if bits <= 96:
+        return 8192
+    if bits <= 120:
+        return 16384
+    if bits <= 145:
+        return 32768
+    return 65536
+
+
 def sieve_params(n: int) -> SieveParams:
-    """Spec v4 stage 1: deterministic SIQS parameters for N."""
-    return sieve_params_for_digits(decimal_digits(n))
+    """Spec v5 stage 1: v3 formula + adaptive doubling below TABLE_MIN_DIGITS (50d), v4 table at 50d+."""
+    digits = decimal_digits(n)
+    if digits < TABLE_MIN_DIGITS:
+        return SieveParams(_v3_prime_bound(n), _v3_sieve_half_width(n), LP_MULTIPLIER, REL_SURPLUS, 1)
+    return sieve_params_for_digits(digits)
 
 
 def prime_bound(n: int) -> int:
-    """Spec v4 stage 1: factor-base smoothness bound B from the deterministic digit table."""
+    """Spec v5 stage 1: factor-base smoothness bound B (v3 formula below 50d, v4 table at 50d+)."""
     return sieve_params(n).bound
 
 
 def sieve_half_width(n: int) -> int:
-    """Spec v4 deterministic SIQS sieve half-width M from the digit table (interval [-M, M])."""
+    """Spec v5 deterministic SIQS sieve half-width M (v3 bit-length steps below 50d, v4 table at 50d+)."""
     return sieve_params(n).half_width
 
 
@@ -711,7 +742,7 @@ def _attempt(n: int, bound: int, params: SieveParams, prof: Profile) -> int | No
     threshold = math.ceil((log2_q_ref - slack) * scale) - extra_units
 
     base_budget = (1 << SIEVE_BUDGET_SHIFT) * (fb_size + 16)
-    max_budget = base_budget * MAX_SIEVE_EXTENSIONS
+    max_budget = base_budget * params.max_sieve_extensions
     limit = lp_bound(bound, params.lp_multiplier)
     basis = IncrementalBasis()
     relations: list[_SparseRelation] = []
@@ -832,7 +863,7 @@ def sieve_factor(
     prof = profile if profile is not None else Profile()
     params = sieve_params(n)
     if lp_multiplier is not None:
-        params = SieveParams(params.bound, params.half_width, lp_multiplier, params.rel_surplus)
+        params = SieveParams(params.bound, params.half_width, lp_multiplier, params.rel_surplus, params.max_sieve_extensions)
     b = params.bound if bound is None else bound
     for _ in range(MAX_BOUND_DOUBLINGS):
         try:
