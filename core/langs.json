@@ -1,5 +1,5 @@
 {
-  "spec_version": 4,
+  "spec_version": 5,
   "description": "Registry of language implementations for core/verify.py. 'cwd' is relative to the repo root; 'cmd' receives N as its final argument (see spec/cli.md). Set 'cmd' to null for a language without a CLI yet. Optional metadata per target: 'family' (language family; several runtimes of one language share it), 'label' (display name), 'runtime' (interpreter / target framework), 'headline' (true for the one target per family shown in the default 'Latest per language' dashboard view). Older recorded runs keyed 'python' (system CPython 3.13) / 'csharp' (.NET 10) carry no metadata; readers infer family from the key. Optional top-level 'families' holds defaults per family (cwd, env, build, notes, ...); each target inherits them and may override any key ('env' dicts merge). Targets are resolved by core/registry.py: '~' / '$HOME' in cmd are expanded, 'uv:<request>' (e.g. uv:cpython-3.12, uv:pypy-3.11) resolves to the uv-managed interpreter, and optional 'cmd_fallback' lists are tried when cmd[0] is missing. 'requires_module' names a Python module the interpreter must import.",
   "families": {
     "python": {
@@ -8,7 +8,7 @@
         "PYTHONDONTWRITEBYTECODE": "1"
       },
       "notes": "stdlib only; arbitrary precision. Identical langs/python source on every Python runtime (no NumPy / library variants); unit suite: python -m unittest discover -s tests (86 tests). Implements Spec v4 (parameter table + sparse relations).",
-      "spec_version": 4
+      "spec_version": 5
     },
     "csharp": {
       "cwd": "langs/csharp",
@@ -18,30 +18,30 @@
       },
       "build": "./build.sh all",
       "notes": "Reference implementation (QSP.Core); QSP.Cli front-end routes N <= ulong.MaxValue to UInt64Factorizer, larger N to BigIntegerFactorizer; unit suite is 'dotnet test'. The identical QSP.Cli/Program.cs + src/QSP.Core sources are compiled for every C# variant: framework-dependent net8.0 .. net11.0 (JIT) and NativeAOT (netN-aot, self-contained native linux-x64 publish). './build.sh all' builds each variant whose SDK / prerequisites are installed, building QSP.Cli.csproj per target framework (a solution build could drop QSP.Core from QSP.Cli.deps.json). Implements Spec v4 (parameter table + sparse relations).",
-      "spec_version": 4
+      "spec_version": 5
     },
     "js": {
       "cwd": "langs/js",
       "notes": "Pure JavaScript with native BigInt, zero external dependencies; the identical langs/js/qsp.mjs runs on Node.js, Bun and Deno. Spec v4 SIQS + 1LP + parameter table + sparse relations (uint8 byte sieve).",
-      "spec_version": 4
+      "spec_version": 5
     },
     "c": {
       "cwd": "langs/c",
       "build": "./build.sh all",
       "notes": "Native compiled zero-dependency C17 (-O3 -flto); Spec v4 SIQS + 1LP + parameter table + sparse relations (uint8 byte sieve) with Granlund-Montgomery exact divisibility and i128/u64 fast paths. The identical langs/c/src/*.c is compiled by every C variant (GCC 14, GCC 14 -march=native, Clang); './build.sh all' builds each variant whose compiler is installed into bin/qsp-cli-<variant>.",
-      "spec_version": 4
+      "spec_version": 5
     },
     "rust": {
       "cwd": "langs/rust",
       "build": "./build.sh all",
       "notes": "Native compiled Rust (release, fat LTO, codegen-units=1); Spec v4 SIQS + 1LP + parameter table + sparse relations (uint8 byte sieve) with i128/u64 fast paths. The identical langs/rust/src/*.rs is compiled by every Rust variant (system rustc 1.85, rustup stable, -C target-cpu=native); './build.sh all' builds each variant whose toolchain / target is installed into bin/qsp-cli-<variant>, each in its own target/variants/<variant> dir.",
-      "spec_version": 4
+      "spec_version": 5
     },
     "go": {
       "cwd": "langs/go",
       "build": "./build.sh all",
       "notes": "Pure Go standard library (math/big), zero external dependencies; Spec v4 SIQS + 1LP + parameter table + sparse relations (uint8 byte sieve). The identical langs/go/main.go is compiled by every Go variant (Go 1.22 .. 1.27 toolchains, Go 1.27 with PGO); './build.sh all' builds each variant whose toolchain is installed into bin/qsp-cli-<variant>.",
-      "spec_version": 4
+      "spec_version": 5
     }
   },
   "languages": {
@@ -126,7 +126,7 @@
       "notes": "Vectorized NumPy (2.5.5) on CPython 3.13; Spec v4 SIQS + 1LP + parameter table + sparse relations with hybrid strided/bincount uint8 sieve and vectorized Gray-code root updates. Separate target from stdlib langs/python; 100% 7-counter parity.",
       "requires_module": "numpy",
       "install": "./scripts/setup-runtimes.sh   # creates ~/.local/share/qsp-venvs/numpy (uv venv + numpy)",
-      "spec_version": 4
+      "spec_version": 5
     },
     "csharp-net8": {
       "family": "csharp",

@@ -10,7 +10,7 @@ from .primes import (
 )
 from .types import Factorization, GodelRelation
 
-SPEC_VERSION = 3
+SPEC_VERSION = 5
 
 __all__ = [
     "SPEC_VERSION",
