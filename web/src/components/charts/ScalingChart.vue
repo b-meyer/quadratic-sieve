@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { linearScale, logScale, logTicks, niceTicks, polyline } from '../../chart';
+import {
+  PARAM_TABLE_MIN_DIGITS,
+  linearScale,
+  logScale,
+  logTicks,
+  niceTicks,
+  polyline,
+} from '../../chart';
 import { fmtMem } from '../../lib/maxData';
 import type { Run, SweepDoc } from '../../metrics';
 import { fmtMs, langColors } from '../../metrics';
@@ -168,14 +175,11 @@ function halfSteps(lo: number, hi: number): number[] {
   return out;
 }
 
-// Curve 1: piecewise theory.
-//  - with guard buckets (d <= 4): flat guard floor -> step up at 5d -> max(setup floor, c * L_N[1/2, 1]);
-//  - otherwise: max(setup floor, c * L_N[1/2, 1]).
-// c is anchored on the sieve-dominated tail.
-const theory = computed(() => {
-  const pts = representative.value;
-  const floor = setupFloorMs.value;
-  if (pts.length < 2 || !(floor > 0)) return null;
+/**
+ * Anchors c on the sieve-dominated tail of `pts`: points >= 28d when at least 2 exist and the data
+ * reaches 28d, otherwise the top 3 buckets.
+ */
+function anchorC(pts: RefPoint[]): { c: number; tailLabel: string } {
   const maxD = pts[pts.length - 1].digits;
   let tail = pts.filter((p) => p.digits >= 28);
   let tailLabel = 'tail ≥28d';
@@ -183,37 +187,70 @@ const theory = computed(() => {
     tail = pts.slice(-3);
     tailLabel = 'top ' + tail.length + ' buckets';
   }
-  const c = geomean(tail.map((p) => p.med / lnShape(p.digits)));
-  if (!(c > 0)) return null;
+  return { c: geomean(tail.map((p) => p.med / lnShape(p.digits))), tailLabel };
+}
+
+/**
+ * Bisects for the digit count in (a, b) where c * L_N crosses `floor`, or null when it doesn't.
+ */
+function findKnee(c: number, floor: number, a: number, b: number): number | null {
+  if (!(a < b && c * lnShape(a) < floor && c * lnShape(b) > floor)) return null;
+  for (let i = 0; i < 60; i++) {
+    const m = (a + b) / 2;
+    if (c * lnShape(m) < floor) a = m;
+    else b = m;
+  }
+  return (a + b) / 2;
+}
+
+// Curve 1: piecewise theory.
+//  - with guard buckets (d <= 4): flat guard floor -> step up at 5d -> max(setup floor, c * L_N[1/2, 1]);
+//  - otherwise: max(setup floor, c * L_N[1/2, 1]);
+//  - when the data spans PARAM_TABLE_MIN_DIGITS (>= 2 buckets on each side), c is anchored separately
+//    below it (v3 formula) and from it up (parameter table), with one more step at that break.
+// c is anchored on the sieve-dominated tail.
+const theory = computed(() => {
+  const pts = representative.value;
+  const floor = setupFloorMs.value;
+  if (pts.length < 2 || !(floor > 0)) return null;
   const [lo, hi] = digitsDomain.value;
+  const below = pts.filter((p) => p.digits < PARAM_TABLE_MIN_DIGITS);
+  const above = pts.filter((p) => p.digits >= PARAM_TABLE_MIN_DIGITS);
+  const split =
+    below.length >= 2 &&
+    above.length >= 2 &&
+    lo < PARAM_TABLE_MIN_DIGITS &&
+    hi >= PARAM_TABLE_MIN_DIGITS;
+  const lowAnchor = anchorC(split ? below : pts);
+  const c = lowAnchor.c;
+  const tailLabel = lowAnchor.tailLabel;
+  if (!(c > 0)) return null;
+  const cHi = split ? geomean(above.slice(-3).map((p) => p.med / lnShape(p.digits))) : c;
+  if (!(cHi > 0)) return null;
   const guard = guardFloorMs.value;
   const hasGuard = guard > 0 && lo <= 4 && hi >= 5;
-  const upper = (d: number) => Math.max(floor, c * lnShape(d));
+  const cAt = (d: number) => (split && d >= PARAM_TABLE_MIN_DIGITS ? cHi : c);
+  const upper = (d: number) => Math.max(floor, cAt(d) * lnShape(d));
+  const from = hasGuard ? 5.5 : lo;
+  const upTo = split ? PARAM_TABLE_MIN_DIGITS - 1 : hi;
   let curve: { digits: number; ms: number }[];
   if (hasGuard) {
     curve = [{ digits: lo, ms: guard }];
     if (lo < 4) curve.push({ digits: 4, ms: guard });
-    curve.push(
-      { digits: 5, ms: upper(5) },
-      ...halfSteps(5.5, hi).map((d) => ({ digits: d, ms: upper(d) })),
-    );
+    curve.push({ digits: 5, ms: upper(5) });
   } else {
-    curve = halfSteps(lo, hi).map((d) => ({ digits: d, ms: upper(d) }));
+    curve = [];
+  }
+  curve.push(...halfSteps(from, upTo).map((d) => ({ digits: d, ms: upper(d) })));
+  if (split) {
+    curve.push(...halfSteps(PARAM_TABLE_MIN_DIGITS, hi).map((d) => ({ digits: d, ms: upper(d) })));
   }
   // Knee: where c * L_N crosses the setup floor (bisection), searched from 5d when guard buckets exist.
-  let knee: number | null = null;
   const klo = hasGuard ? Math.max(lo, 5) : lo;
-  if (klo < hi && c * lnShape(klo) < floor && c * lnShape(hi) > floor) {
-    let a = klo,
-      b = hi;
-    for (let i = 0; i < 60; i++) {
-      const m = (a + b) / 2;
-      if (c * lnShape(m) < floor) a = m;
-      else b = m;
-    }
-    knee = (a + b) / 2;
-  }
-  return { c, tailLabel, knee, curve, hasGuard, guard, floor };
+  const knee =
+    findKnee(c, floor, klo, split ? PARAM_TABLE_MIN_DIGITS - 1 : hi) ??
+    (split ? findKnee(cHi, floor, PARAM_TABLE_MIN_DIGITS, hi) : null);
+  return { c, tailLabel, knee, curve, hasGuard, guard, floor, split };
 });
 
 /**
@@ -669,7 +706,10 @@ watch(
           >Theory: <template v-if="theory.hasGuard">guards ≤4d → setup floor</template
           ><template v-else>piecewise floor</template> → L<sub>N</sub>[½, 1] ({{ theory.tailLabel
           }}<template v-if="theory.knee != null">, knee ~{{ theory.knee.toFixed(0) }}d</template
-          ><template v-else>, no knee in range</template>) · {{ repLabel }}</template
+          ><template v-else>, no knee in range</template
+          ><template v-if="theory.split"
+            >; re-anchored at {{ PARAM_TABLE_MIN_DIGITS }}d (parameter table)</template
+          >) · {{ repLabel }}</template
         ></span
       >
       <span
