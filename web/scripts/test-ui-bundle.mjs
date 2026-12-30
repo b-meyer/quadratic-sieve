@@ -2,12 +2,12 @@
 // browser decoder, and checks every field the dashboard reads against the originals.
 // Usage: node scripts/test-ui-bundle.mjs
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { decodeUiBundle } from '../src/lib/uiBundle.ts';
-import { buildBundles } from './data-bundles.ts';
+import { buildBundles, readMetrics, renderBundles } from './data-bundles.ts';
 
 const metrics = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'metrics');
 const read = (n) => JSON.parse(readFileSync(join(metrics, `${n}.json`), 'utf8'));
@@ -140,12 +140,90 @@ assert.equal(decoded.quickSweep.mode, 'quick');
 assert.deepEqual(decoded.quickSweep.anchor_digits, raw.quick.anchor_digits);
 assert.deepEqual(decoded.sweep.tiers, raw.sweep.tiers);
 
-// Full dataset: all five metrics files intact.
+// Max test: every value shown on the Max charts comes from metrics/sweep-max.json.
+const maxRaw = existsSync(join(metrics, 'sweep-max.json')) ? read('sweep-max') : null;
+if (maxRaw && Object.keys(maxRaw.languages ?? {}).length) {
+  const m = decoded.maxSweep;
+  assert.ok(m, 'sweep-max is in the UI bundle');
+  for (const k of [
+    'recorded_at',
+    'timeout_s',
+    'start_digits',
+    'step',
+    'ceiling_digits',
+    'per_digit',
+  ])
+    assert.equal(m[k], maxRaw[k], 'sweep-max ' + k);
+  assert.deepStrictEqual(m.failure_reasons, maxRaw.failure_reasons ?? {});
+  const entries = Object.entries(maxRaw.languages).filter(
+    ([, l]) => l.threading == null || l.threading === 'st',
+  );
+  assert.deepEqual(
+    m.languages.map((l) => l.key),
+    entries.map(([k]) => k),
+    'sweep-max languages',
+  );
+  for (const [i, [k, l]] of entries.entries()) {
+    const d = m.languages[i];
+    for (const field of [
+      'family',
+      'label',
+      'version',
+      'max_digits',
+      'first_fail_digits',
+      'first_fail_reasons',
+    ])
+      assert.deepStrictEqual(
+        d[field],
+        l[field] ?? (field === 'first_fail_reasons' ? [] : null),
+        k + ' ' + field,
+      );
+    assert.equal(d.target, l.target ?? k);
+    assert.equal(d.ceiling_reached, Boolean(l.ceiling_reached));
+    assert.equal(
+      d.mem_limit_mb,
+      l.mem_limit_mb ?? maxRaw.mem_limits_mb?.[k] ?? maxRaw.mem_limit_mb ?? null,
+    );
+    assert.deepStrictEqual(d.runtime_args, l.runtime_settings?.args ?? [], k + ' runtime settings');
+    const sizes = [...l.sizes].sort((a, b) => a.digits - b.digits);
+    assert.equal(d.sizes.length, sizes.length);
+    for (const [j, s] of sizes.entries()) {
+      const mem = s.vectors.map((v) => v.peak_rss_mb).filter((v) => typeof v === 'number');
+      assert.deepStrictEqual(
+        d.sizes[j],
+        {
+          digits: s.digits,
+          passed: Boolean(s.passed),
+          solved: s.solved,
+          total: s.total,
+          failures: s.failures ?? [],
+          elapsed_ms: s.elapsed_ms
+            ? { median: s.elapsed_ms.median, min: s.elapsed_ms.min, max: s.elapsed_ms.max }
+            : null,
+          peak_rss_mb: mem.length ? Math.max(...mem) : null,
+        },
+        k + ' ' + s.digits + 'd',
+      );
+      if (s.passed) {
+        const times = s.vectors.map((v) => v.elapsed_ms).sort((a, b) => a - b);
+        const mid = Math.floor(times.length / 2);
+        const med = times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2;
+        assert.ok(Math.abs(d.sizes[j].elapsed_ms.median - med) < 1e-6, k + ' median inner time');
+      }
+    }
+  }
+} else assert.equal(decoded.maxSweep, null);
+const withoutMax = renderBundles({ ...readMetrics(metrics), sweepMax: null });
+assert.equal(decodeUiBundle(JSON.parse(withoutMax.ui)).maxSweep, null, 'missing Max test');
+assert.ok(!('sweep_max' in JSON.parse(withoutMax.full)), 'missing Max test is not downloaded');
+
+// Full dataset: every metrics file intact.
 const f = JSON.parse(full);
 assert.equal(f.schema_version, 1);
 assert.deepStrictEqual(f.runs, raw.runs);
 assert.deepStrictEqual(f.sweep, raw.sweep);
 assert.deepStrictEqual(f.sweep_quick, raw.quick);
+if (maxRaw) assert.deepStrictEqual(f.sweep_max, maxRaw);
 assert.deepStrictEqual(f.traces, raw.traces);
 assert.deepStrictEqual(f.changelog, raw.changelog);
 

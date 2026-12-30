@@ -8,6 +8,7 @@
 // This file is dependency-free (type-only imports) so Node can load it directly for the encoder
 // round-trip test, and the browser bundle does not pull the encoder in.
 import type { MetricsDoc, Run, SweepDoc } from '../metrics';
+import type { MaxDoc } from './maxData.ts';
 
 export const UI_BUNDLE_FORMAT = 'qsp-ui-bundle';
 /**
@@ -79,12 +80,14 @@ export interface UiBundle {
   };
   sweep: EncSweep | null;
   sweep_quick: EncSweep | null;
+  sweep_max?: MaxDoc;
 }
 
 export interface DecodedBundle {
   doc: MetricsDoc;
   sweep: SweepDoc;
   quickSweep: SweepDoc;
+  maxSweep: MaxDoc | null;
 }
 
 /**
@@ -194,5 +197,6 @@ export function decodeUiBundle(b: UiBundle): DecodedBundle {
     doc: { ...b.runs.meta, runs } as unknown as MetricsDoc,
     sweep: decodeSweep(b.sweep, b),
     quickSweep: decodeSweep(b.sweep_quick, b),
+    maxSweep: b.sweep_max ?? null,
   };
 }

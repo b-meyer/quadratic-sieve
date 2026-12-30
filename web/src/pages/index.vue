@@ -3,6 +3,8 @@ import { useHead } from '@unhead/vue';
 import { computed, nextTick, onUnmounted, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import HistoryChart from '@/components/charts/HistoryChart.vue';
+import MaxLineChart from '@/components/charts/MaxLineChart.vue';
+import MaxSummary from '@/components/charts/MaxSummary.vue';
 import ScalingChart from '@/components/charts/ScalingChart.vue';
 import SpeedupRatioChart from '@/components/charts/SpeedupRatioChart.vue';
 import ConformanceMatrix from '@/components/ConformanceMatrix.vue';
@@ -10,7 +12,8 @@ import LeaderboardChart from '@/components/LeaderboardChart.vue';
 import RunSelector from '@/components/RunSelector.vue';
 import StageBreakdownCard from '@/components/StageBreakdownCard.vue';
 import VectorTable from '@/components/VectorTable.vue';
-import { homeQuickSweep, homeRuns, homeSweep } from '@/lib/homeData';
+import { homeMaxSweep, homeQuickSweep, homeRuns, homeSweep } from '@/lib/homeData';
+import { rankMax } from '@/lib/maxData';
 import { fmtDate, fmtRatio, langNames, shortCommit } from '@/metrics';
 import {
   allFamilies,
@@ -34,6 +37,8 @@ defineOptions({ name: 'HomePage' });
 const runs = homeRuns;
 const sweep = homeSweep;
 const quickSweep = homeQuickSweep;
+const maxSweep = homeMaxSweep;
+const maxLangs = maxSweep ? rankMax(maxSweep) : [];
 
 const detailed = useMode('detailed');
 const route = useRoute();
@@ -41,11 +46,17 @@ const router = useRouter();
 
 // Benchmark source / timing metric / selected run: only changeable in Detailed mode; the simple
 // preset is Full sweep (falling back to Quick bench, then Conformance), inner time, latest run.
-type SourcePick = 'full' | 'quick' | 'cold';
+type SourcePick = 'full' | 'quick' | 'cold' | 'max';
 const picked = ref<SourcePick | null>(null);
 const source = computed<SourcePick>(() => {
   const p = detailed.active ? picked.value : null;
-  if ((p === 'full' && sweep) || (p === 'quick' && quickSweep) || p === 'cold') return p;
+  if (
+    (p === 'full' && sweep) ||
+    (p === 'quick' && quickSweep) ||
+    (p === 'max' && maxSweep) ||
+    p === 'cold'
+  )
+    return p;
   return sweep ? 'full' : quickSweep ? 'quick' : 'cold';
 });
 const chartSource = computed<Source>(() => (source.value === 'cold' ? 'cold' : 'warm'));
@@ -504,10 +515,12 @@ watch(
         <div class="flex min-h-32 flex-nowrap items-center gap-10 max-[901px]:flex-wrap">
           <h2 id="board-title" class="text-18 m-0 font-semibold">Leaderboard</h2>
           <div class="flex-auto"></div>
-          <div class="detail:inline-flex hidden items-center gap-8 whitespace-nowrap">
+          <div
+            class="detail:inline-flex hidden items-center gap-8 whitespace-nowrap max-[901px]:max-w-full max-[901px]:flex-wrap"
+          >
             <span class="text-11 text-dim font-[650] tracking-[0.06em] uppercase">Source</span>
             <div
-              class="seg border-accent *:px-10 *:py-3 *:text-[12.5px]"
+              class="seg border-accent *:px-10 *:py-3 *:text-[12.5px] max-[640px]:max-w-full max-[640px]:flex-wrap max-[640px]:*:px-4"
               title="Full sweep: warm ladder of test numbers. Quick bench: a few anchor sizes, about a minute. Conformance: a fresh process per test case."
             >
               <button
@@ -533,9 +546,23 @@ watch(
               >
                 Conformance
               </button>
+              <button
+                class="btn detail:inline-block hidden"
+                :class="{ 'btn-active': source === 'max' }"
+                :disabled="!maxSweep"
+                title="Max: highest digit count of the best variant in each language within the time limit"
+                @click="picked = 'max'"
+              >
+                Max
+              </button>
             </div>
-            <span class="text-11 text-dim font-[650] tracking-[0.06em] uppercase">Timing</span>
+            <span
+              v-if="source !== 'max'"
+              class="text-11 text-dim font-[650] tracking-[0.06em] uppercase"
+              >Timing</span
+            >
             <div
+              v-if="source !== 'max'"
               class="seg *:px-10 *:py-3 *:text-[12.5px]"
               title="Inner: timed inside the process around parsing and factoring. Wall: the time seen by the caller, including process start-up."
             >
@@ -556,7 +583,7 @@ watch(
             </div>
           </div>
         </div>
-        <div class="mt-12 flex flex-wrap items-center gap-10">
+        <div v-if="source !== 'max'" class="mt-12 flex flex-wrap items-center gap-10">
           <span class="text-12 text-dim font-[650] tracking-[0.06em] uppercase">View</span>
           <div class="seg" aria-label="Which runtimes to show">
             <button
@@ -584,7 +611,8 @@ watch(
           </div>
           <span class="text-dim text-[12.5px]">{{ viewCaption }}</span>
         </div>
-        <div class="flex flex-col gap-14">
+        <MaxSummary v-if="source === 'max' && maxSweep" :doc="maxSweep" />
+        <div v-else class="flex flex-col gap-14">
           <LeaderboardChart
             :run="current"
             :sweep="activeSweep"
@@ -604,7 +632,7 @@ watch(
         <div class="flex flex-wrap items-center gap-10">
           <h2 id="charts-title" class="text-18 m-0 font-semibold">Performance charts</h2>
           <div class="flex-auto"></div>
-          <div class="seg" role="tablist" aria-label="Chart">
+          <div v-if="source !== 'max'" class="seg" role="tablist" aria-label="Chart">
             <button
               class="btn"
               v-for="t in chartTabs"
@@ -618,7 +646,34 @@ watch(
             </button>
           </div>
         </div>
-        <div class="flex flex-col gap-14">
+        <div v-if="source === 'max' && maxSweep" id="max-charts" class="mt-12 min-w-0">
+          <div class="flex flex-col gap-24">
+            <MaxLineChart :doc="maxSweep" :langs="maxLangs" kind="time" />
+            <MaxLineChart :doc="maxSweep" :langs="maxLangs" kind="memory" />
+          </div>
+          <div
+            class="text-12 text-dim mt-10 flex flex-wrap gap-14 select-none *:inline-flex *:items-center *:gap-6"
+          >
+            <span v-for="l in maxLangs" :key="l.key">
+              <span
+                class="inline-block size-9 rounded-full"
+                :style="{
+                  background: colorFor(
+                    maxLangs.map((m) => m.target),
+                    l.target,
+                  ),
+                }"
+              ></span>
+              {{ langLabel(l.target) }}
+            </span>
+          </div>
+          <p class="text-12 text-faint m-0 mt-8">
+            Solid lines show passed sizes from {{ maxSweep.start_digits }} digits to each language's
+            maximum. ✕ marks the first failing attempt; in the time chart it sits on the
+            {{ maxSweep.timeout_s }} s limit.
+          </p>
+        </div>
+        <div v-else class="flex flex-col gap-14">
           <ScalingChart
             v-if="chartTab === 'scaling'"
             :run="current"

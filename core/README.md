@@ -11,7 +11,7 @@ includes the conformance runner, the benchmark sweep, and the trace generator.
 | `vectors/isqrt.json` | Integer square-root vectors |
 | `langs.json` | Registry mapping a language name to its CLI command |
 | `verify.py` | Runs every registered CLI against the vectors; checks results and prints timings |
-| `sweep.py` | Runs the Full sweep and Quick bench performance measurements |
+| `sweep.py` | Runs the Full sweep, Quick bench and Max test performance measurements |
 | `trace.py` | Generates the algorithm traces used by the Algorithm page |
 
 ```
@@ -39,6 +39,7 @@ family's defaults and overrides any key (`env` dicts merge). `registry.py` is th
 | `core/verify.py` (conformance) | every registered target (all variants) | `--lang NAME` |
 | `core/sweep.py --quick` (Quick bench) | every registered target (all variants) | `--lang`, `--headline` |
 | `core/sweep.py` (Full sweep) | **best target per language family** | `--all` (every variant), `--lang`, `--headline` |
+| `core/sweep.py --mode max` (Max test) | **best target per language family on the recorded Full sweep** (`metrics/sweep.json`) | `--lang` |
 
 The Full sweep default picks, for each family, the target that is fastest on the recorded Quick bench
 (`metrics/sweep-quick.json`), scored exactly like the dashboard's **Best** view: the geometric mean inner time per
@@ -47,6 +48,37 @@ or a newly added family) falls back to its `"headline": true` target, or its fir
 saying which target was picked per family and why. With `--skip-missing` only targets installed on this machine
 compete, so an uninstalled winner is replaced by the fastest installed member of its family (a family with nothing
 installed is skipped). `--select` prints the selection without running anything; `--list` shows both defaults.
+The Max test (`--mode max`) finds how many digits the best variant of each family can factor within 60 s of inner
+time. It picks, per family, the fastest variant on the recorded Full sweep (`metrics/sweep.json`), scored the same way
+(>= 12-digit inner geometric mean over the vectors every variant of the family solved), and prints every variant's
+score. It starts at 50 digits with 3 seeded balanced semiprimes per size and steps up by 2. A size passes only if all 3
+vectors factor correctly within 60 s. After the first failing size it tries the digit counts in between one at a time,
+and the result is the highest size that passed. The climb stops at 90 digits. Families run one after another, and each
+vector gets a fresh warm batch process. With `--record` the result goes to `metrics/sweep-max.json`. Each result
+carries `threading: "st"` and `threads: 1`, so a later multi-threaded run of the same target can sit beside it under
+the key `<target>@mt`. `--merge`, `--all` and `--headline` are not supported in max mode. Quick and Full are unchanged.
+Memory is recorded too: every vector stores `peak_rss_mb` (peak resident memory of the solver process). The harness
+kills a solver whose RSS passes `--mem-limit-mb` (default: total RAM minus 4 GB) and records `oom-cap`; it kills a
+solver when the machine's `MemAvailable` drops below 768 MB, or when the kernel OOM killer ends it, and records
+`oom-machine`; a solver that dies on its own with an out-of-memory error (for example Deno's V8 heap limit) is
+`oom-runtime`. Each family result records the `mem_limit_mb` it ran with. There is no `--merge` for max mode, so
+re-running single families means merging their entries into `metrics/sweep-max.json` afterwards.
+Runtime heap settings (Max mode only): Deno's V8 engine stops at a default heap limit (about 4 GB of V8 heap on the
+recorded machine), well below the Max memory cap. The Max test therefore starts Deno with
+`--v8-flags=--max-old-space-size=<MB>` and, when a Node target is run by name with `--lang`, Node with
+`--max-old-space-size=<MB>`, where <MB> is `--mem-limit-mb` minus 1024 MB (for a cap of 12000 MB: 10976 MB). The
+remaining 1024 MB is for native and external memory. The heap size follows the cap automatically, and each Max result
+records the added arguments in `runtime_settings` (empty for other runtimes). PyPy, Go and .NET keep their defaults:
+PyPy and Go have no fixed default heap limit, and .NET's default GC heap limit inside a container is 75% of the
+container's memory limit (`DOTNET_GCHeapHardLimit` changes it). Quick and Full keep the registry commands and the
+runtime defaults.
+
+```
+python3 core/sweep.py --mode max --select          # Max: chosen target per family, with every variant's score
+python3 core/sweep.py --mode max --record --note "..."   # Max test -> metrics/sweep-max.json
+python3 core/sweep.py --mode max --seeds A,B,C     # replay a recorded Max test's vectors
+```
+
 `--merge` without `--lang` still runs the registered targets missing from the recorded file. `--headline --record`
 still requires `--merge`; the Full sweep default with `--record` does not.
 
