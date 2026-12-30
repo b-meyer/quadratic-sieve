@@ -11,7 +11,7 @@ includes the conformance runner, the benchmark sweep, and the trace generator.
 | `vectors/isqrt.json` | Integer square-root vectors |
 | `langs.json` | Registry mapping a language name to its CLI command |
 | `verify.py` | Runs every registered CLI against the vectors; checks results and prints timings |
-| `sweep.py` | Runs the Full sweep (3–48d across all targets with repeats) and Max test (50d+ per family) |
+| `sweep.py` | Runs the Full sweep (3–55d across all targets with repeats) and Max test (50d+ per family) |
 | `trace.py` | Generates the algorithm traces used by the Algorithm page |
 
 ```
@@ -40,8 +40,13 @@ family's defaults and overrides any key (`env` dicts merge). `registry.py` is th
 | `core/sweep.py` (Full sweep) | **every registered target (all 33 variants)** | `--lang`, `--headline` |
 | `core/sweep.py --mode max` (Max test) | **best target per language family on the recorded Full sweep** (`metrics/sweep.json`) | `--lang` |
 
-The Full sweep default runs **every registered target with a CLI** (all 33 variants) with `--repeats N` (default 3)
-in interleaved order (rotating the target order each repeat to reduce host/thermal drift). Each run records:
+The Full sweep default runs **every registered target with a CLI** (all 33 variants) on the 3–55d ladder
+(3–20d ×10 trimmed, 21–35d ×5, 36–48d ×5 at 40 s timeout; 49–55d ×3 at 120 s timeout) with `--repeats N`
+(default 3) in interleaved order (rotating the target order each repeat to reduce host/thermal drift). In the
+49–55d top tier, the 29 fast targets run all 3 repeats while targets flagged `"slow": true` in `core/langs.json`
+(the 4 CPython builds: `python-3.12`–`3.15`) run 1 repeat; reduced-repeat `(target, digit)` cells are recorded in
+`reduced_repeats` (top-level and per-target) and on each bucket (`repeats`, `reduced_repeats: true`), and omit 95%
+confidence intervals. Each run records:
 - Primary inner `elapsed_ms` and harness round-trip `wall_ms`.
 - Per-vector Linux `/proc/<pid>/{stat,status}` deltas: `user_cpu_ms`, `sys_cpu_ms`, `cpu_ms`, `cpu_util`, `rss_mb`,
   `peak_rss_mb` (`VmHWM`), minor/major page faults (`minflt`/`majflt`), and voluntary/involuntary context switches

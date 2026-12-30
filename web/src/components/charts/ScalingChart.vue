@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { linearScale, logScale, logTicks, niceTicks, polyline } from '../../chart';
+import {
+  PARAM_TABLE_MIN_DIGITS,
+  linearScale,
+  logScale,
+  logTicks,
+  niceTicks,
+  polyline,
+} from '../../chart';
 import { fmtMem } from '../../lib/maxData';
+import type { RefPoint } from '../../lib/theory';
+import { buildTheory, halfSteps } from '../../lib/theory';
 import type { Run, SweepDoc } from '../../metrics';
 import { fmtMs, langColors } from '../../metrics';
 import { langLabel } from '../../runtimes';
@@ -11,12 +20,12 @@ import {
   bucketize,
   describeTiers,
   geomean,
-  lnShape,
   medianOf,
   recordedBuckets,
   samplesFor,
 } from '../../sweepData';
 import { fmtCi, fmtPct, fmtTimeTick, timeUnit } from '../../units';
+import TheoryLine from './TheoryLine.vue';
 
 const props = defineProps<{
   run: Run | null;
@@ -115,11 +124,6 @@ const range = computed(() => {
   return Number.isFinite(lo) ? { lo, hi } : { lo: 0.001, hi: 1 };
 });
 
-interface RefPoint {
-  digits: number;
-  med: number;
-}
-
 /**
  * Representative series of the currently shown data: the single shown series' bucket medians, or,
  * with several series, the per-digit geometric mean of the bucket medians of the shown series that
@@ -162,58 +166,11 @@ const setupFloorMs = computed(() => {
   return geomean((above.length ? above : pts).slice(0, 2).map((p) => p.med));
 });
 
-function halfSteps(lo: number, hi: number): number[] {
-  const out: number[] = [];
-  for (let d = lo; d <= hi + 1e-9; d += 0.5) out.push(Math.round(d * 2) / 2);
-  return out;
-}
-
-// Curve 1: piecewise theory.
-//  - with guard buckets (d <= 4): flat guard floor -> step up at 5d -> max(setup floor, c * L_N[1/2, 1]);
-//  - otherwise: max(setup floor, c * L_N[1/2, 1]).
-// c is anchored on the sieve-dominated tail.
+// Curve 1: piecewise theory (shared with the Max time chart, see lib/theory.ts).
 const theory = computed(() => {
-  const pts = representative.value;
-  const floor = setupFloorMs.value;
-  if (pts.length < 2 || !(floor > 0)) return null;
-  const maxD = pts[pts.length - 1].digits;
-  let tail = pts.filter((p) => p.digits >= 28);
-  let tailLabel = 'tail ≥28d';
-  if (maxD < 28 || tail.length < 2) {
-    tail = pts.slice(-3);
-    tailLabel = 'top ' + tail.length + ' buckets';
-  }
-  const c = geomean(tail.map((p) => p.med / lnShape(p.digits)));
-  if (!(c > 0)) return null;
+  if (!(setupFloorMs.value > 0)) return null;
   const [lo, hi] = digitsDomain.value;
-  const guard = guardFloorMs.value;
-  const hasGuard = guard > 0 && lo <= 4 && hi >= 5;
-  const upper = (d: number) => Math.max(floor, c * lnShape(d));
-  let curve: { digits: number; ms: number }[];
-  if (hasGuard) {
-    curve = [{ digits: lo, ms: guard }];
-    if (lo < 4) curve.push({ digits: 4, ms: guard });
-    curve.push(
-      { digits: 5, ms: upper(5) },
-      ...halfSteps(5.5, hi).map((d) => ({ digits: d, ms: upper(d) })),
-    );
-  } else {
-    curve = halfSteps(lo, hi).map((d) => ({ digits: d, ms: upper(d) }));
-  }
-  // Knee: where c * L_N crosses the setup floor (bisection), searched from 5d when guard buckets exist.
-  let knee: number | null = null;
-  const klo = hasGuard ? Math.max(lo, 5) : lo;
-  if (klo < hi && c * lnShape(klo) < floor && c * lnShape(hi) > floor) {
-    let a = klo,
-      b = hi;
-    for (let i = 0; i < 60; i++) {
-      const m = (a + b) / 2;
-      if (c * lnShape(m) < floor) a = m;
-      else b = m;
-    }
-    knee = (a + b) / 2;
-  }
-  return { c, tailLabel, knee, curve, hasGuard, guard, floor };
+  return buildTheory(representative.value, setupFloorMs.value, guardFloorMs.value, lo, hi);
 });
 
 /**
@@ -588,22 +545,7 @@ watch(
       <!-- Reference curves drawn last so they sit on top of the runtime lines; pointer-events none keeps data-dot hover working. -->
       <g pointer-events="none" clip-path="url(#scaling-plot-clip)">
         <template v-if="showTheory && theory">
-          <polyline
-            :points="polyline(theory.curve.map((p) => [x(p.digits), y(p.ms)]))"
-            fill="none"
-            stroke="var(--color-panel)"
-            stroke-width="5"
-            stroke-linejoin="round"
-            opacity="0.9"
-          />
-          <polyline
-            :points="polyline(theory.curve.map((p) => [x(p.digits), y(p.ms)]))"
-            fill="none"
-            stroke="var(--color-fg)"
-            stroke-width="2.4"
-            stroke-dasharray="6 4"
-            stroke-linejoin="round"
-          />
+          <TheoryLine :points="theory.curve.map((p) => [x(p.digits), y(p.ms)])" />
         </template>
         <template v-if="showFit && fit">
           <polyline
@@ -669,7 +611,10 @@ watch(
           >Theory: <template v-if="theory.hasGuard">guards ≤4d → setup floor</template
           ><template v-else>piecewise floor</template> → L<sub>N</sub>[½, 1] ({{ theory.tailLabel
           }}<template v-if="theory.knee != null">, knee ~{{ theory.knee.toFixed(0) }}d</template
-          ><template v-else>, no knee in range</template>) · {{ repLabel }}</template
+          ><template v-else>, no knee in range</template
+          ><template v-if="theory.split"
+            >; re-anchored at {{ PARAM_TABLE_MIN_DIGITS }}d (parameter table)</template
+          >) · {{ repLabel }}</template
         ></span
       >
       <span
