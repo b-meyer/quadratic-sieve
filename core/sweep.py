@@ -74,6 +74,7 @@ import os
 import platform
 import queue
 import random
+import select
 import secrets
 import statistics
 import subprocess
@@ -114,6 +115,7 @@ WARMUP_PLAN = ((6, 2), (8, 2), (10, 2), (12, 2), (14, 2), (16, 2), (18, 2), (24,
 WARMUP_DIGITS = tuple(d for d, _ in WARMUP_PLAN)
 WARMUP_PER_DIGIT = 2  # of the 6-18d ladder (24d / 28d have 1)
 FULL_TIMEOUT = 40.0
+MAX_BUCKET_RESTARTS = 3  # process restarts (after a timeout / crash / failed re-warm-up) allowed per digit bucket
 # Max test: climb past the Full sweep range with the best Full-sweep variant per family.
 MAX_TIMEOUT = 60.0
 MAX_SEED_COUNT = 3
@@ -552,20 +554,60 @@ class BatchProcess:
             self.lines.put(line)
         self.lines.put(None)
 
+    def alive(self) -> bool:
+        """False once this process was killed by close() (never reaps itself, so wait4 rusage is kept)."""
+        return not self._reaped and not getattr(self, "_closed", False)
+
+    def _write_line(self, n: str, timeout: float) -> str | None:
+        """Write one request. Returns None on success, 'timeout' if the write blocked past the deadline
+        (child not reading stdin), or 'crash' if the pipe is broken / closed."""
+        fd = self.proc.stdin.fileno()
+        view = memoryview((n + "\n").encode())
+        deadline = time.perf_counter() + timeout
+        was_blocking = os.get_blocking(fd)
+        try:
+            os.set_blocking(fd, False)
+            while view:
+                try:
+                    written = os.write(fd, view)
+                    view = view[written:]
+                except BlockingIOError:
+                    remaining = deadline - time.perf_counter()
+                    if remaining <= 0:
+                        return "timeout"
+                    select.select([], [fd], [], min(remaining, 0.5))
+            return None
+        except (BrokenPipeError, OSError, ValueError):
+            return "crash"
+        finally:
+            try:
+                os.set_blocking(fd, was_blocking)
+            except (OSError, ValueError):
+                pass
+
     def ask(self, n: str, timeout: float):
-        """(parsed JSON | None, round_trip_ms, failure) where failure is None, 'timeout' or 'crash'."""
+        """(parsed JSON | None, round_trip_ms, failure) where failure is None, 'timeout' or 'crash'.
+
+        Every ask is bounded by 'timeout' seconds, including the stdin write; a timeout always kills the child."""
+        if not self.alive():
+            self.last_proc_delta = {}
+            return None, 0.0, "crash"  # already killed (e.g. a failed warm-up): never touch its closed pipes
         before = _read_proc_metrics(self.proc.pid)
         start = time.perf_counter()
         try:
             assert self.proc.stdin is not None
-            self.proc.stdin.write(n + "\n")
-            self.proc.stdin.flush()
-            line = self.lines.get(timeout=timeout)
+            wfail = self._write_line(n, timeout)
+            if wfail == "timeout":
+                raise queue.Empty
+            if wfail == "crash":
+                raise BrokenPipeError
+            remaining = max(0.0, timeout - (time.perf_counter() - start))
+            line = self.lines.get(timeout=remaining)
         except queue.Empty:
             self.last_proc_delta = {}
             self.close(graceful=False)  # discard the child: it may still be computing and its late answer must never be read
             return None, timeout * 1000, "timeout"
-        except (BrokenPipeError, OSError):
+        except (BrokenPipeError, OSError, ValueError):
             wall_ms = (time.perf_counter() - start) * 1000
             self.last_proc_delta = {}
             return None, wall_ms, "crash"
@@ -582,7 +624,9 @@ class BatchProcess:
     def close(self, graceful: bool = False) -> dict | None:
         """Close stdin (if graceful) or kill, then reap via os.wait4() to capture exact kernel rusage."""
         if self._reaped:
+            self._closed = True
             return self.rusage
+        self._closed = not graceful
         pid = self.proc.pid
         pre_close = _read_proc_metrics(pid)
         try:
@@ -639,14 +683,20 @@ def judge(vec: dict, out: dict) -> str | None:
     return None
 
 
-def _start_warm(lang: dict, warmup: list[dict], args) -> BatchProcess:
-    """Fresh batch process, JIT/interpreter warmed with throw-away semiprimes (results discarded)."""
+def _start_warm(lang: dict, warmup: list[dict], args, *, label: str = "") -> BatchProcess | None:
+    """Fresh batch process, JIT/interpreter warmed with throw-away semiprimes (results discarded).
+
+    Every warm-up ask has the same per-vector timeout as a timed vector. On a warm-up timeout / crash the
+    process is killed and discarded, the failure is logged, and None is returned (never a dead process)."""
     proc = BatchProcess(lang)
-    for _ in range(args.warmup_passes):
+    for p_i in range(args.warmup_passes):
         for vec in warmup:
-            _out, _wall, failure = proc.ask(vec["n"], args.timeout)
+            _out, wall, failure = proc.ask(vec["n"], args.timeout)
             if failure:
-                return proc  # dead process: the next timed vector reports a crash and restarts it
+                proc.close(graceful=False)
+                print(f"  {label}warm-up {failure.upper()} on {vec['id']} (pass {p_i + 1}/{args.warmup_passes}, "
+                      f"{wall / 1000:.1f}s, limit {args.timeout:g}s) - process killed and discarded", flush=True)
+                return None
     return proc
 
 
@@ -685,27 +735,75 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
 
     A vector over the timeout (or a crash) kills and discards the process and restarts + re-warms it for the rest of
     that digit bucket. As soon as a majority of the current bucket has timed out (timeouts > per_digit // 2) the rest
-    of that bucket and all higher buckets are `skipped`.
+    of that bucket and all higher buckets are skipped. Every restart and every warm-up failure is logged. At most
+    MAX_BUCKET_RESTARTS restarts are made per digit bucket; beyond that the rest of the bucket is marked failed
+    (reason "restart limit") and the run moves on to the next bucket.
     """
     rep_tag = f" [repeat {repeat_idx + 1}/{repeats}]" if repeats > 1 else ""
+    label = f"{name}{rep_tag}: "
     print(f"== {name}{rep_tag}: warm-up ({args.warmup_passes} x {len(warmup)} vectors) then {len(vectors)} timed vectors ==", flush=True)
     t0 = time.perf_counter()
-    proc = _start_warm(lang, warmup, args)
     rusages: list[dict] = []
     results: list[dict] = []
     cutoff_digits = None
     first_timeout_digits = None
+    proc: BatchProcess | None = None
+    start_failures = 0
+    while proc is None:
+        proc = _start_warm(lang, warmup, args, label=label)
+        if proc is None:
+            start_failures += 1
+            if start_failures > MAX_BUCKET_RESTARTS:
+                print(f"  {label}initial warm-up failed {start_failures} times - target marked failed for this repeat", flush=True)
+                for vec in vectors:
+                    results.append({"id": vec["id"], "digits": vec["digits"], "seed": vec.get("seed"),
+                                    "status": "failed", "reason": "warm-up failed"})
+                return _language_result(repeat_idx, order_index, t0, rusages, results, tiers, None)
+            print(f"  {label}restart after failed initial warm-up ({start_failures}/{MAX_BUCKET_RESTARTS})", flush=True)
+    bucket_timeouts: dict[int, int] = {}
+    bucket_restarts: dict[int, int] = {}
+    abandoned: set[int] = set()
+
+    def restart_bounded(d: int, why: str) -> BatchProcess | None:
+        """Restart + re-warm until ready or the bucket's restart budget is spent (then abandon the bucket)."""
+        while True:
+            bucket_restarts[d] = bucket_restarts.get(d, 0) + 1
+            if bucket_restarts[d] > MAX_BUCKET_RESTARTS:
+                abandoned.add(d)
+                print(f"  {d:>2}d restart limit ({MAX_BUCKET_RESTARTS}) reached - rest of bucket marked failed, moving on", flush=True)
+                return None
+            fresh = _restart_warm(label, lang, warmup, args, why=why, attempt=bucket_restarts[d], digits=d)
+            if fresh is not None:
+                return fresh
+
     try:
-        bucket_timeouts: dict[int, int] = {}
-        bucket_totals: dict[int, int] = {}
         for vec in vectors:
             d = vec["digits"]
-            bucket_totals[d] = bucket_totals.get(d, 0) + 1
             row = {"id": vec["id"], "digits": d, "seed": vec.get("seed")}
             if cutoff_digits is not None and d >= cutoff_digits:
                 row.update(status="skipped", reason=f"cutoff at {cutoff_digits}d")
                 results.append(row)
                 continue
+            if d in abandoned:
+                row.update(status="failed", reason=f"restart limit ({MAX_BUCKET_RESTARTS}) reached in {d}d bucket")
+                results.append(row)
+                continue
+            if proc is None or not proc.alive():
+                if proc is not None:
+                    proc = restart_bounded(d, f"before {vec['id']} (process not alive)")
+                else:
+                    # previous bucket ended without a live process (cutoff / restart limit): start one for this bucket
+                    print(f"  {label}starting fresh process + warm-up for {vec['id']}", flush=True)
+                    proc = _start_warm(lang, warmup, args, label=label)
+                    while proc is None:
+                        proc = restart_bounded(d, f"before {vec['id']} (warm-up failed)")
+                        if proc is None and d in abandoned:
+                            break
+                if proc is None:
+                    row.update(status="failed", reason=f"restart limit ({MAX_BUCKET_RESTARTS}) reached in {d}d bucket")
+                    print(f"  {d:>2}d {vec['id']:<14} FAILED - restart limit ({MAX_BUCKET_RESTARTS}) reached", flush=True)
+                    results.append(row)
+                    continue
             out, wall_ms, failure, pdelta = _time_one(proc, vec["n"], args.timeout)
             if failure:
                 if first_timeout_digits is None:
@@ -716,30 +814,49 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
                 ru = proc.close(graceful=False)
                 if ru:
                     rusages.append(ru)
+                proc = None
+                results.append(row)
                 if bucket_timeouts[d] > size // 2:
                     cutoff_digits = d
                     print(f"  {d:>2}d {vec['id']:<14} {failure.upper()} (> {args.timeout:g}s) - majority timeout ({bucket_timeouts[d]}/{size}), rest of bucket and higher buckets skipped", flush=True)
-                    results.append(row)
                     continue
                 print(f"  {d:>2}d {vec['id']:<14} {failure.upper()} (> {args.timeout:g}s) - continuing bucket ({bucket_timeouts[d]}/{size} timeouts)", flush=True)
-                proc = _start_warm(lang, warmup, args)
-            else:
-                err = judge(vec, out)
-                stats = out.get("stats") or {}
-                row.update(
-                    status="ok" if err is None else "failed", error=err,
-                    elapsed_ms=out.get("elapsed_ms"), wall_ms=round(wall_ms, 6),
-                    **pdelta,
-                    stage_ms=stats.get("stage_ms"), counters=stats.get("counters"),
-                )
-                cpu_str = f"  cpu {pdelta['cpu_ms']:.0f}ms" if pdelta.get("cpu_ms") is not None else ""
-                rss_str = f"  rss {pdelta['peak_rss_mb']:.1f}MB" if pdelta.get("peak_rss_mb") is not None else ""
-                print(f"  {d:>2}d {vec['id']:<14} {row['status']:6} inner {out.get('elapsed_ms')} ms{cpu_str}{rss_str}", flush=True)
+                proc = restart_bounded(d, f"after {failure} on {vec['id']}")
+                continue
+            err = judge(vec, out)
+            stats = out.get("stats") or {}
+            row.update(
+                status="ok" if err is None else "failed", error=err,
+                elapsed_ms=out.get("elapsed_ms"), wall_ms=round(wall_ms, 6),
+                **pdelta,
+                stage_ms=stats.get("stage_ms"), counters=stats.get("counters"),
+            )
+            cpu_str = f"  cpu {pdelta['cpu_ms']:.0f}ms" if pdelta.get("cpu_ms") is not None else ""
+            rss_str = f"  rss {pdelta['peak_rss_mb']:.1f}MB" if pdelta.get("peak_rss_mb") is not None else ""
+            print(f"  {d:>2}d {vec['id']:<14} {row['status']:6} inner {out.get('elapsed_ms')} ms{cpu_str}{rss_str}", flush=True)
             results.append(row)
     finally:
-        ru = proc.close(graceful=True)
-        if ru:
-            rusages.append(ru)
+        if proc is not None:
+            ru = proc.close(graceful=True)
+            if ru:
+                rusages.append(ru)
+    return _language_result(repeat_idx, order_index, t0, rusages, results, tiers, first_timeout_digits)
+
+
+def _restart_warm(label: str, lang: dict, warmup: list[dict], args, *, why: str = "", attempt: int | None = None,
+                  digits: int | None = None) -> BatchProcess | None:
+    """Log and perform one restart + re-warm-up. Returns None if the re-warm-up failed (logged by _start_warm)."""
+    where = f" ({digits}d bucket restart {attempt}/{MAX_BUCKET_RESTARTS})" if attempt is not None else ""
+    print(f"  {label}restart {why}{where} - starting fresh process + warm-up", flush=True)
+    t = time.perf_counter()
+    proc = _start_warm(lang, warmup, args, label=label)
+    if proc is not None:
+        print(f"  {label}restart ready after {time.perf_counter() - t:.1f}s warm-up", flush=True)
+    return proc
+
+
+def _language_result(repeat_idx: int, order_index: int, t0: float, rusages: list[dict], results: list[dict],
+                     tiers: list[dict], first_timeout_digits: int | None) -> dict:
     wall_s = round(time.perf_counter() - t0, 1)
     return {
         "repeat": repeat_idx,
@@ -751,6 +868,7 @@ def run_language(name: str, lang: dict, vectors: list[dict], warmup: list[dict],
         **summarize(results, tiers),
         "first_timeout_digits": first_timeout_digits,
     }
+
 
 
 def _spread(values: list[float]) -> dict:
@@ -1386,6 +1504,9 @@ def main() -> int:
     ap.add_argument("--warmup-passes", type=int, default=2)
     ap.add_argument("--record", action="store_true", help="write metrics/sweep.json (or metrics/sweep-max.json in max mode)")
     ap.add_argument("--note", metavar="TEXT")
+    ap.add_argument("--resume", action="store_true",
+                    help="full mode: continue an interrupted --record run from its checkpoint metrics/sweep.json.partial "
+                         "(same seeds, vectors, tiers, timeout, repeats and repeat order; completed (target, repeat) runs are kept)")
     ap.add_argument("--start-digits", type=int, default=MAX_START_DIGITS, help=f"max mode: first digit count of the climb (default {MAX_START_DIGITS})")
     ap.add_argument("--ceiling", type=int, default=MAX_CEILING, help=f"max mode: highest digit count attempted (default {MAX_CEILING})")
     ap.add_argument("--mem-limit-mb", type=float, default=None, help="max mode: kill a solver above this RSS and count the vector as oom-cap (default: total RAM minus 4 GB)")
@@ -1407,6 +1528,21 @@ def main() -> int:
         return main_max(args, ap)
     if args.repeats < 1:
         ap.error("--repeats must be >= 1")
+    resume_doc: dict | None = None
+    if args.resume:
+        if args.merge:
+            ap.error("--resume and --merge are mutually exclusive")
+        if not args.record:
+            ap.error("--resume continues a recorded run; add --record")
+        partial_path = SWEEP_OUT.with_suffix(".json.partial")
+        try:
+            resume_doc = json.loads(partial_path.read_text())
+        except (OSError, ValueError) as e:
+            ap.error(f"--resume needs a readable checkpoint {partial_path.relative_to(ROOT) if partial_path.is_relative_to(ROOT) else partial_path} ({e})")
+        if args.seeds and [int(x) for x in args.seeds.split(",") if x.strip()] != [int(x) for x in resume_doc["seeds"]]:
+            ap.error(f"--resume keeps the checkpoint seeds {resume_doc['seeds']}; the given --seeds differ")
+        if args.timeout is not None and float(args.timeout) != float(resume_doc["timeout_s"]):
+            ap.error(f"--resume keeps the checkpoint timeout ({resume_doc['timeout_s']} s); drop --timeout")
     if args.all and (args.lang or args.headline):
         ap.error("--all is mutually exclusive with --lang and --headline")
     if args.headline:
@@ -1442,6 +1578,16 @@ def main() -> int:
         if not names:
             print(f"nothing to merge: every registered language is already in {(out_path.relative_to(ROOT) if out_path.is_relative_to(ROOT) else out_path)} (pass --lang NAME to refresh one)")
             return 0
+    elif resume_doc is not None:
+        seeds = [int(x) for x in resume_doc["seeds"]]
+        seed, seed_mode = resume_doc.get("seed", seeds[0]), resume_doc.get("seed_mode", "multi-fixed")
+        tiers, vectors = resume_doc["tiers"], resume_doc["vectors"]
+        args.timeout = float(resume_doc["timeout_s"])
+        args.min_digits, args.max_digits = resume_doc.get("min_digits", 3), resume_doc.get("max_digits", 48)
+        args.repeats = int(resume_doc.get("repeats", args.repeats))
+        warmup = warmup_vectors(seeds[0], {int(v["n"]) for v in vectors})
+        names = list(resume_doc["repeat_order"][0])
+        summary = None
     else:
         if args.timeout is None:
             args.timeout = FULL_TIMEOUT
@@ -1504,6 +1650,17 @@ def main() -> int:
     t_start = time.perf_counter()
     run_id = _dt.datetime.now().strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
     partial = out_path.with_suffix(".json.partial") if args.record else None
+    prior_wall_s = 0.0
+    if resume_doc is not None:
+        orders = resume_doc["repeat_order"]
+        run_id = resume_doc.get("id", run_id)
+        prior_wall_s = float(resume_doc.get("total_wall_s") or 0.0)
+        for n, entry in resume_doc.get("languages", {}).items():
+            if n in runs_by_lang:
+                runs_by_lang[n] = sorted(entry.get("repeats", []), key=lambda r: r["repeat"])
+        done = sum(len(v) for v in runs_by_lang.values())
+        print(f"[resume] checkpoint {partial.relative_to(ROOT) if partial and partial.is_relative_to(ROOT) else partial}: "
+              f"{done}/{len(names) * args.repeats} (target, repeat) runs already complete", flush=True)
 
     def build_doc(per_lang_map: dict[str, dict], total_s: float) -> dict:
         now = _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
@@ -1546,17 +1703,26 @@ def main() -> int:
             "languages": per_lang_map,
         }
 
+    def checkpoint() -> None:
+        if not partial:
+            return
+        interim = {n: combine_repeats(n, langs[n], versions[n], runs_by_lang[n], vectors, tiers) for n in names if runs_by_lang[n]}
+        tmp = partial.with_suffix(".partial.tmp")
+        tmp.write_text(json.dumps(build_doc(interim, prior_wall_s + time.perf_counter() - t_start), indent=1) + "\n")
+        os.replace(tmp, partial)
+
     for r_idx, order in enumerate(orders):
         print(f"\n--- Repeat {r_idx + 1}/{args.repeats} (order: {', '.join(order[:4])}{'...' if len(order) > 4 else ''}) ---", flush=True)
         for o_idx, name in enumerate(order):
+            if any(r.get("repeat") == r_idx for r in runs_by_lang[name]):
+                print(f"== {name} [repeat {r_idx + 1}/{args.repeats}]: already complete in checkpoint - skipped ==", flush=True)
+                continue
             run = run_language(name, langs[name], vectors, warmup, tiers, args,
                                repeat_idx=r_idx, repeats=args.repeats, order_index=o_idx)
             runs_by_lang[name].append(run)
-        if partial:
-            interim = {n: combine_repeats(n, langs[n], versions[n], runs_by_lang[n], vectors, tiers) for n in names if runs_by_lang[n]}
-            partial.write_text(json.dumps(build_doc(interim, time.perf_counter() - t_start), indent=1) + "\n")
+            checkpoint()  # incremental: every completed (target, repeat) is saved
 
-    total_s = time.perf_counter() - t_start
+    total_s = prior_wall_s + time.perf_counter() - t_start
     per_lang = {n: combine_repeats(n, langs[n], versions[n], runs_by_lang[n], vectors, tiers) for n in names}
 
     shown = list(range(args.min_digits, args.max_digits + 1))

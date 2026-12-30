@@ -273,5 +273,143 @@ class MaxRuntimeSettings(unittest.TestCase):
             self.assertEqual(sweep.max_runtime_lang(lang, 12000), (lang, {}))
 
 
+# --- restart / warm-up failure / checkpoint tests -------------------------------------------------
+import contextlib
+import io
+import os
+import time
+
+FAKE_CLI = """
+import json, os, sys, time
+counter = os.environ["FAKE_COUNTER"]
+try:
+    k = int(open(counter).read())
+except Exception:
+    k = 0
+k += 1
+open(counter, "w").write(str(k))
+hang = os.environ.get("HANG_N", "")
+slow_from = int(os.environ.get("SLOW_FROM", "0") or 0)
+slow_until = int(os.environ.get("SLOW_UNTIL", "0") or 0)
+warm_sleep = float(os.environ.get("WARM_SLEEP", "0") or 0)
+for line in sys.stdin:
+    n = line.strip()
+    if not n:
+        continue
+    if n == hang:
+        time.sleep(600)
+    slow = slow_from and k >= slow_from and (not slow_until or k <= slow_until)
+    if slow and len(n) <= 4:
+        time.sleep(warm_sleep)
+    x = int(n)
+    p = next((d for d in range(2, int(x ** 0.5) + 1) if x % d == 0), None)
+    print(json.dumps({"status": "factored", "p": str(p), "q": str(x // p), "elapsed_ms": 1.0, "stats": {"counters": {}}}), flush=True)
+"""
+
+
+class _Args:
+    timeout = 1.0
+    warmup_passes = 1
+
+
+class RestartAfterTimeout(unittest.TestCase):
+    """A fake batch CLI that hangs on one vector and whose restarted processes are slow to warm up."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sweep-test-", dir="/workspace/Temp/sweep-data-scratch"))
+        self.cli = self.tmp / "fake_cli.py"
+        self.cli.write_text(FAKE_CLI)
+        self.counter = self.tmp / "launches"
+        # warm-up inputs have <= 4 digits, timed vectors > 4 digits
+        self.warm = [{"id": f"warm-{i}", "digits": 4, "n": str(n)} for i, n in enumerate([1001, 1003, 1007])]
+        self.tiers = [{"from": 3, "to": 48, "per_digit": 5, "trim": 0}]
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def lang(self, **env):
+        return {"family": "fake", "cmd": [sys.executable, str(self.cli)], "cwd": ".",
+                "env": {"FAKE_COUNTER": str(self.counter), **{k: str(v) for k, v in env.items()}}}
+
+    def vecs(self):
+        a = [10001, 10003, 10005, 10011, 10013]  # 10003 = 7 * 1429 hangs
+        b = [20001, 20003, 20005, 20011, 20013]
+        out = [{"id": f"5d-{i+1}", "digits": 5, "seed": 1, "n": str(n)} for i, n in enumerate(a)]
+        out += [{"id": f"6d-{i+1}", "digits": 6, "seed": 1, "n": str(n)} for i, n in enumerate(b)]
+        return out
+
+    def run_lang(self, lang):
+        buf = io.StringIO()
+        t = time.monotonic()
+        with contextlib.redirect_stdout(buf):
+            res = sweep.run_language("fake", lang, self.vecs(), self.warm, self.tiers, _Args())
+        return res, buf.getvalue(), time.monotonic() - t
+
+    def children(self):
+        found = []
+        for pid in os.listdir("/proc"):
+            if pid.isdigit():
+                try:
+                    if str(self.cli) in Path(f"/proc/{pid}/cmdline").read_text(errors="ignore"):
+                        found.append(pid)
+                except OSError:
+                    pass
+        return found
+
+    def test_timeout_then_warmup_timeouts_are_bounded_and_logged(self):
+        lang = self.lang(HANG_N=10003, SLOW_FROM=2, WARM_SLEEP=30)
+        res, log, dt = self.run_lang(lang)
+        self.assertLess(dt, 40, log)
+        self.assertIn("TIMEOUT (> 1s) - continuing bucket", log)
+        self.assertIn("restart after timeout on 5d-2", log)
+        self.assertIn("warm-up TIMEOUT", log)
+        self.assertIn("restart limit", log)
+        rows = {r["id"]: r for r in res["vectors"]}
+        self.assertEqual(len(res["vectors"]), 10, log)
+        self.assertEqual(rows["5d-1"]["status"], "ok")
+        self.assertEqual(rows["5d-2"]["status"], "timeout")
+        for vid in ("5d-3", "5d-4", "5d-5"):
+            self.assertEqual(rows[vid]["status"], "failed", log)
+        self.assertEqual(self.children(), [])
+
+    def test_timeout_then_one_slow_warmup_failure_recovers(self):
+        # launch 2 (first restart) stalls in warm-up past the timeout; launch 3 warms up normally
+        lang = self.lang(HANG_N=10003, SLOW_FROM=2, SLOW_UNTIL=2, WARM_SLEEP=30)
+        res, log, dt = self.run_lang(lang)
+        self.assertLess(dt, 40, log)
+        self.assertIn("warm-up TIMEOUT", log)
+        self.assertIn("restart ready", log)
+        rows = {r["id"]: r for r in res["vectors"]}
+        self.assertEqual(rows["5d-2"]["status"], "timeout", log)
+        for vid in ("5d-3", "5d-4", "5d-5", "6d-1", "6d-5"):
+            self.assertEqual(rows[vid]["status"], "ok", log)
+        self.assertEqual(self.children(), [])
+
+    def test_dead_process_reports_crash_instead_of_raising(self):
+        proc = sweep.BatchProcess(self.lang())
+        proc.close(graceful=False)
+        self.assertFalse(proc.alive())
+        _out, _wall, failure = proc.ask("15", 1.0)
+        self.assertEqual(failure, "crash")
+
+    def test_ask_timeout_kills_child(self):
+        proc = sweep.BatchProcess(self.lang(HANG_N=10001))
+        pid = proc.proc.pid
+        t = time.monotonic()
+        _out, _wall, failure = proc.ask("10001", 0.5)
+        self.assertEqual(failure, "timeout")
+        self.assertLess(time.monotonic() - t, 5)
+        self.assertFalse(Path(f"/proc/{pid}").exists())
+
+
+class ResumeCheckpoint(unittest.TestCase):
+    def test_resume_requires_record(self):
+        import subprocess
+        p = subprocess.run([sys.executable, str(CORE / "sweep.py"), "--resume"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("--record", p.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
