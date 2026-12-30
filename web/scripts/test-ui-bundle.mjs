@@ -14,7 +14,6 @@ const read = (n) => JSON.parse(readFileSync(join(metrics, `${n}.json`), 'utf8'))
 const raw = {
   runs: read('runs'),
   sweep: read('sweep'),
-  quick: read('sweep-quick'),
   traces: read('traces'),
   changelog: read('changelog'),
 };
@@ -84,7 +83,13 @@ const SWEEP_TOP = [
   'timeout_s',
   'min_digits',
   'max_digits',
+  'repeats',
+  'repeat_order',
+  'environment',
 ];
+const STAT = ['median', 'stdev', 'ci95_low', 'ci95_high', 'ci95_half', 'n'];
+const BUCKET_STATS = ['elapsed_ms', 'wall_ms', 'cpu_ms', 'cpu_util', 'peak_rss_mb'];
+const MAX_STAT = ['median', 'min', 'max', 'stdev', 'ci95_low', 'ci95_high', 'ci95_half'];
 const SWEEP_LANG = [
   'family',
   'label',
@@ -103,22 +108,54 @@ const SWEEP_VEC = [
   'reason',
   'elapsed_ms',
   'wall_ms',
+  'cpu_ms',
+  'cpu_util',
+  'peak_rss_mb',
   'stage_ms',
   'counters',
 ];
-for (const [name, rawDoc, got] of [
-  ['sweep', raw.sweep, decoded.sweep],
-  ['sweep-quick', raw.quick, decoded.quickSweep],
-]) {
-  const want = {
+
+/**
+ * Independent projection of a sweep document onto what the UI reads (v1 and v2).
+ */
+function projectSweep(rawDoc) {
+  return {
     ...pick(rawDoc, SWEEP_TOP),
     languages: Object.fromEntries(
       Object.entries(rawDoc.languages).map(([k, l]) => [
         k,
-        { ...pick(l, SWEEP_LANG), vectors: l.vectors.map((v) => pick(v, SWEEP_VEC)) },
+        {
+          ...pick(l, SWEEP_LANG),
+          vectors: l.vectors.map((v) => pick(v, SWEEP_VEC)),
+          ...(l.buckets?.some((b) => BUCKET_STATS.some((st) => b[st]?.ci95_low !== undefined))
+            ? {
+                buckets: l.buckets.map((b) => ({
+                  digits: b.digits,
+                  ...Object.fromEntries(
+                    BUCKET_STATS.filter((st) => b[st]).map((st) => [st, pick(b[st], STAT)]),
+                  ),
+                })),
+              }
+            : {}),
+          ...(l.rusage
+            ? {
+                rusage: {
+                  ...pick(l.rusage, ['repeats']),
+                  ...Object.fromEntries(
+                    ['cpu_ms', 'cpu_util', 'peak_rss_mb', 'wall_ms']
+                      .filter((st) => l.rusage[st])
+                      .map((st) => [st, pick(l.rusage[st], STAT)]),
+                  ),
+                },
+              }
+            : {}),
+        },
       ]),
     ),
   };
+}
+for (const [name, rawDoc, got] of [['sweep', raw.sweep, decoded.sweep]]) {
+  const want = projectSweep(rawDoc);
   assert.deepStrictEqual(got, want, `${name} projection round-trips`);
   assert.deepEqual(Object.keys(got.languages), Object.keys(rawDoc.languages), `${name} languages`);
   for (const [k, l] of Object.entries(rawDoc.languages)) {
@@ -129,15 +166,13 @@ for (const [name, rawDoc, got] of [
     assert.equal(got.languages[k].max_digits_solved, l.max_digits_solved);
     assert.equal(got.languages[k].cutoff_digits, l.cutoff_digits);
     for (const v of got.languages[k].vectors) assert.ok(!('seed' in v), 'seed dropped');
-    assert.ok(!('buckets' in got.languages[k]), 'buckets dropped');
+    assert.ok(!('repeats' in got.languages[k]), 'raw repeats dropped');
   }
   assert.ok(
     !('vectors' in got) && !('seeds' in got) && !('warmup' in got),
     'unused fields dropped',
   );
 }
-assert.equal(decoded.quickSweep.mode, 'quick');
-assert.deepEqual(decoded.quickSweep.anchor_digits, raw.quick.anchor_digits);
 assert.deepEqual(decoded.sweep.tiers, raw.sweep.tiers);
 
 // Max test: every value shown on the Max charts comes from metrics/sweep-max.json.
@@ -197,10 +232,14 @@ if (maxRaw && Object.keys(maxRaw.languages ?? {}).length) {
           solved: s.solved,
           total: s.total,
           failures: s.failures ?? [],
-          elapsed_ms: s.elapsed_ms
-            ? { median: s.elapsed_ms.median, min: s.elapsed_ms.min, max: s.elapsed_ms.max }
-            : null,
+          elapsed_ms: s.elapsed_ms ? pick(s.elapsed_ms, MAX_STAT) : null,
           peak_rss_mb: mem.length ? Math.max(...mem) : null,
+          cpu_ms: s.cpu_ms ? pick(s.cpu_ms, MAX_STAT) : null,
+          cpu_util: s.cpu_util ? pick(s.cpu_util, MAX_STAT) : null,
+          rss:
+            s.peak_rss_mb && typeof s.peak_rss_mb === 'object'
+              ? pick(s.peak_rss_mb, MAX_STAT)
+              : null,
         },
         k + ' ' + s.digits + 'd',
       );
@@ -222,10 +261,103 @@ const f = JSON.parse(full);
 assert.equal(f.schema_version, 1);
 assert.deepStrictEqual(f.runs, raw.runs);
 assert.deepStrictEqual(f.sweep, raw.sweep);
-assert.deepStrictEqual(f.sweep_quick, raw.quick);
+assert.ok(!('sweep_quick' in f), 'Quick mode is gone');
 if (maxRaw) assert.deepStrictEqual(f.sweep_max, maxRaw);
 assert.deepStrictEqual(f.traces, raw.traces);
 assert.deepStrictEqual(f.changelog, raw.changelog);
+
+// Schema v2: CPU / memory columns, per-bucket 95% CI, rusage and environment round-trip, and the
+// decoder still reads v1 (above) without any of them.
+function stat(median, n = 5) {
+  return {
+    n,
+    median,
+    mean: median * 1.01,
+    stdev: median * 0.1,
+    min: median * 0.8,
+    max: median * 1.3,
+    ci95_low: median * 0.9,
+    ci95_high: median * 1.1,
+    ci95_half: median * 0.1,
+  };
+}
+const v2Sweep = structuredClone(raw.sweep);
+v2Sweep.schema_version = 2;
+v2Sweep.repeats = 5;
+v2Sweep.repeat_order = [['a', 'b']];
+v2Sweep.environment = { cpu_model: 'Test CPU', cpu_cores: 8, ram_mb: 16000 };
+for (const l of Object.values(v2Sweep.languages)) {
+  l.vectors.forEach((v, i) => {
+    if (v.status !== 'ok') return;
+    v.cpu_ms = v.elapsed_ms * 1.1;
+    v.cpu_util = 0.9;
+    v.peak_rss_mb = 10 + i;
+    v.repeats_elapsed_ms = [v.elapsed_ms];
+  });
+  l.rusage = {
+    repeats: 5,
+    cpu_ms: stat(120),
+    cpu_util: stat(0.9),
+    peak_rss_mb: stat(12),
+    wall_ms: stat(150),
+    minflt: 3,
+  };
+  l.repeats = [{ repeat: 0 }];
+  l.buckets = [...new Set(l.vectors.map((v) => v.digits))].slice(0, 3).map((digits) => ({
+    digits,
+    total: 3,
+    elapsed_ms: stat(2),
+    wall_ms: stat(3),
+    cpu_ms: stat(4),
+    cpu_util: stat(0.5),
+    peak_rss_mb: stat(6),
+    rss_mb: stat(6),
+  }));
+}
+const v2Max = structuredClone(maxRaw ?? { languages: {} });
+for (const l of Object.values(v2Max.languages ?? {}))
+  for (const s of l.sizes) {
+    s.elapsed_ms = { ...stat(s.elapsed_ms?.median ?? 1), ...s.elapsed_ms };
+    s.cpu_ms = stat(5);
+    s.cpu_util = stat(1.01);
+    s.peak_rss_mb = stat(7);
+  }
+v2Max.environment = { cpu_model: 'Test CPU', cpu_cores: 8, hostname: 'secret-host' };
+const v2 = renderBundles({
+  ...readMetrics(metrics),
+  sweep: v2Sweep,
+  sweepMax: maxRaw ? v2Max : null,
+});
+const v2Decoded = decodeUiBundle(JSON.parse(v2.ui));
+assert.deepStrictEqual(v2Decoded.sweep, projectSweep(v2Sweep), 'v2 sweep round-trips');
+assert.ok(
+  Object.values(v2Decoded.sweep.languages).every(
+    (l) => !l.vectors.some((v) => 'repeats_elapsed_ms' in v),
+  ),
+  'raw per-repeat arrays are dropped',
+);
+const someLang = Object.values(v2Decoded.sweep.languages)[0];
+assert.equal(someLang.buckets[0].elapsed_ms.ci95_low, 1.8, 'bucket CI low');
+assert.equal(someLang.buckets[0].elapsed_ms.ci95_high, 2.2, 'bucket CI high');
+assert.equal(someLang.rusage.peak_rss_mb.median, 12, 'rusage RSS');
+assert.equal(v2Decoded.sweep.environment.cpu_model, 'Test CPU');
+if (maxRaw && Object.keys(maxRaw.languages ?? {}).length) {
+  assert.equal(v2Decoded.maxSweep.environment.cpu_model, 'Test CPU');
+  assert.ok(
+    !('hostname' in v2Decoded.maxSweep.environment),
+    'hostname is not published in the UI bundle',
+  );
+  const size = v2Decoded.maxSweep.languages[0].sizes[0];
+  assert.ok(size.elapsed_ms.ci95_half > 0 && size.cpu_ms.median === 5 && size.rss.median === 7);
+  assert.equal(size.cpu_util.ci95_high, 1.01 * 1.1);
+}
+assert.deepStrictEqual(JSON.parse(v2.full).sweep, v2Sweep, 'v2 full dataset keeps everything');
+// v1 stays readable: no v2 fields appear.
+if (raw.sweep.schema_version < 2)
+  assert.ok(
+    Object.values(decoded.sweep.languages).every((l) => !('buckets' in l)),
+    'v1 sweep has no CI buckets',
+  );
 
 // Wrong schema must be rejected, never half-decoded.
 assert.throws(() => decodeUiBundle({ ...JSON.parse(ui), schema_version: 999 }));
@@ -237,8 +369,8 @@ const sizes = (name, text) => {
     `${name}: ${kb(b.length)} minified, ${kb(gzipSync(b).length)} gzip, ${kb(brotliCompressSync(b).length)} brotli`,
   );
 };
-const original = ['runs', 'sweep', 'sweep-quick'].map((n) => JSON.stringify(read(n))).join('');
-sizes('runs+sweep+sweep-quick (minified originals)', original);
+const original = ['runs', 'sweep'].map((n) => JSON.stringify(read(n))).join('');
+sizes('runs+sweep (minified originals)', original);
 sizes('qsp-ui-bundle.json', ui);
 sizes('qsp-dataset-full.json', full);
 console.info(`ok: ${raw.runs.runs.length} runs, ${vectors} run vectors verified`);

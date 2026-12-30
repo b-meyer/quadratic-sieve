@@ -33,8 +33,6 @@ const onVariants = () => String(route.name).startsWith('/variants');
         >core/verify.py --record</code
       >) · <code class="text-fg">metrics/sweep.json</code> (<code class="text-fg"
         >core/sweep.py --record</code
-      >) · <code class="text-fg">metrics/sweep-quick.json</code> (<code class="text-fg"
-        >core/sweep.py --quick --record</code
       >) ·
       <a :href="FULL_DATASET_URL" download="qsp-dataset-full.json" rel="noopener"
         >Download full dataset</a

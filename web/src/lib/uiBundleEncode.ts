@@ -2,10 +2,12 @@
 // Node-only (used by web/scripts/build-data-bundles.mjs and the Vite plugin), so it is kept out of
 // the browser bundle. Output is deterministic: same metrics in, byte-identical JSON out.
 import {
+  BUCKET_STATS,
   COUNTER_FIELD,
   RUN_FIELDS,
   SPARSE_FIELDS,
   STAGE_FIELD,
+  STAT_KEYS,
   SWEEP_FIELDS,
   UI_BUNDLE_FORMAT,
   UI_BUNDLE_SCHEMA,
@@ -42,6 +44,9 @@ const SWEEP_META_KEYS = [
   'timeout_s',
   'min_digits',
   'max_digits',
+  'repeats',
+  'repeat_order',
+  'environment',
 ];
 /**
  * Sweep language fields the dashboard reads (buckets are recomputed from the vectors).
@@ -55,6 +60,8 @@ const SWEEP_LANG_KEYS = [
   'max_digits_solved',
   'cutoff_digits',
 ];
+
+const RUSAGE_STATS = ['cpu_ms', 'cpu_util', 'peak_rss_mb', 'wall_ms'];
 
 const RUN_VECTOR_KEYS = new Set([
   'id',
@@ -82,6 +89,38 @@ function toTuple(keys: string[], v: unknown): unknown {
 function pick(src: Obj, keys: readonly string[]): Obj {
   const out: Obj = {};
   for (const k of keys) if (k in src) out[k] = src[k];
+  return out;
+}
+
+/**
+ * A repeated-run statistic as a key-ordered tuple (null when absent).
+ */
+function statTuple(v: unknown): unknown {
+  return v && typeof v === 'object' ? toTuple([...STAT_KEYS], pick(v as Obj, STAT_KEYS)) : null;
+}
+
+function hasCi(b: Obj): boolean {
+  return BUCKET_STATS.some((k) => (b[k] as Obj | undefined)?.ci95_low !== undefined);
+}
+
+/**
+ * Schema v2 language extras: per-bucket CI/CPU/memory statistics and whole-sweep rusage.
+ */
+function encodeLangExtras(l: Obj): Obj {
+  const out: Obj = {};
+  // v1 buckets (median/mean/min/max only) are recomputed from the vectors, so only CI buckets travel.
+  if (Array.isArray(l.buckets) && (l.buckets as Obj[]).some((b) => hasCi(b)))
+    out.buckets = (l.buckets as Obj[]).map((b) => [
+      b.digits,
+      ...BUCKET_STATS.map((k) => statTuple(b[k])),
+    ]);
+  const r = l.rusage as Obj | undefined;
+  if (r && typeof r === 'object') {
+    const ru: Obj = pick(r, ['repeats']);
+    for (const k of RUSAGE_STATS)
+      if (r[k] && typeof r[k] === 'object') ru[k] = pick(r[k] as Obj, STAT_KEYS);
+    out.rusage = ru;
+  }
   return out;
 }
 
@@ -141,7 +180,7 @@ function encodeSweep(doc: Obj | null | undefined): EncSweep | null {
   for (const [name, l] of Object.entries((doc.languages ?? {}) as Record<string, Obj>)) {
     const vectors = (l.vectors ?? []) as Obj[];
     languages[name] = {
-      meta: pick(l, SWEEP_LANG_KEYS),
+      meta: { ...pick(l, SWEEP_LANG_KEYS), ...encodeLangExtras(l) },
       ...encodeRows(vectors, SWEEP_FIELDS, (v) =>
         catalog.index([v.id as string, v.digits as number, v.n as string]),
       ),
@@ -151,9 +190,9 @@ function encodeSweep(doc: Obj | null | undefined): EncSweep | null {
 }
 
 /**
- * Builds the slim UI bundle from the parsed runs / sweep / sweep-quick documents.
+ * Builds the slim UI bundle from the parsed runs / sweep documents.
  */
-export function encodeUiBundle(runsDoc: Obj, sweepDoc: Obj | null, quickDoc: Obj | null): UiBundle {
+export function encodeUiBundle(runsDoc: Obj, sweepDoc: Obj | null): UiBundle {
   const catalog = internTable<UiBundle['runs']['catalog'][number]>();
   const { runs, ...runsMeta } = runsDoc as { runs: Obj[] } & Obj;
   const items: EncRun[] = (runs ?? []).map((r) => {
@@ -191,7 +230,6 @@ export function encodeUiBundle(runsDoc: Obj, sweepDoc: Obj | null, quickDoc: Obj
     counter_keys: COUNTER_KEYS,
     runs: { meta: runsMeta, catalog: catalog.rows, items },
     sweep: encodeSweep(sweepDoc),
-    sweep_quick: encodeSweep(quickDoc),
   };
 }
 
@@ -201,7 +239,6 @@ export function encodeUiBundle(runsDoc: Obj, sweepDoc: Obj | null, quickDoc: Obj
 export function buildFullDataset(parts: {
   runs: unknown;
   sweep: unknown;
-  sweep_quick: unknown;
   sweep_max?: unknown;
   traces: unknown;
   changelog: unknown;
@@ -210,7 +247,6 @@ export function buildFullDataset(parts: {
     schema_version: 1,
     runs: parts.runs,
     sweep: parts.sweep,
-    sweep_quick: parts.sweep_quick,
     ...('sweep_max' in parts ? { sweep_max: parts.sweep_max } : {}),
     traces: parts.traces,
     changelog: parts.changelog,

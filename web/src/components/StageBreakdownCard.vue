@@ -41,18 +41,11 @@ const digitsPresent = computed(() => {
 });
 const anchors = computed(() => {
   const ds = digitsPresent.value;
-  if (props.source === 'warm' && props.sweep?.mode === 'quick') {
-    const qa = props.sweep.anchor_digits ?? [];
-    return [...new Set((qa.length ? qa : ds).filter((d) => ds.includes(d)))].sort((a, b) => a - b);
-  }
   const pref = [39, 45, 48].filter((d) => ds.includes(d));
   return pref.length === 3 ? pref : ds.slice(-3);
 });
 const slices = computed<{ id: Slice; label: string }[]>(() => [
-  {
-    id: 'all',
-    label: props.source === 'warm' && props.sweep?.mode === 'quick' ? 'All anchors' : 'All digits',
-  },
+  { id: 'all', label: 'All digits' },
   ...anchors.value.map((d) => ({ id: d as Slice, label: d + 'd' })),
 ]);
 const slice = computed<Slice>(() =>

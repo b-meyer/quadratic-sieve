@@ -1,6 +1,6 @@
 // Types + decoder for the slim, columnar UI bundle (`qsp-ui-bundle.json`).
 //
-// The bundle is built from metrics/{runs,sweep,sweep-quick}.json by `uiBundleEncode.ts` (run via
+// The bundle is built from metrics/{runs,sweep,sweep-max}.json by `uiBundleEncode.ts` (run via
 // web/scripts/build-data-bundles.mjs). It keeps only the fields the dashboard reads and stores each
 // language's vectors as parallel arrays, with the shared test-vector metadata in a catalog. The
 // decoder below rebuilds the exact `MetricsDoc` / `SweepDoc` shapes the views consume.
@@ -14,7 +14,7 @@ export const UI_BUNDLE_FORMAT = 'qsp-ui-bundle';
 /**
  * Bump when the encoded layout changes; the client keys its localStorage entry on this.
  */
-export const UI_BUNDLE_SCHEMA = 1;
+export const UI_BUNDLE_SCHEMA = 2;
 
 /**
  * One value per row, `null` standing in for an absent entry (see `abs`).
@@ -79,14 +79,12 @@ export interface UiBundle {
     items: EncRun[];
   };
   sweep: EncSweep | null;
-  sweep_quick: EncSweep | null;
   sweep_max?: MaxDoc;
 }
 
 export interface DecodedBundle {
   doc: MetricsDoc;
   sweep: SweepDoc;
-  quickSweep: SweepDoc;
   maxSweep: MaxDoc | null;
 }
 
@@ -102,6 +100,9 @@ export const SWEEP_FIELDS = [
   'reason',
   'elapsed_ms',
   'wall_ms',
+  'cpu_ms',
+  'cpu_util',
+  'peak_rss_mb',
   'stage_ms',
   'counters',
 ] as const;
@@ -112,6 +113,15 @@ export const SPARSE_FIELDS: readonly string[] = ['error', 'reason'];
 /**
  * Fields stored as key-ordered tuples (see `stage_keys` / `counter_keys`).
  */
+/**
+ * Key order of a repeated-run statistic tuple (`Spread`): a shorter tuple means the trailing keys
+ * are absent.
+ */
+export const STAT_KEYS = ['median', 'stdev', 'ci95_low', 'ci95_high', 'ci95_half', 'n'] as const;
+/**
+ * Per-bucket statistics stored in this order inside a bucket tuple: [digits, ...stats].
+ */
+export const BUCKET_STATS = ['elapsed_ms', 'wall_ms', 'cpu_ms', 'cpu_util', 'peak_rss_mb'] as const;
 export const STAGE_FIELD = 'stage_ms';
 export const COUNTER_FIELD = 'counters';
 
@@ -152,6 +162,15 @@ function decodeLang(
   return out;
 }
 
+function decodeBucket(t: unknown[]): Obj {
+  const o: Obj = { digits: t[0] };
+  BUCKET_STATS.forEach((k, i) => {
+    const stat = t[i + 1];
+    if (stat != null) o[k] = fromTuple(STAT_KEYS as unknown as string[], stat);
+  });
+  return o;
+}
+
 function decodeSweep(enc: EncSweep | null, b: UiBundle): SweepDoc {
   if (!enc) return { schema_version: 1, languages: {} };
   const languages: Obj = {};
@@ -165,7 +184,12 @@ function decodeSweep(enc: EncSweep | null, b: UiBundle): SweepDoc {
       },
       b,
     );
-    languages[name] = { ...lang.meta, vectors };
+    const { buckets, ...meta } = lang.meta;
+    languages[name] = {
+      ...meta,
+      vectors,
+      ...(Array.isArray(buckets) ? { buckets: buckets.map(decodeBucket) } : {}),
+    };
   }
   return { ...enc.meta, languages } as unknown as SweepDoc;
 }
@@ -196,7 +220,6 @@ export function decodeUiBundle(b: UiBundle): DecodedBundle {
   return {
     doc: { ...b.runs.meta, runs } as unknown as MetricsDoc,
     sweep: decodeSweep(b.sweep, b),
-    quickSweep: decodeSweep(b.sweep_quick, b),
     maxSweep: b.sweep_max ?? null,
   };
 }

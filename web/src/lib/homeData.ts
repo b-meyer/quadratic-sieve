@@ -16,11 +16,6 @@ export const homeRuns: Run[] = decoded.doc.runs ?? [];
 export const homeSweep: SweepDoc | null = decoded.sweep ?? null;
 
 /**
- * Quick bench warm sweep, compiled in at build time.
- */
-export const homeQuickSweep: SweepDoc | null = decoded.quickSweep ?? null;
-
-/**
  * Max test: highest digit count per language family, compiled in at build time.
  */
 export const homeMaxSweep: MaxDoc | null = decoded.maxSweep;

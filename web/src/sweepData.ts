@@ -5,6 +5,7 @@ import type {
   Counters,
   LangSummary,
   Run,
+  Spread,
   StageMs,
   Status,
   SweepDoc,
@@ -26,6 +27,11 @@ export interface Sample {
   wall: number;
   stage: StageMs | null;
   counters: Counters | null;
+  /**
+   * Schema v2 sweeps: CPU time (ms) and peak resident memory (MB) of the vector's process.
+   */
+  cpu?: number;
+  rss?: number;
 }
 
 export interface Bucket {
@@ -49,7 +55,7 @@ export interface Bucket {
  */
 export function describeTiers(tiers: Tier[] | undefined): string {
   if (!tiers?.length) return '';
-  // Single-digit tiers (Quick bench anchors) with the same shape collapse: "12, 18, 24d ×3".
+  // Single-digit tiers with the same shape collapse: "12, 18, 24d ×3".
   const parts: string[] = [];
   for (let i = 0; i < tiers.length; i++) {
     const t = tiers[i];
@@ -116,6 +122,8 @@ function warmSamples(l: SweepLang | undefined): Sample[] {
       wall: v.wall_ms!,
       stage: v.stage_ms ?? null,
       counters: v.counters ?? null,
+      ...(v.cpu_ms != null ? { cpu: v.cpu_ms } : {}),
+      ...(v.peak_rss_mb != null ? { rss: v.peak_rss_mb } : {}),
     }));
 }
 
@@ -175,6 +183,8 @@ function averageSamples(members: Sample[][]): Sample[] {
       wall: mean((s) => s.wall),
       stage,
       counters,
+      ...(group.every((s) => s.cpu != null) ? { cpu: mean((s) => s.cpu!) } : {}),
+      ...(group.every((s) => s.rss != null) ? { rss: mean((s) => s.rss!) } : {}),
     });
   }
   return out.sort((a, b) => a.digits - b.digits);
@@ -251,6 +261,31 @@ export function bucketize(samples: Sample[], metric: Metric, tiers?: Tier[]): Bu
         raw: g.length,
       };
     });
+}
+
+/**
+ * Recorded per-digit statistics of one sweep language (schema v2: 95% CI over repeated runs, CPU,
+ * memory), keyed by digit count. Empty for v1 files and for Avg-view keys.
+ */
+export function recordedBuckets(
+  sweep: SweepDoc | null,
+  lang: string,
+  metric: Metric,
+): Map<number, Spread> {
+  const out = new Map<number, Spread>();
+  for (const b of sweep?.languages[lang]?.buckets ?? []) {
+    const st = metric === 'inner' ? b.elapsed_ms : b.wall_ms;
+    if (st && st.ci95_low != null && st.ci95_high != null) out.set(b.digits, st);
+  }
+  return out;
+}
+
+/**
+ * The median of a sample field over the samples that have it (null when none do).
+ */
+export function medianOf(samples: Sample[], f: (s: Sample) => number | undefined): number | null {
+  const vs = samples.map(f).filter((v): v is number => v != null && Number.isFinite(v));
+  return vs.length ? median(vs) : null;
 }
 
 /**
@@ -340,6 +375,8 @@ export function sweepAsRun(sweep: SweepDoc): Run {
         error: v.error ?? null,
         stage_ms: v.stage_ms ?? null,
         counters: v.counters ?? null,
+        cpu_ms: v.cpu_ms ?? null,
+        peak_rss_mb: v.peak_rss_mb ?? null,
       }));
     const ok = vectors.filter((v) => v.status === 'PASS').length;
     languages[name] = {

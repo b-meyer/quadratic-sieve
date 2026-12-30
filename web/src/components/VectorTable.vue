@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { fmtMem } from '../lib/maxData';
 import type { Run, SweepDoc } from '../metrics';
 import { COUNTER_KEYS, fmtMs, fmtRatio } from '../metrics';
 import { langLabel } from '../runtimes';
@@ -18,7 +19,7 @@ const props = defineProps<{
 const source = ref<'conf' | 'sweep'>(
   props.initialSource === 'sweep' && props.sweep ? 'sweep' : 'conf',
 );
-// Follow the page-level Full sweep / Quick bench / Conformance switch.
+// Follow the page-level Full sweep / Conformance switch.
 watch(
   () => props.initialSource,
   (v) => {
@@ -173,7 +174,7 @@ function arrow(k: SortKey) {
             :disabled="!sweep"
             @click="source = 'sweep'"
           >
-            {{ sweep?.mode === 'quick' ? 'Quick bench' : 'Full sweep' }}
+            Full sweep
           </button>
         </div>
         <input v-model="search" type="search" placeholder="Search id / N…" class="w-180" />
@@ -279,11 +280,25 @@ function arrow(k: SortKey) {
                       fmtMs(r.cells[l].inner_ms) +
                       ' · wall ' +
                       fmtMs(r.cells[l].wall_ms) +
+                      (r.cells[l].cpu_ms != null ? ' · CPU ' + fmtMs(r.cells[l].cpu_ms) : '') +
+                      (r.cells[l].peak_rss_mb != null
+                        ? ' · memory ' + fmtMem(r.cells[l].peak_rss_mb)
+                        : '') +
                       (r.cells[l].factors ? ' · ' + r.cells[l].factors!.join(' × ') : '')
                     : ''
                 "
               >
                 {{ fmtMs(r.cells[l].inner_ms) }}
+                <div
+                  v-if="r.cells[l].cpu_ms != null || r.cells[l].peak_rss_mb != null"
+                  class="text-11 text-faint"
+                >
+                  <template v-if="r.cells[l].cpu_ms != null"
+                    >CPU {{ fmtMs(r.cells[l].cpu_ms) }}</template
+                  ><template v-if="r.cells[l].peak_rss_mb != null">
+                    · {{ fmtMem(r.cells[l].peak_rss_mb) }}</template
+                  >
+                </div>
               </td>
             </template>
             <td

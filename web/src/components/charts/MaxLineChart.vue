@@ -4,7 +4,7 @@ import { linearScale, logScale, logTicks, polyline } from '../../chart';
 import type { MaxDoc, MaxLanguage, MaxSize } from '../../lib/maxData';
 import { fmtMem } from '../../lib/maxData';
 import { colorFor, langLabel } from '../../runtimes';
-import { fmtAuto } from '../../units';
+import { fmtAuto, fmtCi, fmtPct } from '../../units';
 
 const props = defineProps<{
   doc: MaxDoc;
@@ -134,6 +134,16 @@ function onPoint(e: MouseEvent, l: MaxLanguage, s: MaxSize) {
           fmtAuto(s.elapsed_ms.max) +
           ')'
         : 'no inner time recorded',
+      ...(s.elapsed_ms?.ci95_low != null && s.elapsed_ms.ci95_high != null
+        ? ['95% CI of mean ' + fmtCi(s.elapsed_ms.ci95_low, s.elapsed_ms.ci95_high)]
+        : []),
+      ...(s.cpu_ms
+        ? [
+            'CPU time ' +
+              fmtAuto(s.cpu_ms.median) +
+              (s.cpu_util ? ' · utilisation ' + fmtPct(s.cpu_util.median) : ''),
+          ]
+        : []),
       'peak memory ' + fmtMem(s.peak_rss_mb),
       s.solved + '/' + s.total + ' solved',
       ...(!s.passed ? ['failure: ' + s.failures.join(', ')] : []),

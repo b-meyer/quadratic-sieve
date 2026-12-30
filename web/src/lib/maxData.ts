@@ -1,6 +1,21 @@
 // Compact Max test data for the Home dashboard (metrics/sweep-max.json).
 
+import type { SweepEnvironment } from '../metrics';
+
 type Obj = Record<string, unknown>;
+
+/**
+ * Median with range and, from repeated runs (schema v2), spread and the 95% CI of the mean.
+ */
+export interface MaxStat {
+  median: number;
+  min?: number;
+  max?: number;
+  stdev?: number;
+  ci95_low?: number;
+  ci95_high?: number;
+  ci95_half?: number;
+}
 
 export interface MaxSize {
   digits: number;
@@ -11,11 +26,21 @@ export interface MaxSize {
   /**
    * Median, minimum and maximum inner time over the solved vectors.
    */
-  elapsed_ms: { median: number; min: number; max: number } | null;
+  elapsed_ms: MaxStat | null;
   /**
    * Highest peak resident memory over every vector recorded at this size.
    */
   peak_rss_mb: number | null;
+  /**
+   * Schema v2: CPU time (user + system) and utilisation (cpu_ms / wall_ms), median over the
+   * vectors.
+   */
+  cpu_ms?: MaxStat | null;
+  cpu_util?: MaxStat | null;
+  /**
+   * Schema v2: peak memory as a statistic over the vectors (`peak_rss_mb` stays the maximum).
+   */
+  rss?: MaxStat | null;
 }
 
 export interface MaxLanguage {
@@ -43,6 +68,40 @@ export interface MaxDoc {
   per_digit: number;
   failure_reasons: Record<string, string>;
   languages: MaxLanguage[];
+  environment?: SweepEnvironment;
+}
+
+const STAT_KEYS = ['median', 'min', 'max', 'stdev', 'ci95_low', 'ci95_high', 'ci95_half'];
+
+/**
+ * A recorded statistic object reduced to the numeric fields the dashboard reads; null when absent.
+ */
+function projectStat(v: unknown): MaxStat | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Obj;
+  if (typeof o.median !== 'number') return null;
+  const out: Obj = {};
+  for (const k of STAT_KEYS) if (typeof o[k] === 'number') out[k] = o[k];
+  return out as unknown as MaxStat;
+}
+
+function pickEnv(env: Obj): SweepEnvironment {
+  const out: Obj = {};
+  for (const k of [
+    'cpu_model',
+    'cpu_cores',
+    'ram_mb',
+    'kernel',
+    'os',
+    'arch',
+    'git_commit',
+    'recorded_at',
+    'load_avg_start',
+    'load_avg_end',
+    'runtimes',
+  ])
+    if (k in env) out[k] = env[k];
+  return out;
 }
 
 /**
@@ -61,6 +120,9 @@ export function projectMax(doc: Obj | null | undefined): MaxDoc | null {
     ceiling_digits: doc.ceiling_digits as number,
     per_digit: doc.per_digit as number,
     failure_reasons: (doc.failure_reasons ?? {}) as Record<string, string>,
+    ...(doc.environment && typeof doc.environment === 'object'
+      ? { environment: pickEnv(doc.environment as Obj) }
+      : {}),
     languages: languages
       .filter(([, l]) => l.threading == null || l.threading === 'st')
       .map(([key, l]) => {
@@ -82,7 +144,7 @@ export function projectMax(doc: Obj | null | undefined): MaxDoc | null {
           runtime_args: settings.args ?? [],
           sizes: ((l.sizes ?? []) as Obj[])
             .map((s): MaxSize => {
-              const e = s.elapsed_ms as MaxSize['elapsed_ms'] | undefined;
+              const e = projectStat(s.elapsed_ms);
               const mem = ((s.vectors ?? []) as Obj[])
                 .map((v) => v.peak_rss_mb)
                 .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
@@ -92,8 +154,11 @@ export function projectMax(doc: Obj | null | undefined): MaxDoc | null {
                 solved: s.solved as number,
                 total: s.total as number,
                 failures: (s.failures ?? []) as string[],
-                elapsed_ms: e ? { median: e.median, min: e.min, max: e.max } : null,
+                elapsed_ms: e,
                 peak_rss_mb: mem.length ? Math.max(...mem) : null,
+                cpu_ms: projectStat(s.cpu_ms),
+                cpu_util: projectStat(s.cpu_util),
+                rss: projectStat(s.peak_rss_mb),
               };
             })
             .sort((a, b) => a.digits - b.digits),

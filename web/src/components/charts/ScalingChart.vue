@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { linearScale, logScale, logTicks, niceTicks, polyline } from '../../chart';
+import { fmtMem } from '../../lib/maxData';
 import type { Run, SweepDoc } from '../../metrics';
 import { fmtMs, langColors } from '../../metrics';
 import { langLabel } from '../../runtimes';
@@ -11,9 +12,11 @@ import {
   describeTiers,
   geomean,
   lnShape,
+  medianOf,
+  recordedBuckets,
   samplesFor,
 } from '../../sweepData';
-import { fmtTimeTick, timeUnit } from '../../units';
+import { fmtCi, fmtPct, fmtTimeTick, timeUnit } from '../../units';
 
 const props = defineProps<{
   run: Run | null;
@@ -48,6 +51,32 @@ const series = computed(() =>
     shown.value.map((l) => [l, bucketize(data.value[l], props.metric, tiers.value)]),
   ),
 );
+
+/**
+ * Recorded 95% CI per digit bucket (schema v2 sweeps), keyed by language.
+ */
+const intervals = computed(() =>
+  Object.fromEntries(
+    shown.value.map((l) => [
+      l,
+      recordedBuckets(props.source === 'warm' ? props.sweep : null, l, props.metric),
+    ]),
+  ),
+);
+const hasCi = computed(() => shown.value.some((l) => intervals.value[l].size > 0));
+
+/**
+ * The plotted CI bar of one bucket: x and clamped y pixel ends, or null without a recorded CI.
+ */
+function ciBar(l: string, digits: number): { x: number; y1: number; y2: number } | null {
+  const st = intervals.value[l].get(digits);
+  if (!st) return null;
+  return {
+    x: x.value(digits),
+    y1: y.value(Math.max(st.ci95_high!, yLo.value)),
+    y2: y.value(Math.max(st.ci95_low!, yLo.value)),
+  };
+}
 
 // Warm sweep: the digit bucket where a language first exceeded the per-vector timeout (null for cold / no cutoff).
 const timeoutS = computed(() => props.sweep?.timeout_s ?? 20);
@@ -257,12 +286,6 @@ const yTicks = computed(() => {
 });
 const xTicks = computed(() => {
   const [lo, hi] = digitsDomain.value;
-  // Quick bench: tick exactly the sparse anchor digits (every-other-digit ticks would miss odd anchors such as 39d).
-  const anchors =
-    props.source === 'warm'
-      ? props.sweep?.anchor_digits?.filter((d) => d >= lo && d <= hi)
-      : undefined;
-  if (anchors?.length) return anchors;
   return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).filter(
     (d) => d === lo || d === hi || d % 2 === 0,
   );
@@ -325,8 +348,25 @@ function onEnter(
       `median ${fmtMs(b.med)} · mean ${fmtMs(b.mean)}`,
       `min ${fmtMs(b.min)} · max ${fmtMs(b.max)}${b.min > 0 ? ` (${(b.max / b.min).toFixed(1)}× spread)` : ''}`,
       runs + partial,
+      ...resourceRows(l, b.digits),
     ],
   };
+}
+/**
+ * Schema v2 detail rows of a bucket: 95% CI, CPU time, utilisation and peak memory.
+ */
+function resourceRows(l: string, digits: number): string[] {
+  const out: string[] = [];
+  const st = intervals.value[l]?.get(digits);
+  if (st) out.push(`95% CI of mean ${fmtCi(st.ci95_low, st.ci95_high)}`);
+  const own = (data.value[l] ?? []).filter((s) => s.digits === digits);
+  const cpu = medianOf(own, (s) => s.cpu);
+  const rss = medianOf(own, (s) => s.rss);
+  const wall = medianOf(own, (s) => s.wall);
+  if (cpu != null)
+    out.push(`CPU time ${fmtMs(cpu)}${wall ? ` · utilisation ${fmtPct(cpu / wall)}` : ''}`);
+  if (rss != null) out.push(`peak memory ${fmtMem(rss)}`);
+  return out;
 }
 function onCutoff(e: MouseEvent, c: { lang: string; digits: number; solved: number }) {
   tip.value = {
@@ -389,7 +429,8 @@ watch(
         <div
           class="text-13 text-dim detail:block m-0 hidden overflow-hidden text-ellipsis whitespace-nowrap max-[901px]:whitespace-normal"
         >
-          Median per digit count<template v-if="showBand">, shaded min–max</template> ·
+          Median per digit count<template v-if="showBand">, shaded min–max</template
+          ><template v-if="hasCi">, bars show the 95% CI of the mean</template> ·
           {{
             source === 'warm'
               ? 'warm batch sweep'
@@ -520,6 +561,28 @@ watch(
           stroke-width="1.2"
           @mouseenter="onEnter($event, l, b)"
         />
+        <template v-for="b in series[l]" :key="'ci' + l + b.digits">
+          <g v-if="ciBar(l, b.digits)" :stroke="colors[l]" stroke-width="1.4" opacity="0.75">
+            <line
+              :x1="ciBar(l, b.digits)!.x"
+              :x2="ciBar(l, b.digits)!.x"
+              :y1="ciBar(l, b.digits)!.y1"
+              :y2="ciBar(l, b.digits)!.y2"
+            />
+            <line
+              :x1="ciBar(l, b.digits)!.x - 3"
+              :x2="ciBar(l, b.digits)!.x + 3"
+              :y1="ciBar(l, b.digits)!.y1"
+              :y2="ciBar(l, b.digits)!.y1"
+            />
+            <line
+              :x1="ciBar(l, b.digits)!.x - 3"
+              :x2="ciBar(l, b.digits)!.x + 3"
+              :y1="ciBar(l, b.digits)!.y2"
+              :y2="ciBar(l, b.digits)!.y2"
+            />
+          </g>
+        </template>
       </template>
 
       <!-- Reference curves drawn last so they sit on top of the runtime lines; pointer-events none keeps data-dot hover working. -->
@@ -640,7 +703,7 @@ watch(
       v-if="source === 'warm' && sweep?.tiers"
       class="text-12 text-faint detail:block mt-8 hidden"
     >
-      {{ sweep.anchor_digits?.length ? 'Quick bench anchors' : 'Tiers' }}:
+      Tiers:
       {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)">
         Trimmed buckets drop the single fastest and slowest vector (ranked by inner time) so
         smoothness outliers don't distort the curve.</template

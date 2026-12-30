@@ -12,7 +12,6 @@ export const FULL_DATASET_NAME = 'qsp-dataset-full.json';
 const EMPTY: Record<string, unknown> = {
   runs: { schema_version: 1, runs: [] },
   sweep: { schema_version: 1, languages: {}, vectors: [] },
-  'sweep-quick': { schema_version: 1, languages: {}, vectors: [] },
   'sweep-max': null,
   traces: { schema_version: 1, spec_version: 1, traces: [] },
   changelog: { schema_version: 1, entries: [] },
@@ -21,7 +20,6 @@ const EMPTY: Record<string, unknown> = {
 export interface MetricsParts {
   runs: Record<string, unknown>;
   sweep: Record<string, unknown>;
-  sweepQuick: Record<string, unknown>;
   sweepMax: Record<string, unknown> | null;
   traces: unknown;
   changelog: unknown;
@@ -42,7 +40,6 @@ export function readMetrics(dir: string): MetricsParts {
   return {
     runs: readMetric(dir, 'runs'),
     sweep: readMetric(dir, 'sweep'),
-    sweepQuick: readMetric(dir, 'sweep-quick'),
     sweepMax: readMetric(dir, 'sweep-max'),
     traces: readMetric(dir, 'traces'),
     changelog: readMetric(dir, 'changelog'),
@@ -53,7 +50,7 @@ export function readMetrics(dir: string): MetricsParts {
  * Renders both bundles (minified JSON text) from already-parsed metrics.
  */
 export function renderBundles(parts: MetricsParts): { ui: string; full: string } {
-  const ui = encodeUiBundle(parts.runs, parts.sweep, parts.sweepQuick);
+  const ui = encodeUiBundle(parts.runs, parts.sweep);
   const max = projectMax(parts.sweepMax);
   if (max) ui.sweep_max = max;
   return {
@@ -62,7 +59,6 @@ export function renderBundles(parts: MetricsParts): { ui: string; full: string }
       buildFullDataset({
         runs: parts.runs,
         sweep: parts.sweep,
-        sweep_quick: parts.sweepQuick,
         ...(parts.sweepMax ? { sweep_max: parts.sweepMax } : {}),
         traces: parts.traces,
         changelog: parts.changelog,
