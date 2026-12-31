@@ -90,6 +90,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verify import _cpu_model, _git, _machine_info, _runtime_version, _spec_version, lang_meta, load_languages  # noqa: E402
 import registry  # noqa: E402
+from sweep_schema import compact_sweep, expand_sweep  # noqa: E402
 from verify import check_available, list_targets  # noqa: E402
 
 CORE = Path(__file__).resolve().parent
@@ -246,7 +247,7 @@ def max_selection(langs: dict, full_path: Path = SWEEP_OUT, available: set[str] 
     picks = registry.best_per_family(langs, full_path, available)
     doc = None
     try:
-        doc = json.loads(Path(full_path).read_text())
+        doc = expand_sweep(json.loads(Path(full_path).read_text()))
     except (OSError, ValueError):
         doc = None
     fams = registry.families(registry._langs_of(langs))
@@ -1607,7 +1608,7 @@ def main() -> int:
             ap.error("--resume continues a recorded run; add --record")
         partial_path = SWEEP_OUT.with_suffix(".json.partial")
         try:
-            resume_doc = json.loads(partial_path.read_text())
+            resume_doc = expand_sweep(json.loads(partial_path.read_text()))
         except (OSError, ValueError) as e:
             ap.error(f"--resume needs a readable checkpoint {partial_path.relative_to(ROOT) if partial_path.is_relative_to(ROOT) else partial_path} ({e})")
         if args.seeds and [int(x) for x in args.seeds.split(",") if x.strip()] != [int(x) for x in resume_doc["seeds"]]:
@@ -1628,7 +1629,7 @@ def main() -> int:
 
     if args.merge:
         try:
-            existing = json.loads(out_path.read_text())
+            existing = expand_sweep(json.loads(out_path.read_text()))
         except (OSError, ValueError) as e:
             ap.error(f"--merge needs an existing {(out_path.relative_to(ROOT) if out_path.is_relative_to(ROOT) else out_path)} ({e})")
         if args.seeds or args.seed != "rotate" or args.seed_count is not None:
@@ -1789,7 +1790,7 @@ def main() -> int:
             return
         interim = {n: combine_repeats(n, langs[n], versions[n], runs_by_lang[n], vectors, tiers, planned_repeats=args.repeats) for n in names if runs_by_lang[n]}
         tmp = partial.with_suffix(".partial.tmp")
-        tmp.write_text(json.dumps(build_doc(interim, prior_wall_s + time.perf_counter() - t_start), separators=(",", ":")) + "\n")
+        tmp.write_text(json.dumps(compact_sweep(build_doc(interim, prior_wall_s + time.perf_counter() - t_start)), separators=(",", ":")) + "\n")
         os.replace(tmp, partial)
 
     for r_idx, order in enumerate(orders):
@@ -1824,7 +1825,7 @@ def main() -> int:
     if args.record:
         doc = build_doc(per_lang, total_s)
         tmp = out_path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(doc, separators=(",", ":")) + "\n")
+        tmp.write_text(json.dumps(compact_sweep(doc), separators=(",", ":")) + "\n")
         os.replace(tmp, out_path)
         if partial and partial.exists():
             partial.unlink()

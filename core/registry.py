@@ -343,7 +343,9 @@ def best_per_family(registry, sweep_path=FULL_SWEEP_PATH, available=None) -> lis
     src = Path(sweep_path).name if sweep_path else "sweep.json"
     if sweep_path:
         try:
-            doc = json.loads(Path(sweep_path).read_text())
+            from sweep_schema import expand_sweep  # local: keeps registry import-light
+
+            doc = expand_sweep(json.loads(Path(sweep_path).read_text()))
         except (OSError, ValueError):
             doc = None
     avail = None if available is None else set(available)
