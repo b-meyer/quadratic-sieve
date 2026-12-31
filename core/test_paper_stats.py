@@ -87,6 +87,28 @@ class PaperStats(unittest.TestCase):
                 p.main(args + ["--check"])
             self.assertEqual(error.exception.code, 1)
 
+    def test_curve_trimming_drops_the_same_vectors_in_every_repeat(self):
+        counters = {k: 1 for k in p.COUNTERS}
+        ids = [f"12d-{j}" for j in range(1, 6)]
+        doc = {
+            "schema_version": 3, "repeats": 2, "seeds": [1], "timeout_s": 40,
+            "tiers": [{"from": 12, "to": 12, "per_digit": 5, "trim": 1}],
+            "vectors": [{"id": i, "digits": 12, "counters": dict(counters)} for i in ids],
+            "languages": {},
+        }
+        # Repeat 0 and repeat 1 disagree about which vector is fastest and slowest.
+        times = {0: [1, 5, 6, 7, 20], 1: [9, 5, 6, 7, 8]}
+        runs = [{"repeat": r, "vectors": [
+            {"id": i, "status": "ok", "elapsed_ms": t, "wall_ms": t + 0.1}
+            for i, t in zip(ids, times[r])]} for r in range(2)]
+        doc["languages"][p.REFERENCE] = {"family": "c", "repeats": runs}
+        curve = p.analyze(doc, {}, iterations=0)["curves"]["12"][p.REFERENCE]
+        # Vector medians: 12d-1 5, 12d-2 5, 12d-3 6, 12d-4 7, 12d-5 14 -> trim 12d-1 and 12d-5.
+        self.assertEqual(curve["trimmed_vectors"], ["12d-1", "12d-5"])
+        self.assertEqual(curve["vectors"], 3)
+        self.assertEqual(curve["observations"], 6)
+        self.assertEqual(curve["median_ms"], 6)
+
 
 if __name__ == "__main__":
     unittest.main()

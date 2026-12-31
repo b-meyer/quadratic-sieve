@@ -275,20 +275,25 @@ def analyze(full, maximum, reference=REFERENCE, iterations=1000):
         trim = tier.get("trim", 0)
         curves[str(d)] = {}
         for n in languages:
-            kept, count = [], 0
-            for r in range(planned):
-                rows = [successful[n][i][r]["elapsed_ms"] for i in group if r in successful[n][i]]
-                if rows:
-                    count += 1
-                if trim > 0 and len(rows) > 2 * trim:
-                    rows = sorted(rows)[trim:-trim]
-                kept.extend(rows)
+            # Rank vectors by their median across successful repeats, so the same
+            # vectors are trimmed in every repeat (trimming within the same vector).
+            per_vector = {
+                i: [successful[n][i][r]["elapsed_ms"] for r in range(planned) if r in successful[n][i]]
+                for i in group
+            }
+            per_vector = {i: ts for i, ts in per_vector.items() if ts}
+            order = sorted(per_vector, key=lambda i: (statistics.median(per_vector[i]), i))
+            trimmed = set(order[:trim] + order[len(order) - trim:]) if trim > 0 and len(order) > 2 * trim else set()
+            kept_vectors = [i for i in order if i not in trimmed]
+            kept = [t for i in kept_vectors for t in per_vector[i]]
             curves[str(d)][n] = {
                 "median_ms": statistics.median(kept) if kept else None,
                 "min_ms": min(kept) if kept else None,
                 "max_ms": max(kept) if kept else None,
                 "observations": len(kept),
-                "repeats": count,
+                "vectors": len(kept_vectors),
+                "trimmed_vectors": sorted(trimmed),
+                "repeats": len({r for i in kept_vectors for r in range(planned) if r in successful[n][i]}),
             }
 
     stage_profiles = {}
@@ -646,7 +651,7 @@ def markdown(data):
         "",
         "## Figures",
         "",
-        "The runtime figure plots median inner time by digit, trimming the fastest and slowest observations in each repeat where the recorded tiers require it.",
+        "The runtime figure plots median inner time by digit. Where the recorded tiers trim, the fastest and slowest vectors of each digit are chosen once per target by each vector's median across its successful repeats, and every repeat of those vectors is dropped, so the same vectors are trimmed in every repeat.",
         "",
         "![Runtime by digit count](runtime.svg)",
         "",
