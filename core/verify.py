@@ -200,7 +200,7 @@ def _record_run(tier: str, note, machine, lang_summaries: dict) -> str:
         "languages": lang_summaries,
     })
     tmp = METRICS.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(doc, indent=2) + "\n")
+    tmp.write_text(json.dumps(doc, separators=(",", ":")) + "\n")
     os.replace(tmp, METRICS)  # atomic on POSIX
     return run_id
 
@@ -336,7 +336,7 @@ def main() -> int:
         }
 
     if args.json:
-        Path(args.json).write_text(json.dumps(results, indent=2) + "\n")
+        Path(args.json).write_text(json.dumps(results, separators=(",", ":")) + "\n")
 
     if args.record:
         run_id = _record_run(args.tier, args.note, _machine_info(), lang_summaries)

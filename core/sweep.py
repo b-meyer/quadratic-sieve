@@ -1525,7 +1525,7 @@ def main_max(args, ap) -> int:
         res["chosen_because"] = next((p["reason"] for p in picks if p["family"] == fam_of[name]), None)
         results_out[name] = res
         if partial:
-            partial.write_text(json.dumps(snapshot(time.perf_counter() - t_start), indent=1) + "\n")
+            partial.write_text(json.dumps(snapshot(time.perf_counter() - t_start), separators=(",", ":")) + "\n")
     total_s = time.perf_counter() - t_start
     print("\nsummary (Max test):")
     for n in names:
@@ -1539,7 +1539,7 @@ def main_max(args, ap) -> int:
     if args.record:
         doc = snapshot(total_s)
         tmp = MAX_OUT.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(doc, indent=1) + "\n")
+        tmp.write_text(json.dumps(doc, separators=(",", ":")) + "\n")
         os.replace(tmp, MAX_OUT)
         if partial and partial.exists():
             partial.unlink()
@@ -1714,14 +1714,14 @@ def main() -> int:
     print(f"[full{' merge' if args.merge else ''}] seeds {seeds} ({seed_mode}): {len(vectors)} vectors, {ladder}, "
           f"cutoff {args.timeout:g}s, repeats {args.repeats} (interleaved), warm-up {len(warmup)} vectors, {len(names)} target(s)", flush=True)
 
-    default_ladder = (args.min_digits, args.max_digits, tiers) == (3, 48, DEFAULT_TIERS)
+    default_ladder = (args.min_digits, args.max_digits, tiers) == (3, DEFAULT_MAX_DIGITS, DEFAULT_TIERS)
     if default_ladder and args.record and not args.merge:
         vectors_out.write_text(json.dumps({
             "schema_version": SCHEMA_VERSION, "mode": mode, "seed": seed, "seeds": seeds, "seed_mode": seed_mode, "balance": BALANCE, "tiers": tiers,
             "min_digits": args.min_digits, "max_digits": args.max_digits,
             "description": "N-digit sweep ladder of the latest recorded run (core/sweep.py): balanced semiprimes p*q, distinct odd primes, p < q <= 2p, drawn round-robin across 'seeds'. Replay with 'python3 core/sweep.py --seeds <seeds>'.",
             "vectors": vectors,
-        }, indent=1) + "\n")
+        }, separators=(",", ":")) + "\n")
 
     load_start = _load_avg()
     versions = {n: _runtime_version(langs[n]) for n in names}
@@ -1789,7 +1789,7 @@ def main() -> int:
             return
         interim = {n: combine_repeats(n, langs[n], versions[n], runs_by_lang[n], vectors, tiers, planned_repeats=args.repeats) for n in names if runs_by_lang[n]}
         tmp = partial.with_suffix(".partial.tmp")
-        tmp.write_text(json.dumps(build_doc(interim, prior_wall_s + time.perf_counter() - t_start), indent=1) + "\n")
+        tmp.write_text(json.dumps(build_doc(interim, prior_wall_s + time.perf_counter() - t_start), separators=(",", ":")) + "\n")
         os.replace(tmp, partial)
 
     for r_idx, order in enumerate(orders):
@@ -1824,7 +1824,7 @@ def main() -> int:
     if args.record:
         doc = build_doc(per_lang, total_s)
         tmp = out_path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(doc, indent=1) + "\n")
+        tmp.write_text(json.dumps(doc, separators=(",", ":")) + "\n")
         os.replace(tmp, out_path)
         if partial and partial.exists():
             partial.unlink()
