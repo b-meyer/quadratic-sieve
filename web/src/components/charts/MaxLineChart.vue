@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { linearScale, logScale, logTicks, polyline } from '../../chart';
 import type { MaxDoc, MaxLanguage, MaxSize } from '../../lib/maxData';
-import { chainedReference, fmtMem } from '../../lib/maxData';
+import { chainedReference, fmtMem, maxCounterMap } from '../../lib/maxData';
 import { buildTheory, olsFit } from '../../lib/theory';
 import { colorFor, langLabel } from '../../runtimes';
 import { CI_LABEL } from '../../sweepData';
@@ -108,9 +108,11 @@ const reference = computed(() =>
  * sieve-dominated tail of the reference series and the curve spans the whole Max digit range. Max
  * starts at or above the parameter-table break, so only that branch draws.
  */
+const countersByDigit = computed(() => maxCounterMap(props.doc));
+
 const theory = computed(() =>
   props.kind === 'time'
-    ? buildTheory(reference.value, 0, NaN, xDomain.value[0], xDomain.value[1])
+    ? buildTheory(reference.value, xDomain.value[0], xDomain.value[1], countersByDigit.value)
     : null,
 );
 
@@ -369,9 +371,7 @@ onUnmounted(() => observer?.disconnect());
         </text>
       </g>
       <g v-if="theory" pointer-events="none" :clip-path="'url(#max-plot-clip-' + kind + ')'">
-        <TheoryLine
-          :segments="theory.segments.map((seg) => seg.map((p) => [x(p.digits), y(p.ms)]))"
-        />
+        <TheoryLine :points="theory.curve.map((p) => [x(p.digits), y(p.ms)])" />
         <template v-if="fit">
           <polyline
             :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))"
@@ -393,21 +393,41 @@ onUnmounted(() => observer?.disconnect());
       </g>
     </svg>
 
-    <div v-if="fit" class="text-12 text-dim mt-8 flex items-center gap-6 select-none">
-      <svg width="22" height="8">
-        <line
-          x1="0"
-          x2="22"
-          y1="4"
-          y2="4"
-          stroke="var(--color-accent)"
-          stroke-width="2.8"
-          stroke-dasharray="1.5 4"
-          stroke-linecap="round"
-        />
-      </svg>
-      Best fit {{ fit.from }}–{{ fit.to }}d: L<sub>N</sub>[½, {{ fit.alpha.toFixed(2) }}] (R² =
-      {{ fit.r2.toFixed(3) }}, {{ fit.n }} pts)
+    <div
+      v-if="(detailed && theory) || fit"
+      class="text-12 text-dim mt-8 flex flex-wrap items-center gap-14 select-none"
+    >
+      <span v-if="detailed && theory" class="inline-flex items-center gap-6">
+        <svg width="22" height="8">
+          <line
+            x1="0"
+            x2="22"
+            y1="4"
+            y2="4"
+            stroke="var(--color-fg)"
+            stroke-width="2.4"
+            stroke-dasharray="6 4"
+          />
+        </svg>
+        Theory: Spec v5 cost model T(N) = c · W(N) (R² = {{ theory.r2.toFixed(3) }},
+        {{ theory.n }} sizes)
+      </span>
+      <span v-if="fit" class="inline-flex items-center gap-6">
+        <svg width="22" height="8">
+          <line
+            x1="0"
+            x2="22"
+            y1="4"
+            y2="4"
+            stroke="var(--color-accent)"
+            stroke-width="2.8"
+            stroke-dasharray="1.5 4"
+            stroke-linecap="round"
+          />
+        </svg>
+        Best fit {{ fit.from }}–{{ fit.to }}d: L<sub>N</sub>[½, {{ fit.alpha.toFixed(2) }}] (R² =
+        {{ fit.r2.toFixed(3) }}, {{ fit.n }} pts)
+      </span>
     </div>
 
     <div

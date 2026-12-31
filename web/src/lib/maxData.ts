@@ -1,6 +1,7 @@
 // Compact Max test data for the Home dashboard (metrics/sweep-max.json).
 
 import type { SweepEnvironment } from '../metrics';
+import type { DigitCounters } from './costModel';
 
 type Obj = Record<string, unknown>;
 
@@ -41,6 +42,11 @@ export interface MaxSize {
    * Schema v2: peak memory as a statistic over the vectors (`peak_rss_mb` stays the maximum).
    */
   rss?: MaxStat | null;
+  /**
+   * Median recorded B and fb_size counters across solved vectors at this size (for the cost model).
+   */
+  B?: number | null;
+  fb_size?: number | null;
 }
 
 export interface MaxLanguage {
@@ -145,9 +151,19 @@ export function projectMax(doc: Obj | null | undefined): MaxDoc | null {
           sizes: ((l.sizes ?? []) as Obj[])
             .map((s): MaxSize => {
               const e = projectStat(s.elapsed_ms);
-              const mem = ((s.vectors ?? []) as Obj[])
+              const vecs = (s.vectors ?? []) as Obj[];
+              const mem = vecs
                 .map((v) => v.peak_rss_mb)
                 .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+              const medCounter = (key: 'B' | 'fb_size'): number | null => {
+                const xs = vecs
+                  .map((v) => (v.counters as Obj | null | undefined)?.[key])
+                  .filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+                  .sort((a, b) => a - b);
+                if (!xs.length) return null;
+                const mid = xs.length >> 1;
+                return xs.length % 2 ? xs[mid] : Math.round((xs[mid - 1] + xs[mid]) / 2);
+              };
               return {
                 digits: s.digits as number,
                 passed: Boolean(s.passed),
@@ -159,6 +175,8 @@ export function projectMax(doc: Obj | null | undefined): MaxDoc | null {
                 cpu_ms: projectStat(s.cpu_ms),
                 cpu_util: projectStat(s.cpu_util),
                 rss: projectStat(s.peak_rss_mb),
+                B: medCounter('B'),
+                fb_size: medCounter('fb_size'),
               };
             })
             .sort((a, b) => a.digits - b.digits),
@@ -231,4 +249,19 @@ export function chainedReference(
       break;
     }
   return digits.filter((d) => ref.has(d)).map((d) => ({ digits: d, med: ref.get(d)! }));
+}
+
+/**
+ * Extracts per-digit recorded { B, fbSize } from a MaxDoc (identical across conforming targets).
+ */
+export function maxCounterMap(doc: MaxDoc | null | undefined): Map<number, DigitCounters> {
+  const out = new Map<number, DigitCounters>();
+  if (!doc) return out;
+  for (const l of doc.languages) {
+    for (const s of l.sizes) {
+      if (out.has(s.digits)) continue;
+      if (s.B != null || s.fb_size != null) out.set(s.digits, { B: s.B, fbSize: s.fb_size });
+    }
+  }
+  return out;
 }

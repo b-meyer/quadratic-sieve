@@ -1,13 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import {
-  PARAM_TABLE_MIN_DIGITS,
-  linearScale,
-  logScale,
-  logTicks,
-  niceTicks,
-  polyline,
-} from '../../chart';
+import { linearScale, logScale, logTicks, niceTicks, polyline } from '../../chart';
+import { sweepCounterMap } from '../../lib/costModel';
 import { fmtMem } from '../../lib/maxData';
 import type { RefPoint } from '../../lib/theory';
 import { bestFits, buildTheory } from '../../lib/theory';
@@ -157,24 +151,14 @@ const guardFloorMs = computed(() => {
   return g.length ? geomean(g.map((p) => p.med)) : NaN;
 });
 
-/**
- * Regime 2, SIQS setup floor (5 <= d <= 18): excludes the tiny guard buckets so they don't drag the
- * plateau down. Falls back to the lowest 2 buckets above 4d, then the lowest 2 buckets overall.
- */
-const setupFloorMs = computed(() => {
-  const pts = representative.value;
-  if (!pts.length) return NaN;
-  const mid = pts.filter((p) => p.digits >= 5 && p.digits <= 18);
-  if (mid.length) return geomean(mid.map((p) => p.med));
-  const above = pts.filter((p) => p.digits > 4);
-  return geomean((above.length ? above : pts).slice(0, 2).map((p) => p.med));
-});
+const countersByDigit = computed(() =>
+  props.source === 'warm' ? sweepCounterMap(props.sweep) : undefined,
+);
 
-// Curve 1: piecewise theory (shared with the Max time chart, see lib/theory.ts).
+// Curve 1: continuous Spec v5 cost model T(N) = c * W(N) (shared with Max time chart, see lib/costModel.ts).
 const theory = computed(() => {
-  if (!(setupFloorMs.value > 0)) return null;
   const [lo, hi] = digitsDomain.value;
-  return buildTheory(representative.value, setupFloorMs.value, guardFloorMs.value, lo, hi);
+  return buildTheory(representative.value, lo, hi, countersByDigit.value, guardFloorMs.value);
 });
 
 // Curve 2: empirical best fits, ln(ms) = b0 + alpha * x(d) (OLS), split at the parameter-table break (see lib/theory.ts).
@@ -386,10 +370,10 @@ watch(
         <button
           class="btn"
           :class="{ 'btn-active': showTheory }"
-          title="Piecewise theory: low-N overhead floor, then c · L_N[½, 1] anchored on the sieve-dominated tail of the shown data"
+          title="Spec v5 theoretical cost model T(N) = c · W(N): one scale constant c fitted in log space over all sieve digits"
           @click="showTheory = !showTheory"
         >
-          Theory (piecewise)
+          Theory
         </button>
         <button
           class="btn"
@@ -510,9 +494,7 @@ watch(
       <!-- Reference curves drawn last so they sit on top of the runtime lines; pointer-events none keeps data-dot hover working. -->
       <g pointer-events="none" clip-path="url(#scaling-plot-clip)">
         <template v-if="showTheory && theory">
-          <TheoryLine
-            :segments="theory.segments.map((seg) => seg.map((p) => [x(p.digits), y(p.ms)]))"
-          />
+          <TheoryLine :points="theory.curve.map((p) => [x(p.digits), y(p.ms)])" />
         </template>
         <template v-if="showFit">
           <template v-for="f in fits" :key="'fit' + f.from">
@@ -558,11 +540,15 @@ watch(
         v-if="showTheory && theory"
         class="cursor-default"
         :title="
-          'Representative series: ' +
+          'Spec v5 cost model T(N) = c · W(N) fitted to ' +
           repLabel +
-          (theory.hasGuard ? ' · guard floor ' + fmtMs(theory.guard) : '') +
-          ' · setup floor ' +
-          fmtMs(theory.floor)
+          ' (R² = ' +
+          theory.r2.toFixed(3) +
+          ', ' +
+          theory.n +
+          ' sieve digits' +
+          (theory.hasGuard ? ', guard constant ' + fmtMs(theory.guard) : '') +
+          ')'
         "
         ><svg width="22" height="8">
           <line
@@ -577,13 +563,8 @@ watch(
         </svg>
         <template v-if="hideControls">Theoretical growth curve</template>
         <template v-else
-          >Theory: <template v-if="theory.hasGuard">guards ≤4d → setup floor</template
-          ><template v-else>piecewise floor</template> → L<sub>N</sub>[½, 1] ({{ theory.tailLabel
-          }}<template v-if="theory.knee != null">, knee ~{{ theory.knee.toFixed(0) }}d</template
-          ><template v-else>, no knee in range</template
-          ><template v-if="theory.split"
-            >; re-anchored at {{ PARAM_TABLE_MIN_DIGITS }}d (parameter table)</template
-          >) · {{ repLabel }}</template
+          >Theory: Spec v5 cost model T(N) = c · W(N) (R² = {{ theory.r2.toFixed(3) }},
+          {{ theory.n }} digits) · {{ repLabel }}</template
         ></span
       >
       <span

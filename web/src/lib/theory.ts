@@ -1,5 +1,6 @@
-import { PARAM_TABLE_MIN_DIGITS } from '../chart';
-import { geomean, lnShape } from '../sweepData';
+import { PARAM_TABLE_MIN_DIGITS } from '../chart.ts';
+import type { DigitCounters } from './costModel.ts';
+import { predictWork } from './costModel.ts';
 
 /**
  * One representative point of a series: the digit count and its (median) value.
@@ -10,20 +11,28 @@ export interface RefPoint {
 }
 
 /**
- * The piecewise theoretical scaling curve and the facts the Home legend reports about it.
+ * Single continuous theoretical cost curve T(N) = c * W(N) derived from Spec v5's parameters, plus
+ * the guard-path constant for d <= 4 when guard-only buckets exist.
  */
 export interface Theory {
-  c: number;
-  tailLabel: string;
-  knee: number | null;
   /**
-   * Separate polylines: the curve is never drawn across the parameter-table break.
+   * Single scale constant c (ms per unit work) fitted by OLS in log space over all sieve digits.
    */
-  segments: { digits: number; ms: number }[][];
+  c: number;
+  /**
+   * Log-space R^2 of T(N) = c * W(N) over the fitted sieve digits.
+   */
+  r2: number;
+  /**
+   * Number of sieve-regime digits used to fit c.
+   */
+  n: number;
+  /**
+   * Single continuous curve across the domain (guard constant <= 4d -> c * W(N) for >= 5d).
+   */
+  curve: { digits: number; ms: number }[];
   hasGuard: boolean;
   guard: number;
-  floor: number;
-  split: boolean;
 }
 
 /**
@@ -36,102 +45,62 @@ export function halfSteps(lo: number, hi: number): number[] {
 }
 
 /**
- * Anchors c on the sieve-dominated tail of `pts`.
+ * Builds the continuous Spec v5 theoretical curve T(N) = c * W(N) over [lo, hi].
  *
- * Calibration rule: points >= 28d when at least 2 exist and the data reaches 28d, otherwise the top
- * 3 buckets. For the segment that ends at the 50d break (`nearBreak`), only the 5 highest of
- * those.
- *
- * > = 28d points are used (the buckets nearest the break), so c * L_N follows the data right up to
- * > 49d and the 49d -> 50d step goes up like the measured time; anchoring on all of 28-49d dragged
- * > the 49d value ~24% above the 50d one.
- */
-function anchorC(pts: RefPoint[], nearBreak = false): { c: number; tailLabel: string } {
-  const maxD = pts[pts.length - 1].digits;
-  let tail = pts.filter((p) => p.digits >= 28);
-  let tailLabel = 'tail ≥28d';
-  if (maxD < 28 || tail.length < 2) {
-    tail = pts.slice(-3);
-    tailLabel = 'top ' + tail.length + ' buckets';
-  } else if (nearBreak && tail.length > 5) {
-    tail = tail.slice(-5);
-    tailLabel = 'top 5 buckets before ' + PARAM_TABLE_MIN_DIGITS + 'd';
-  }
-  return { c: geomean(tail.map((p) => p.med / lnShape(p.digits))), tailLabel };
-}
-
-/**
- * Bisects for the digit count in (a, b) where c * L_N crosses `floor`, or null when it doesn't.
- */
-function findKnee(c: number, floor: number, a: number, b: number): number | null {
-  if (!(a < b && c * lnShape(a) < floor && c * lnShape(b) > floor)) return null;
-  for (let i = 0; i < 60; i++) {
-    const m = (a + b) / 2;
-    if (c * lnShape(m) < floor) a = m;
-    else b = m;
-  }
-  return (a + b) / 2;
-}
-
-/**
- * Piecewise theory over the digit domain [lo, hi]:
- *
- * - With guard buckets (d <= 4): flat guard floor -> step up at 5d -> max(floor, c * L_N[1/2, 1]);
- * - Otherwise: max(floor, c * L_N[1/2, 1]);
- * - When the domain spans PARAM_TABLE_MIN_DIGITS (>= 2 points on each side), c is anchored separately
- *   below it (v3 formula) and from it up (parameter table); the two branches are returned as
- *   separate segments, never joined across the break. A domain starting at or above the break is
- *   never split: it is the table-side branch alone, drawn from `lo` with a single anchor, so no
- *   segment or step appears at its left edge. c is anchored on the sieve-dominated tail. Pass
- *   `floor` 0 and `guard` NaN when the series has no overhead floors.
+ * One constant c is fitted by least squares in log space (geometric mean of med / W(d)) across
+ * every point in `pts` where the sieve model applies (d >= 5 and W(d) > 0). The 50d parameter-table
+ * jump emerges directly from W(N) — no separate segments, no per-regime constants, no setup floor.
+ * Guard-only inputs (d <= 4) use the measured guard constant when present.
  */
 export function buildTheory(
   pts: RefPoint[],
-  floor: number,
-  guard: number,
   lo: number,
   hi: number,
+  counters?: ReadonlyMap<number, DigitCounters>,
+  guard = NaN,
 ): Theory | null {
-  if (pts.length < 2 || !(floor >= 0)) return null;
-  const below = pts.filter((p) => p.digits < PARAM_TABLE_MIN_DIGITS);
-  const above = pts.filter((p) => p.digits >= PARAM_TABLE_MIN_DIGITS);
-  const split =
-    below.length >= 2 &&
-    above.length >= 2 &&
-    lo < PARAM_TABLE_MIN_DIGITS &&
-    hi >= PARAM_TABLE_MIN_DIGITS;
-  const lowAnchor = anchorC(split ? below : pts, split);
-  const c = lowAnchor.c;
-  const tailLabel = lowAnchor.tailLabel;
+  const pairs: { digits: number; med: number; work: number }[] = [];
+  for (const p of pts) {
+    if (p.digits <= 4 || !(p.med > 0)) continue;
+    const w = predictWork(p.digits, counters?.get(p.digits)).work;
+    if (w > 0) pairs.push({ digits: p.digits, med: p.med, work: w });
+  }
+  if (pairs.length < 2) return null;
+
+  const logC = pairs.reduce((sum, p) => sum + Math.log(p.med / p.work), 0) / pairs.length;
+  const c = Math.exp(logC);
   if (!(c > 0)) return null;
-  const cHi = split ? anchorC(above).c : c;
-  if (!(cHi > 0)) return null;
+
+  const meanY = pairs.reduce((sum, p) => sum + Math.log(p.med), 0) / pairs.length;
+  let ssRes = 0;
+  let ssTot = 0;
+  for (const p of pairs) {
+    const y = Math.log(p.med);
+    const yHat = logC + Math.log(p.work);
+    ssRes += (y - yHat) ** 2;
+    ssTot += (y - meanY) ** 2;
+  }
+  const r2 = ssTot > 0 ? 1 - ssRes / ssTot : 1;
+
   const hasGuard = guard > 0 && lo <= 4 && hi >= 5;
-  const cAt = (d: number) => (split && d >= PARAM_TABLE_MIN_DIGITS ? cHi : c);
-  const upper = (d: number) => Math.max(floor, cAt(d) * lnShape(d));
-  const from = hasGuard ? 5.5 : lo;
-  const upTo = split ? PARAM_TABLE_MIN_DIGITS - 1 : hi;
-  const first: { digits: number; ms: number }[] = [];
+  const curve: { digits: number; ms: number }[] = [];
+  const dLo = Math.ceil(lo);
+  const dHi = Math.floor(hi);
   if (hasGuard) {
-    first.push({ digits: lo, ms: guard });
-    if (lo < 4) first.push({ digits: 4, ms: guard });
-    first.push({ digits: 5, ms: upper(5) });
+    curve.push({ digits: lo, ms: guard });
+    if (lo < 4) curve.push({ digits: 4, ms: guard });
   }
-  first.push(...halfSteps(from, upTo).map((d) => ({ digits: d, ms: upper(d) })));
-  const segments = [first];
-  if (split) {
-    segments.push(halfSteps(PARAM_TABLE_MIN_DIGITS, hi).map((d) => ({ digits: d, ms: upper(d) })));
+  const startD = hasGuard ? 5 : Math.max(5, dLo);
+  for (let d = startD; d <= dHi; d++) {
+    const w = predictWork(d, counters?.get(d)).work;
+    if (w > 0) curve.push({ digits: d, ms: c * w });
   }
-  // Knee: where c * L_N crosses the floor (bisection), searched from 5d when guard buckets exist.
-  const klo = hasGuard ? Math.max(lo, 5) : lo;
-  const knee =
-    findKnee(c, floor, klo, split ? PARAM_TABLE_MIN_DIGITS - 1 : hi) ??
-    (split ? findKnee(cHi, floor, PARAM_TABLE_MIN_DIGITS, hi) : null);
-  return { c, tailLabel, knee, segments, hasGuard, guard, floor, split };
+  if (curve.length < 2) return null;
+  return { c, r2, n: pairs.length, curve, hasGuard, guard };
 }
 
 /**
- * One OLS fit ln(ms) = b0 + alpha * sqrt(ln N * ln ln N), drawn only over the digit range it was
+ * One OLS fit ln(y) = b0 + alpha * sqrt(ln N * ln ln N), drawn only over the digit range it was
  * fitted on.
  */
 export interface FitSegment {
