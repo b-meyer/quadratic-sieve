@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { splitSegments } from '../../lib/chartSeries';
+import { bestFits } from '../../lib/theory';
 import type { SweepDoc, SweepLang } from '../../metrics';
 import { avgFamily, colorFor, familyMembers, isAvgKey, langLabel } from '../../runtimes';
+import { geomean } from '../../sweepData';
 import { median } from '../../sweepData';
 import { fmtAuto, fmtPct } from '../../units';
 import DigitsLineChart from './DigitsLineChart.vue';
-import type { LineSeries } from './DigitsLineChart.vue';
+import type { FitOverlay, LineSeries } from './DigitsLineChart.vue';
 
 const props = defineProps<{
   sweep: SweepDoc | null;
@@ -34,6 +36,7 @@ const METRICS: { key: Key; label: string; title: string }[] = [
 ];
 const metric = ref<Key>('rss_mb');
 const scalePick = ref<'log' | 'linear' | null>(null);
+const showFit = ref(true);
 watch(metric, () => (scalePick.value = null));
 
 function fmtValue(k: Key, v: number): string {
@@ -122,6 +125,22 @@ const series = computed<LineSeries[]>(() =>
   })),
 );
 
+const canFit = computed(() => scale.value === 'log' && metric.value !== 'cpu_util');
+const repSeries = computed(() => {
+  if (!canFit.value) return [];
+  const by = new Map<number, number[]>();
+  for (const r of table.value)
+    for (const [digits, v] of r.vals)
+      if (v > 0) (by.get(digits) ?? by.set(digits, []).get(digits)!).push(v);
+  return [...by.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([digits, vs]) => ({ digits, med: geomean(vs) }));
+});
+const fits = computed(() => (canFit.value && showFit.value ? bestFits(repSeries.value) : []));
+const fitOverlays = computed<FitOverlay[]>(() =>
+  fits.value.map((f) => ({ key: 'fit-' + f.from, curve: f.curve })),
+);
+
 function tipFor(d: number) {
   const rows = table.value
     .filter((r) => r.vals.has(d))
@@ -147,16 +166,27 @@ function tipFor(d: number) {
         </div>
       </div>
       <div class="flex-auto"></div>
-      <div class="seg">
+      <div class="flex flex-wrap items-center gap-8">
         <button
-          v-for="s in ['log', 'linear'] as const"
-          :key="s"
+          v-if="canFit"
           class="btn"
-          :class="{ 'btn-active': scale === s }"
-          @click="scalePick = s"
+          :class="{ 'btn-active': showFit }"
+          title="Empirical best fit L_N[½, α] on the geomean of shown runtimes, split at 50d"
+          @click="showFit = !showFit"
         >
-          {{ s === 'log' ? 'Log' : 'Linear' }}
+          Best fit
         </button>
+        <div class="seg">
+          <button
+            v-for="s in ['log', 'linear'] as const"
+            :key="s"
+            class="btn"
+            :class="{ 'btn-active': scale === s }"
+            @click="scalePick = s"
+          >
+            {{ s === 'log' ? 'Log' : 'Linear' }}
+          </button>
+        </div>
       </div>
     </div>
     <div class="mb-10 flex flex-wrap gap-6">
@@ -178,6 +208,7 @@ function tipFor(d: number) {
       :fmt-tick="(v: number) => fmtValue(metric, v)"
       :y-label="METRICS.find((m) => m.key === metric)!.label + (scale === 'log' ? ' (log)' : '')"
       :tip-for="tipFor"
+      :fit-overlays="fitOverlays"
       show-break
     />
     <div
@@ -187,6 +218,25 @@ function tipFor(d: number) {
         ><span class="inline-block size-9 rounded-full" :style="{ background: s.color }"></span
         >{{ s.label }}</span
       >
+      <span v-if="fits.length" class="cursor-default">
+        <svg width="22" height="8">
+          <line
+            x1="0"
+            x2="22"
+            y1="4"
+            y2="4"
+            stroke="var(--color-accent)"
+            stroke-width="2.4"
+            stroke-dasharray="1.5 4"
+            stroke-linecap="round"
+          />
+        </svg>
+        Best fit (geomean):
+        <template v-for="(f, i) in fits" :key="f.from"
+          ><template v-if="i"> · </template>{{ f.from }}–{{ f.to }}d α =
+          {{ f.alpha.toFixed(2) }} (R² = {{ f.r2.toFixed(2) }})</template
+        >
+      </span>
     </div>
     <p v-if="scale === 'log'" class="text-12 text-faint m-0 mt-8">
       Log scale hides zero values; switch to Linear to see them.

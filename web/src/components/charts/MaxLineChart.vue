@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { linearScale, logScale, logTicks, polyline } from '../../chart';
 import type { MaxDoc, MaxLanguage, MaxSize } from '../../lib/maxData';
 import { chainedReference, fmtMem, maxCounterMap } from '../../lib/maxData';
@@ -19,7 +19,13 @@ const props = defineProps<{
   detailed?: boolean;
 }>();
 
-const showFit = ref(false);
+const showFit = ref(Boolean(props.detailed));
+watch(
+  () => props.detailed,
+  (det) => {
+    showFit.value = Boolean(det);
+  },
+);
 
 const root = ref<HTMLElement | null>(null);
 const W = ref(860);
@@ -95,11 +101,9 @@ const y = computed(() => logScale(yLo.value, yHi.value, M.t + plotH, M.t));
  * maximum do not make it dip.
  */
 const reference = computed(() =>
-  props.kind === 'time'
-    ? chainedReference(
-        series.value.map((s) => s.points.map((p) => ({ digits: p.size.digits, v: p.v }))),
-      )
-    : [],
+  chainedReference(
+    series.value.map((s) => s.points.map((p) => ({ digits: p.size.digits, v: p.v }))),
+  ),
 );
 
 /**
@@ -221,7 +225,7 @@ onUnmounted(() => observer?.disconnect());
     <h3 class="text-16 mb-2">
       {{ kind === 'time' ? 'Time vs digits of N' : 'Peak memory vs digits of N' }}
     </h3>
-    <div v-if="detailed && kind === 'time'" class="mb-8 flex flex-wrap items-center gap-8">
+    <div v-if="detailed" class="mb-8 flex flex-wrap items-center gap-8">
       <button
         class="btn"
         :class="{ 'btn-active': showFit }"
@@ -370,8 +374,8 @@ onUnmounted(() => observer?.disconnect());
           ✕
         </text>
       </g>
-      <g v-if="theory" pointer-events="none" :clip-path="'url(#max-plot-clip-' + kind + ')'">
-        <TheoryLine :points="theory.curve.map((p) => [x(p.digits), y(p.ms)])" />
+      <g v-if="theory || fit" pointer-events="none" :clip-path="'url(#max-plot-clip-' + kind + ')'">
+        <TheoryLine v-if="theory" :points="theory.curve.map((p) => [x(p.digits), y(p.ms)])" />
         <template v-if="fit">
           <polyline
             :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))"

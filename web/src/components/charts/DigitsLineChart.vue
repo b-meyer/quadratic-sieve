@@ -14,6 +14,12 @@ export interface LineSeries {
   segments: { digits: number; v: number; lo?: number; hi?: number }[][];
 }
 
+export interface FitOverlay {
+  key: string;
+  color?: string;
+  curve: { digits: number; ms: number }[];
+}
+
 export interface HoverInfo {
   title: string;
   rows: string[];
@@ -37,6 +43,10 @@ const props = defineProps<{
    * Draw a subtle dashed rule at the parameter-table break (50d).
    */
   showBreak?: boolean;
+  /**
+   * Empirical best-fit overlays (drawn dotted over a panel halo, no labels on lines).
+   */
+  fitOverlays?: FitOverlay[];
 }>();
 
 const W = 860,
@@ -277,6 +287,29 @@ function onCol(e: MouseEvent, d: number) {
           </template>
         </template>
       </template>
+
+      <g v-if="fitOverlays?.length" pointer-events="none">
+        <template v-for="f in fitOverlays" :key="f.key">
+          <polyline
+            v-if="f.curve.length >= 2"
+            :points="polyline(f.curve.map((p) => [x(p.digits), y(p.ms)]))"
+            fill="none"
+            stroke="var(--color-panel)"
+            stroke-width="4.6"
+            stroke-linecap="round"
+            opacity="0.88"
+          />
+          <polyline
+            v-if="f.curve.length >= 2"
+            :points="polyline(f.curve.map((p) => [x(p.digits), y(p.ms)]))"
+            fill="none"
+            :stroke="f.color ?? 'var(--color-accent)'"
+            stroke-width="2.4"
+            stroke-dasharray="1.5 4"
+            stroke-linecap="round"
+          />
+        </template>
+      </g>
 
       <rect
         v-for="d in digitsAll"

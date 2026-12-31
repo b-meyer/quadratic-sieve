@@ -309,15 +309,18 @@ const ylabel = computed(() =>
       ? `wall ${timeUnit.value} (round trip)`
       : `wall ${timeUnit.value} (process)`,
 );
-// Leaving Detailed mode on Home: snap back to the simple preset.
+// Switching Simple <-> Detailed on Home: Simple snaps to clean preset (fit off); Detailed enables Best fit by default.
 watch(
   () => props.hideControls,
   (hidden) => {
-    if (!hidden) return;
-    yMode.value = 'log';
-    showTheory.value = true;
-    showBand.value = false;
-    showFit.value = false;
+    if (hidden) {
+      yMode.value = 'log';
+      showTheory.value = true;
+      showBand.value = false;
+      showFit.value = false;
+    } else {
+      showFit.value = true;
+    }
   },
 );
 </script>
