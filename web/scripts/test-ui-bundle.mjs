@@ -8,9 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { dickmanRho, predictWork, specParams, sweepCounterMap } from '../src/lib/costModel.ts';
-import { maxCounterMap } from '../src/lib/maxData.ts';
 import { expandSweep, isCompactSweep } from '../src/lib/sweepSchema.ts';
-import { buildTheory } from '../src/lib/theory.ts';
 import { decodeUiBundle } from '../src/lib/uiBundle.ts';
 import { buildBundles, readMetrics, renderBundles } from './data-bundles.ts';
 
@@ -391,15 +389,6 @@ if (maxRaw && Object.keys(maxRaw.languages ?? {}).length) {
     assert.equal(d.sizes.length, sizes.length);
     for (const [j, s] of sizes.entries()) {
       const mem = s.vectors.map((v) => v.peak_rss_mb).filter((v) => typeof v === 'number');
-      const medC = (key) => {
-        const xs = s.vectors
-          .map((v) => v.counters?.[key])
-          .filter((v) => typeof v === 'number')
-          .sort((a, b) => a - b);
-        if (!xs.length) return null;
-        const mid = xs.length >> 1;
-        return xs.length % 2 ? xs[mid] : Math.round((xs[mid - 1] + xs[mid]) / 2);
-      };
       assert.deepStrictEqual(
         d.sizes[j],
         {
@@ -416,8 +405,6 @@ if (maxRaw && Object.keys(maxRaw.languages ?? {}).length) {
             s.peak_rss_mb && typeof s.peak_rss_mb === 'object'
               ? pick(s.peak_rss_mb, MAX_STAT)
               : null,
-          B: medC('B'),
-          fb_size: medC('fb_size'),
         },
         k + ' ' + s.digits + 'd',
       );
@@ -599,7 +586,7 @@ console.info(`ok: ${raw.runs.runs.length} runs, ${vectors} run vectors verified`
     'TS and Python expansions agree',
   );
 }
-// Spec v5 theoretical cost model unit tests (Dickman rho, parameter cross-check, single-c fit).
+// Spec v5 theoretical cost model unit tests (Dickman rho, parameter cross-check).
 {
   const wantRho = [
     [2, 0.3068528],
@@ -628,27 +615,19 @@ console.info(`ok: ${raw.runs.runs.length} runs, ${vectors} run vectors verified`
     assert.equal(specParams(v.digits, lnN).B, v.counters.B, `vector ${v.id} B matches Spec v5`);
   }
   if (decoded.maxSweep) {
-    const maxCounters = maxCounterMap(decoded.maxSweep);
-    for (const [d, c] of maxCounters) {
-      assert.equal(specParams(d).B, c.B, `Max ${d}d B matches Spec v5 table`);
-    }
+    // Max has no projected counters in the UI bundle; check the recorded raw counters.
+    for (const l of Object.values(maxRaw.languages))
+      for (const s of l.sizes)
+        for (const v of s.vectors ?? [])
+          if (v.counters?.B > 0)
+            assert.equal(
+              specParams(s.digits).B,
+              v.counters.B,
+              `Max ${s.digits}d B matches Spec v5 table`,
+            );
   }
   // 49d -> 50d jump emerges from W(N) without separate constants.
   const w49 = predictWork(49, fullCounters.get(49)).work;
   const w50 = predictWork(50, fullCounters.get(50)).work;
   assert.ok(w50 > w49 * 1.5, `49d->50d work steps up (${(w50 / w49).toFixed(2)}x)`);
-
-  // Single-constant buildTheory fit on C Full sweep has high R^2 and a single continuous curve.
-  const cPts = [...fullCounters.keys()]
-    .sort((a, b) => a - b)
-    .map((d) => {
-      const xs = decoded.sweep.languages['c-gcc14-native'].vectors
-        .filter((v) => v.status === 'ok' && v.digits === d)
-        .map((v) => v.elapsed_ms);
-      return xs.length ? { digits: d, med: med(xs) } : null;
-    })
-    .filter(Boolean);
-  const th = buildTheory(cPts, 3, 55, fullCounters, cPts[0].med);
-  assert.ok(th && th.r2 > 0.9, `single-c model R^2 > 0.90 (got ${th?.r2?.toFixed(4)})`);
-  assert.ok(th.curve.length >= 50, 'continuous curve spans all digits');
 }

@@ -666,12 +666,7 @@ watch(
         </div>
         <div v-if="source === 'max' && maxSweep" id="max-charts" class="mt-12 min-w-0">
           <div class="flex flex-col gap-24">
-            <MaxLineChart
-              :doc="maxSweep"
-              :langs="maxLangs"
-              kind="time"
-              :detailed="detailed.active"
-            />
+            <MaxLineChart :doc="maxSweep" :langs="maxLangs" kind="time" />
             <MaxLineChart :doc="maxSweep" :langs="maxLangs" kind="memory" />
           </div>
           <div

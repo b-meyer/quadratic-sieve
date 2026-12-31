@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { splitSegments } from '../../lib/chartSeries';
-import { bestFits } from '../../lib/theory';
 import type { SweepDoc, WorkPoint } from '../../metrics';
 import { langLabel } from '../../runtimes';
 import DigitsLineChart from './DigitsLineChart.vue';
-import type { FitOverlay, LineSeries } from './DigitsLineChart.vue';
+import type { LineSeries } from './DigitsLineChart.vue';
 
 const props = defineProps<{
   sweep: SweepDoc | null;
 }>();
 
-const showFit = ref(true);
 const work = computed(() => props.sweep?.work_summary ?? null);
 
 // deps_tried is shown in the tooltip only (it is near-constant and would just clutter the plot).
@@ -46,21 +44,6 @@ function tipFor(d: number) {
   };
 }
 
-const counterFits = computed(() => {
-  if (!showFit.value || !work.value) return [];
-  return PLOTTED.map((c) => {
-    const pts = work
-      .value!.digits.map((row) => ({ digits: row.digits, med: row[c.key] }))
-      .filter((p) => p.med > 0);
-    return { ...c, segs: bestFits(pts) };
-  }).filter((c) => c.segs.length > 0);
-});
-const fitOverlays = computed<FitOverlay[]>(() =>
-  counterFits.value.flatMap((c) =>
-    c.segs.map((f) => ({ key: c.key + '-' + f.from, color: c.color, curve: f.curve })),
-  ),
-);
-
 const totals = computed(() => {
   const t = work.value?.targets ?? [];
   return {
@@ -75,23 +58,12 @@ const totals = computed(() => {
 
 <template>
   <div v-if="work">
-    <div class="mb-10 flex flex-wrap items-center gap-12">
-      <div>
-        <div class="text-16 mb-2 font-semibold">Algorithmic work per digit count</div>
-        <div class="text-13 text-dim m-0">
-          Median counter value per digit count · log scale · plotted once because every conforming
-          runtime records identical counters
-        </div>
+    <div class="mb-10">
+      <div class="text-16 mb-2 font-semibold">Algorithmic work per digit count</div>
+      <div class="text-13 text-dim m-0">
+        Median counter value per digit count · log scale · plotted once because every conforming
+        runtime records identical counters
       </div>
-      <div class="flex-auto"></div>
-      <button
-        class="btn"
-        :class="{ 'btn-active': showFit }"
-        title="Empirical best fit L_N[½, α] per counter, split at 50d"
-        @click="showFit = !showFit"
-      >
-        Best fit
-      </button>
     </div>
     <DigitsLineChart
       :series="series"
@@ -99,7 +71,6 @@ const totals = computed(() => {
       :fmt-tick="(v: number) => v.toLocaleString('en-US')"
       y-label="counter value (log)"
       :tip-for="tipFor"
-      :fit-overlays="fitOverlays"
       show-break
     />
     <div
@@ -109,31 +80,6 @@ const totals = computed(() => {
         ><span class="inline-block size-9 rounded-full" :style="{ background: s.color }"></span
         >{{ s.label }}</span
       >
-    </div>
-    <div
-      v-if="counterFits.length"
-      class="text-12 text-dim mt-6 flex flex-wrap gap-x-14 gap-y-4 font-mono"
-    >
-      <span v-for="c in counterFits" :key="'fit-' + c.key" class="inline-flex items-center gap-6">
-        <svg width="16" height="8">
-          <line
-            x1="0"
-            x2="16"
-            y1="4"
-            y2="4"
-            :stroke="c.color"
-            stroke-width="2.2"
-            stroke-dasharray="1.5 3.5"
-            stroke-linecap="round"
-          />
-        </svg>
-        {{ c.label }}:
-        <template v-for="(f, i) in c.segs" :key="f.from"
-          ><template v-if="i"> / </template>{{ f.from }}–{{ f.to }}d α={{
-            f.alpha.toFixed(2)
-          }}</template
-        >
-      </span>
     </div>
     <p class="text-12 text-faint m-0 mt-8">
       Lines are not joined across 49d → 50d: Spec v5 switches to the msieve/YAFU parameter table at

@@ -1,31 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { linearScale, logScale, logTicks, polyline } from '../../chart';
 import type { MaxDoc, MaxLanguage, MaxSize } from '../../lib/maxData';
-import { chainedReference, fmtMem, maxCounterMap } from '../../lib/maxData';
-import { buildTheory, olsFit } from '../../lib/theory';
+import { fmtMem } from '../../lib/maxData';
 import { colorFor, langLabel } from '../../runtimes';
 import { CI_LABEL } from '../../sweepData';
 import { fmtAuto, fmtCi, fmtPct } from '../../units';
-import TheoryLine from './TheoryLine.vue';
 
 const props = defineProps<{
   doc: MaxDoc;
   langs: MaxLanguage[];
   kind: 'time' | 'memory';
-  /**
-   * Detailed mode: shows the Best fit toggle (time chart only); off by default.
-   */
-  detailed?: boolean;
 }>();
-
-const showFit = ref(Boolean(props.detailed));
-watch(
-  () => props.detailed,
-  (det) => {
-    showFit.value = Boolean(det);
-  },
-);
 
 const root = ref<HTMLElement | null>(null);
 const W = ref(860);
@@ -94,37 +80,6 @@ const yHi = computed(() => {
   return vals.length ? Math.max(...vals) * 1.6 : 10;
 });
 const y = computed(() => logScale(yLo.value, yHi.value, M.t + plotH, M.t));
-
-/**
- * Reference series of the time chart: per-language series chained by the median step ratios of the
- * languages present at both sizes (see chainedReference), so slower languages ending at their
- * maximum do not make it dip.
- */
-const reference = computed(() =>
-  chainedReference(
-    series.value.map((s) => s.points.map((p) => ({ digits: p.size.digits, v: p.v }))),
-  ),
-);
-
-/**
- * Theoretical time curve, time chart only. Memory has no principled theory curve in this codebase
- * (L_N[1/2, 1] models sieve work, not peak RSS), so the memory chart stays bare. c is fitted on the
- * sieve-dominated tail of the reference series and the curve spans the whole Max digit range. Max
- * starts at or above the parameter-table break, so only that branch draws.
- */
-const countersByDigit = computed(() => maxCounterMap(props.doc));
-
-const theory = computed(() =>
-  props.kind === 'time'
-    ? buildTheory(reference.value, xDomain.value[0], xDomain.value[1], countersByDigit.value)
-    : null,
-);
-
-/**
- * Best fit (Detailed only): OLS of ln(time) on sqrt(ln N * ln ln N) over the reference series,
- * drawn only over the fitted range.
- */
-const fit = computed(() => (props.detailed && showFit.value ? olsFit(reference.value) : null));
 
 const yTicks = computed(() => {
   const all = logTicks(yLo.value / 10, yHi.value * 10)
@@ -225,16 +180,6 @@ onUnmounted(() => observer?.disconnect());
     <h3 class="text-16 mb-2">
       {{ kind === 'time' ? 'Time vs digits of N' : 'Peak memory vs digits of N' }}
     </h3>
-    <div v-if="detailed" class="mb-8 flex flex-wrap items-center gap-8">
-      <button
-        class="btn"
-        :class="{ 'btn-active': showFit }"
-        title="Empirical best fit L_N[½, α]: OLS regression of ln(time) on √(ln N · ln ln N) over the Max range"
-        @click="showFit = !showFit"
-      >
-        Best fit
-      </button>
-    </div>
     <p class="text-13 text-dim m-0 mb-10">
       {{
         kind === 'time'
@@ -299,11 +244,6 @@ onUnmounted(() => observer?.disconnect());
           {{ doc.timeout_s }} s limit
         </text>
       </g>
-      <defs v-if="theory">
-        <clipPath :id="'max-plot-clip-' + kind">
-          <rect :x="M.l" :y="M.t" :width="plotW" :height="plotH" />
-        </clipPath>
-      </defs>
       <g v-for="s in series" :key="s.lang.key">
         <polyline
           :points="polyline(s.points.map((p) => [x(p.size.digits), y(Math.max(p.v, yLo))]))"
@@ -374,65 +314,7 @@ onUnmounted(() => observer?.disconnect());
           ✕
         </text>
       </g>
-      <g v-if="theory || fit" pointer-events="none" :clip-path="'url(#max-plot-clip-' + kind + ')'">
-        <TheoryLine v-if="theory" :points="theory.curve.map((p) => [x(p.digits), y(p.ms)])" />
-        <template v-if="fit">
-          <polyline
-            :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))"
-            fill="none"
-            stroke="var(--color-panel)"
-            stroke-width="5.2"
-            stroke-linecap="round"
-            opacity="0.9"
-          />
-          <polyline
-            :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))"
-            fill="none"
-            stroke="var(--color-accent)"
-            stroke-width="2.8"
-            stroke-dasharray="1.5 4"
-            stroke-linecap="round"
-          />
-        </template>
-      </g>
     </svg>
-
-    <div
-      v-if="(detailed && theory) || fit"
-      class="text-12 text-dim mt-8 flex flex-wrap items-center gap-14 select-none"
-    >
-      <span v-if="detailed && theory" class="inline-flex items-center gap-6">
-        <svg width="22" height="8">
-          <line
-            x1="0"
-            x2="22"
-            y1="4"
-            y2="4"
-            stroke="var(--color-fg)"
-            stroke-width="2.4"
-            stroke-dasharray="6 4"
-          />
-        </svg>
-        Theory: Spec v5 cost model T(N) = c · W(N) (R² = {{ theory.r2.toFixed(3) }},
-        {{ theory.n }} sizes)
-      </span>
-      <span v-if="fit" class="inline-flex items-center gap-6">
-        <svg width="22" height="8">
-          <line
-            x1="0"
-            x2="22"
-            y1="4"
-            y2="4"
-            stroke="var(--color-accent)"
-            stroke-width="2.8"
-            stroke-dasharray="1.5 4"
-            stroke-linecap="round"
-          />
-        </svg>
-        Best fit {{ fit.from }}–{{ fit.to }}d: L<sub>N</sub>[½, {{ fit.alpha.toFixed(2) }}] (R² =
-        {{ fit.r2.toFixed(3) }}, {{ fit.n }} pts)
-      </span>
-    </div>
 
     <div
       v-if="tip.show"

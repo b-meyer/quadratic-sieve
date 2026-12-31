@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { linearScale, logScale, logTicks, niceTicks, polyline } from '../../chart';
-import { sweepCounterMap } from '../../lib/costModel';
 import { fmtMem } from '../../lib/maxData';
-import type { RefPoint } from '../../lib/theory';
-import { bestFits, buildTheory } from '../../lib/theory';
 import type { Run, SweepDoc } from '../../metrics';
 import { fmtMs, langColors } from '../../metrics';
 import { langLabel } from '../../runtimes';
@@ -14,7 +11,6 @@ import {
   activeLangs,
   bucketize,
   describeTiers,
-  geomean,
   medianOf,
   recordedBuckets,
   reducedRepeats,
@@ -23,7 +19,6 @@ import {
   timeoutFor,
 } from '../../sweepData';
 import { fmtCi, fmtPct, fmtTimeTick, timeUnit } from '../../units';
-import TheoryLine from './TheoryLine.vue';
 
 const props = defineProps<{
   run: Run | null;
@@ -32,8 +27,8 @@ const props = defineProps<{
   source: Source;
   metric: Metric;
   /**
-   * Hide the Log/Linear, Min–max band, Theory and Best fit controls and lock them to the simple
-   * preset: Log scale, Theory on, Min–max band off, Best fit off (Home, non-Detailed mode).
+   * Hide the Log/Linear and Min–max band controls and lock them to the simple preset: Log scale,
+   * Min–max band off (Home, non-Detailed mode).
    */
   hideControls?: boolean;
 }>();
@@ -46,8 +41,6 @@ const plotH = H - M.t - M.b;
 
 const yMode = ref<'log' | 'linear'>('log');
 const showBand = ref(false);
-const showTheory = ref(true);
-const showFit = ref(!props.hideControls);
 const colors = computed(() => langColors(props.langs));
 
 const data = computed(() => samplesFor(props.source, props.langs, props.run, props.sweep));
@@ -121,48 +114,6 @@ const range = computed(() => {
   if (cutoffs.value.length) hi = Math.max(hi, timeoutS.value * 1000);
   return Number.isFinite(lo) ? { lo, hi } : { lo: 0.001, hi: 1 };
 });
-
-/**
- * Representative series of the currently shown data: the single shown series' bucket medians, or,
- * with several series, the per-digit geometric mean of the bucket medians of the shown series that
- * have that digit.
- */
-const representative = computed<RefPoint[]>(() => {
-  const by = new Map<number, number[]>();
-  for (const l of shown.value)
-    for (const b of series.value[l])
-      if (b.med > 0) (by.get(b.digits) ?? by.set(b.digits, []).get(b.digits)!).push(b.med);
-  return [...by.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([digits, v]) => ({ digits, med: geomean(v) }));
-});
-const repLabel = computed(() =>
-  shown.value.length === 1
-    ? langLabel(shown.value[0])
-    : 'geomean of ' + shown.value.length + ' shown series',
-);
-
-/**
- * Regime 1, guard floor (d <= 4): geomean of the representative buckets at <= 4 digits, or NaN when
- * none exist.
- */
-const guardFloorMs = computed(() => {
-  const g = representative.value.filter((p) => p.digits <= 4);
-  return g.length ? geomean(g.map((p) => p.med)) : NaN;
-});
-
-const countersByDigit = computed(() =>
-  props.source === 'warm' ? sweepCounterMap(props.sweep) : undefined,
-);
-
-// Curve 1: continuous Spec v5 cost model T(N) = c * W(N) (shared with Max time chart, see lib/costModel.ts).
-const theory = computed(() => {
-  const [lo, hi] = digitsDomain.value;
-  return buildTheory(representative.value, lo, hi, countersByDigit.value, guardFloorMs.value);
-});
-
-// Curve 2: empirical best fits, ln(ms) = b0 + alpha * x(d) (OLS), split at the parameter-table break (see lib/theory.ts).
-const fits = computed(() => bestFits(representative.value));
 
 const x = computed(() => linearScale(digitsDomain.value[0], digitsDomain.value[1], M.l, W - M.r));
 const yLo = computed(() => (yMode.value === 'log' ? Math.max(range.value.lo / 1.8, 1e-4) : 0));
@@ -309,18 +260,13 @@ const ylabel = computed(() =>
       ? `wall ${timeUnit.value} (round trip)`
       : `wall ${timeUnit.value} (process)`,
 );
-// Switching Simple <-> Detailed on Home: Simple snaps to clean preset (fit off); Detailed enables Best fit by default.
+// Leaving Detailed mode on Home: snap back to the simple preset.
 watch(
   () => props.hideControls,
   (hidden) => {
-    if (hidden) {
-      yMode.value = 'log';
-      showTheory.value = true;
-      showBand.value = false;
-      showFit.value = false;
-    } else {
-      showFit.value = true;
-    }
+    if (!hidden) return;
+    yMode.value = 'log';
+    showBand.value = false;
   },
 );
 </script>
@@ -370,22 +316,6 @@ watch(
         <button class="btn" :class="{ 'btn-active': showBand }" @click="showBand = !showBand">
           Min–max band
         </button>
-        <button
-          class="btn"
-          :class="{ 'btn-active': showTheory }"
-          title="Spec v5 theoretical cost model T(N) = c · W(N): one scale constant c fitted in log space over all sieve digits"
-          @click="showTheory = !showTheory"
-        >
-          Theory
-        </button>
-        <button
-          class="btn"
-          :class="{ 'btn-active': showFit }"
-          title="Empirical best fit L_N[½, α]: OLS regression of ln(time) on √(ln N · ln ln N) over the tail of the shown data"
-          @click="showFit = !showFit"
-        >
-          Best fit
-        </button>
       </div>
     </div>
 
@@ -396,11 +326,6 @@ watch(
       @mousemove="onMove"
       @mouseleave="tip.show = false"
     >
-      <defs>
-        <clipPath id="scaling-plot-clip">
-          <rect :x="M.l" :y="M.t" :width="plotW" :height="plotH" />
-        </clipPath>
-      </defs>
       <g class="stroke-grid stroke-1">
         <line v-for="t in yTicks" :key="'g' + t" :x1="M.l" :x2="W - M.r" :y1="y(t)" :y2="y(t)" />
       </g>
@@ -493,33 +418,6 @@ watch(
           </g>
         </template>
       </template>
-
-      <!-- Reference curves drawn last so they sit on top of the runtime lines; pointer-events none keeps data-dot hover working. -->
-      <g pointer-events="none" clip-path="url(#scaling-plot-clip)">
-        <template v-if="showTheory && theory">
-          <TheoryLine :points="theory.curve.map((p) => [x(p.digits), y(p.ms)])" />
-        </template>
-        <template v-if="showFit">
-          <template v-for="f in fits" :key="'fit' + f.from">
-            <polyline
-              :points="polyline(f.curve.map((p) => [x(p.digits), y(p.ms)]))"
-              fill="none"
-              stroke="var(--color-panel)"
-              stroke-width="5.2"
-              stroke-linecap="round"
-              opacity="0.9"
-            />
-            <polyline
-              :points="polyline(f.curve.map((p) => [x(p.digits), y(p.ms)]))"
-              fill="none"
-              stroke="var(--color-accent)"
-              stroke-width="2.8"
-              stroke-dasharray="1.5 4"
-              stroke-linecap="round"
-            />
-          </template>
-        </template>
-      </g>
     </svg>
     <div v-else class="text-13 text-faint p-24 text-center">
       No {{ source }} timings recorded{{
@@ -538,64 +436,6 @@ watch(
         ><b :style="{ color: colors[c.lang] }">✕</b> {{ langLabel(c.lang) }} ceiling:
         {{ sweep?.languages[c.lang]?.max_digits_solved ?? '?' }}d, timed out at
         {{ c.digits }}d</span
-      >
-      <span
-        v-if="showTheory && theory"
-        class="cursor-default"
-        :title="
-          'Spec v5 cost model T(N) = c · W(N) fitted to ' +
-          repLabel +
-          ' (R² = ' +
-          theory.r2.toFixed(3) +
-          ', ' +
-          theory.n +
-          ' sieve digits' +
-          (theory.hasGuard ? ', guard constant ' + fmtMs(theory.guard) : '') +
-          ')'
-        "
-        ><svg width="22" height="8">
-          <line
-            x1="0"
-            x2="22"
-            y1="4"
-            y2="4"
-            stroke="var(--color-fg)"
-            stroke-width="2.4"
-            stroke-dasharray="6 4"
-          />
-        </svg>
-        <template v-if="hideControls">Theoretical growth curve</template>
-        <template v-else
-          >Theory: Spec v5 cost model T(N) = c · W(N) (R² = {{ theory.r2.toFixed(3) }},
-          {{ theory.n }} digits) · {{ repLabel }}</template
-        ></span
-      >
-      <span
-        v-if="showFit && fits.length"
-        class="cursor-default"
-        :title="
-          'OLS fits of ln(time) = β₀ + α · √(ln N · ln ln N), one per range, on the ' +
-          repLabel +
-          ' representative series'
-        "
-        ><svg width="22" height="8">
-          <line
-            x1="0"
-            x2="22"
-            y1="4"
-            y2="4"
-            stroke="var(--color-accent)"
-            stroke-width="2.8"
-            stroke-dasharray="1.5 4"
-            stroke-linecap="round"
-          />
-        </svg>
-        Best fit<template v-if="!hideControls">
-          <template v-for="(f, i) in fits" :key="'fl' + f.from"
-            >{{ i ? ' ·' : ':' }} {{ f.from }}–{{ f.to }}d L<sub>N</sub>[½,
-            {{ f.alpha.toFixed(2) }}] (R² = {{ f.r2.toFixed(3) }}, {{ f.n }} pts)</template
-          ></template
-        ></span
       >
     </div>
 
