@@ -3,11 +3,9 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { linearScale, logScale, logTicks, polyline } from '../../chart';
 import type { MaxDoc, MaxLanguage, MaxSize } from '../../lib/maxData';
 import { fmtMem } from '../../lib/maxData';
-import { buildTheory } from '../../lib/theory';
 import { colorFor, langLabel } from '../../runtimes';
-import { geomean } from '../../sweepData';
+import { CI_LABEL } from '../../sweepData';
 import { fmtAuto, fmtCi, fmtPct } from '../../units';
-import TheoryLine from './TheoryLine.vue';
 
 const props = defineProps<{
   doc: MaxDoc;
@@ -83,26 +81,6 @@ const yHi = computed(() => {
 });
 const y = computed(() => logScale(yLo.value, yHi.value, M.t + plotH, M.t));
 
-/**
- * Theoretical time curve, time chart only. Memory has no principled theory curve in this codebase
- * (L_N[1/2, 1] models sieve work, not peak RSS), so the memory chart stays bare. Anchored like the
- * Home chart: per-digit geometric mean of the shown languages' median times, c fitted on the
- * sieve-dominated tail. Max starts at or above the parameter-table break, so only that branch
- * draws.
- */
-const theory = computed(() => {
-  if (props.kind !== 'time') return null;
-  const by = new Map<number, number[]>();
-  for (const s of series.value)
-    for (const p of s.points)
-      if (p.v > 0)
-        (by.get(p.size.digits) ?? by.set(p.size.digits, []).get(p.size.digits)!).push(p.v);
-  const pts = [...by.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([digits, v]) => ({ digits, med: geomean(v) }));
-  return buildTheory(pts, 0, NaN, xDomain.value[0], xDomain.value[1]);
-});
-
 const yTicks = computed(() => {
   const all = logTicks(yLo.value / 10, yHi.value * 10)
     .flatMap((d) => [d, d * 2, d * 5])
@@ -158,7 +136,7 @@ function onPoint(e: MouseEvent, l: MaxLanguage, s: MaxSize) {
           ')'
         : 'no inner time recorded',
       ...(s.elapsed_ms?.ci95_low != null && s.elapsed_ms.ci95_high != null
-        ? ['95% CI of mean ' + fmtCi(s.elapsed_ms.ci95_low, s.elapsed_ms.ci95_high)]
+        ? [CI_LABEL + ' ' + fmtCi(s.elapsed_ms.ci95_low, s.elapsed_ms.ci95_high)]
         : []),
       ...(s.cpu_ms
         ? [
@@ -266,11 +244,6 @@ onUnmounted(() => observer?.disconnect());
           {{ doc.timeout_s }} s limit
         </text>
       </g>
-      <defs v-if="theory">
-        <clipPath :id="'max-plot-clip-' + kind">
-          <rect :x="M.l" :y="M.t" :width="plotW" :height="plotH" />
-        </clipPath>
-      </defs>
       <g v-for="s in series" :key="s.lang.key">
         <polyline
           :points="polyline(s.points.map((p) => [x(p.size.digits), y(Math.max(p.v, yLo))]))"
@@ -340,9 +313,6 @@ onUnmounted(() => observer?.disconnect());
         >
           ✕
         </text>
-      </g>
-      <g v-if="theory" pointer-events="none" :clip-path="'url(#max-plot-clip-' + kind + ')'">
-        <TheoryLine :points="theory.curve.map((p) => [x(p.digits), y(p.ms)])" />
       </g>
     </svg>
 

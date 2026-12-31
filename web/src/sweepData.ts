@@ -412,7 +412,7 @@ export interface Divergence {
   lang: string;
   ref: string;
   keys: (keyof Counters)[];
-  values: Partial<Record<keyof Counters, [number, number]>>; // [ref, lang]
+  values: Partial<Record<keyof Counters, [number | undefined, number | undefined]>>; // [ref, lang]
 }
 
 export interface ParityReport {
@@ -424,6 +424,15 @@ interface Counted {
   id: string;
   digits: number | null;
   counters: Counters;
+}
+
+/**
+ * Counters (of all seven, `COUNTER_KEYS`) that differ between two results. A counter absent on
+ * either side (older runs only recorded the first four) is not comparable and never counts as a
+ * difference.
+ */
+export function counterDiffKeys(a: Counters, b: Counters): (keyof Counters)[] {
+  return COUNTER_KEYS.filter((k) => a[k] != null && b[k] != null && a[k] !== b[k]);
 }
 
 /**
@@ -444,7 +453,7 @@ export function parity(byLang: Record<string, Counted[]>, langs: string[]): Pari
       const other = maps[l].get(base.id);
       if (!other) continue;
       comparedHere = true;
-      const keys = COUNTER_KEYS.filter((k) => base.counters[k] !== other.counters[k]);
+      const keys = counterDiffKeys(base.counters, other.counters);
       if (keys.length) {
         const values: Divergence['values'] = {};
         for (const k of keys) values[k] = [base.counters[k], other.counters[k]];
@@ -475,4 +484,39 @@ export function countedFromRun(run: Run | null, langs: string[]): Record<string,
       .filter((v) => (v.status === 'PASS' || v.status === 'XPASS') && v.counters)
       .map((v) => ({ id: v.id, digits: v.digits, counters: v.counters! }));
   return out;
+}
+
+/**
+ * Wording for the recorded 95% CI: it pools the vectors of a digit bucket and their repeats.
+ */
+export const CI_LABEL = '95% CI (vectors × repeats pooled)';
+
+/**
+ * Per-vector timeout (s) of the sweep tier that covers `digits`, falling back to the sweep-wide
+ * `timeout_s`.
+ */
+export function timeoutFor(sweep: SweepDoc | null | undefined, digits: number): number | null {
+  const tier = sweep?.tiers?.find((t) => digits >= t.from && digits <= t.to);
+  return tier?.timeout_s ?? sweep?.timeout_s ?? null;
+}
+
+/**
+ * Repeats actually run for a language's digit bucket when fewer than the sweep's `repeats`, else
+ * null. 1 repeat means no CI was recorded.
+ */
+export function reducedRepeats(
+  sweep: SweepDoc | null | undefined,
+  lang: string,
+  digits: number,
+): number | null {
+  const n =
+    sweep?.languages[lang]?.reduced_repeats?.[digits] ?? sweep?.reduced_repeats?.[lang]?.[digits];
+  return n != null && n < (sweep?.repeats ?? Infinity) ? n : null;
+}
+
+/**
+ * Tooltip line for a reduced-repeat bucket ("1 repeat, no CI").
+ */
+export function reducedRepeatsNote(n: number): string {
+  return `${n} repeat${n === 1 ? '' : 's'}${n < 2 ? ', no CI' : ''}`;
 }

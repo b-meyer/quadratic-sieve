@@ -6,7 +6,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
+import { dickmanRho, predictWork, specParams, sweepCounterMap } from '../src/lib/costModel.ts';
 import { expandSweep, isCompactSweep } from '../src/lib/sweepSchema.ts';
 import { decodeUiBundle } from '../src/lib/uiBundle.ts';
 import { buildBundles, readMetrics, renderBundles } from './data-bundles.ts';
@@ -33,16 +35,39 @@ const decoded = decodeUiBundle(JSON.parse(ui));
  */
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
 
-// Runs: nothing is dropped, so the decoded doc must equal the original exactly (key order aside).
-assert.deepStrictEqual(decoded.doc, raw.runs, 'runs.json round-trips exactly');
-assert.equal(decoded.doc.runs.length, raw.runs.runs.length);
+// Runs: the UI bundle carries only the latest run (the last recorded one), without the
+// history-only timing totals and unused run metadata. Conformance counts and vectors stay.
+const latestRun = raw.runs.runs.at(-1);
+const omit = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+const uiRuns = latestRun
+  ? [
+      {
+        ...omit(latestRun, ['tier', 'note', 'machine']),
+        languages: Object.fromEntries(
+          Object.entries(latestRun.languages).map(([name, l]) => [
+            name,
+            omit(l, ['wall_ms', 'inner_ms']),
+          ]),
+        ),
+      },
+    ]
+  : [];
+assert.ok(
+  isDeepStrictEqual(decoded.doc, { ...raw.runs, runs: uiRuns }),
+  'UI bundle holds exactly the latest run, minus history-only fields',
+);
+assert.equal(decoded.doc.runs.length, uiRuns.length);
+const emptyRuns = decodeUiBundle(
+  JSON.parse(renderBundles({ ...readMetrics(metrics), runs: { ...raw.runs, runs: [] } }).ui),
+);
+assert.deepEqual(emptyRuns.doc.runs, [], 'no recorded runs -> empty UI runs');
 assert.deepEqual(
   decoded.doc.runs.map((r) => r.id),
-  raw.runs.runs.map((r) => r.id),
-  'run ids/order',
+  uiRuns.map((r) => r.id),
+  'only the latest run id',
 );
 let vectors = 0;
-for (const [i, run] of raw.runs.runs.entries()) {
+for (const [i, run] of uiRuns.entries()) {
   assert.deepEqual(Object.keys(decoded.doc.runs[i].languages), Object.keys(run.languages));
   for (const [lang, l] of Object.entries(run.languages)) {
     const d = decoded.doc.runs[i].languages[lang];
@@ -83,6 +108,7 @@ const SWEEP_TOP = [
   'machine',
   'anchor_digits',
   'tiers',
+  'reduced_repeats',
   'timeout_s',
   'min_digits',
   'max_digits',
@@ -101,6 +127,17 @@ const SWEEP_LANG = [
   'version',
   'max_digits_solved',
   'cutoff_digits',
+  'reduced_repeats',
+];
+const RESOURCE = ['rss_mb', 'minflt', 'majflt', 'nvcsw', 'nivcsw'];
+const COUNTERS = [
+  'B',
+  'fb_size',
+  'relations',
+  'deps_tried',
+  'partial_relations',
+  'combined_relations',
+  'polys',
 ];
 const SWEEP_VEC = [
   'id',
@@ -118,6 +155,29 @@ const SWEEP_VEC = [
   'counters',
 ];
 
+const med = (xs) => {
+  const a = [...xs].sort((x, y) => x - y);
+  const m = a.length >> 1;
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+};
+
+/**
+ * Independent per-digit resource medians (columnar) of one raw language.
+ */
+function projectResources(l) {
+  const ok = l.vectors.filter((v) => v.status === 'ok');
+  const digits = [...new Set(ok.map((v) => v.digits))].sort((a, b) => a - b);
+  const res = { digits };
+  for (const k of RESOURCE) {
+    const col = digits.map((d) => {
+      const xs = ok.filter((v) => v.digits === d && typeof v[k] === 'number').map((v) => v[k]);
+      return xs.length ? Number(med(xs).toFixed(3)) : null;
+    });
+    if (col.some((x) => x !== null)) res[k] = col;
+  }
+  return Object.keys(res).length > 1 ? { resources: res } : {};
+}
+
 /**
  * Independent projection of a sweep document onto what the UI reads (v1 and v2).
  */
@@ -130,6 +190,7 @@ function projectSweep(rawDoc) {
         {
           ...pick(l, SWEEP_LANG),
           vectors: l.vectors.map((v) => pick(v, SWEEP_VEC)),
+          ...projectResources(l),
           ...(l.buckets?.some((b) => BUCKET_STATS.some((st) => b[st]?.ci95_low !== undefined))
             ? {
                 buckets: l.buckets.map((b) => ({
@@ -157,9 +218,10 @@ function projectSweep(rawDoc) {
     ),
   };
 }
+const stripAggregates = ({ variant_pairs: _vp, work_summary: _ws, ...rest }) => rest;
 for (const [name, rawDoc, got] of [['sweep', raw.sweep, decoded.sweep]]) {
   const want = projectSweep(rawDoc);
-  assert.deepStrictEqual(got, want, `${name} projection round-trips`);
+  assert.deepStrictEqual(stripAggregates(got), want, `${name} projection round-trips`);
   assert.deepEqual(Object.keys(got.languages), Object.keys(rawDoc.languages), `${name} languages`);
   for (const [k, l] of Object.entries(rawDoc.languages)) {
     assert.deepEqual(
@@ -177,6 +239,130 @@ for (const [name, rawDoc, got] of [['sweep', raw.sweep, decoded.sweep]]) {
   );
 }
 assert.deepEqual(decoded.sweep.tiers, raw.sweep.tiers);
+
+// Schema 3 additions: tier timeouts, reduced repeats, 7 counters, resource medians.
+{
+  assert.equal(decoded.sweep.schema_version, 2);
+  assert.ok(JSON.parse(ui).schema_version === 3, 'UI bundle schema 3');
+  const t = decoded.sweep.tiers.at(-1);
+  assert.equal(t.timeout_s, raw.sweep.tiers.at(-1).timeout_s, 'tier timeout_s kept');
+  assert.equal(t.slow_repeats, raw.sweep.tiers.at(-1).slow_repeats, 'tier slow_repeats kept');
+  assert.deepStrictEqual(decoded.sweep.reduced_repeats, raw.sweep.reduced_repeats);
+  for (const [k, l] of Object.entries(raw.sweep.languages)) {
+    assert.deepStrictEqual(decoded.sweep.languages[k].reduced_repeats, l.reduced_repeats, k);
+    for (const [i, v] of l.vectors.entries())
+      if (v.counters)
+        assert.deepStrictEqual(
+          Object.keys(decoded.sweep.languages[k].vectors[i].counters),
+          COUNTERS,
+          k + ' keeps all 7 counters',
+        );
+    const r = decoded.sweep.languages[k].resources;
+    assert.ok(r && r.digits.length, k + ' has per-digit resources');
+    for (const f of RESOURCE) assert.equal(r[f]?.length, r.digits.length, k + ' ' + f);
+  }
+  // Older runs may carry only the first 4 counters: trailing keys stay absent.
+  const short = structuredClone(raw.runs);
+  const sv = Object.values(short.runs.at(-1).languages)[0].vectors.find((v) => v.counters);
+  if (sv) {
+    sv.counters = Object.fromEntries(COUNTERS.slice(0, 4).map((k) => [k, sv.counters[k] ?? 0]));
+    const back = decodeUiBundle(
+      JSON.parse(renderBundles({ ...readMetrics(metrics), runs: short }).ui),
+    );
+    assert.deepStrictEqual(
+      Object.values(back.doc.runs[0].languages)[0].vectors.find((v) => v.id === sv.id).counters,
+      sv.counters,
+      '4-counter run vectors round-trip',
+    );
+  }
+
+  // variant_pairs: deterministic, sane, derived from the targets present.
+  const pairs = decoded.sweep.variant_pairs;
+  assert.ok(pairs.length >= 10, 'variant pairs derived');
+  assert.deepStrictEqual(JSON.parse(buildBundles(metrics).ui), JSON.parse(ui));
+  const ids = pairs.map((p) => p.id);
+  assert.equal(new Set(ids).size, ids.length, 'unique pair ids');
+  for (const want of [
+    ['c-gcc14-native', 'c-gcc14'],
+    ['c-clang', 'c-gcc14'],
+    ['rust-1.100-native', 'rust-1.100'],
+    ['csharp-net10-aot', 'csharp-net10'],
+    ['go-1.27-pgo', 'go-1.27'],
+    ['go-1.27', 'go-1.22'],
+    ['python-3.13', 'python-3.12'],
+    ['python-pypy3', 'python-3.14'],
+    ['python-numpy', 'python-3.14'],
+    ['js-bun', 'js-node24'],
+    ['js-deno', 'js-node24'],
+  ])
+    assert.ok(
+      pairs.some((p) => p.a === want[0] && p.b === want[1]),
+      'pair ' + want.join(' vs '),
+    );
+  for (const p of pairs) {
+    assert.ok(decoded.sweep.languages[p.a] && decoded.sweep.languages[p.b], p.id);
+    assert.ok(p.points.length > 10, p.id + ' has points');
+    for (const pt of p.points) {
+      assert.ok(pt.median > 0 && pt.n >= 1, p.id);
+      assert.ok(pt.ci95_low <= pt.median + 1e-9 && pt.median <= pt.ci95_high + 1e-9, p.id);
+    }
+  }
+  // Independent check of one pair at one digit (median of per-vector ratios).
+  const p0 = pairs.find((p) => p.id === 'c-gcc14-native__vs__c-gcc14');
+  const pt = p0.points.find((x) => x.digits === 40);
+  const A = raw.sweep.languages['c-gcc14-native'].vectors.filter((v) => v.digits === 40);
+  const B = raw.sweep.languages['c-gcc14'].vectors;
+  const rs = A.map(
+    (v) => med(v.repeats_elapsed_ms) / med(B.find((w) => w.id === v.id).repeats_elapsed_ms),
+  );
+  assert.ok(Math.abs(pt.median / med(rs) - 1) < 1e-5, 'pair median matches independent calc');
+  assert.equal(pt.n, rs.length);
+  assert.ok(
+    p0.points.some((x) => x.n > 1 && x.ci95_high > x.ci95_low),
+    'CI has width',
+  );
+
+  // work_summary: per-digit work and 7-counter agreement over every raw repeat.
+  const ws = decoded.sweep.work_summary;
+  assert.deepStrictEqual(
+    ws.digits.map((d) => d.digits),
+    [...new Set(raw.sweep.vectors.map((v) => v.digits))].sort((a, b) => a - b),
+  );
+  const d55 = ws.digits.find((d) => d.digits === 55);
+  const ref = raw.sweep.languages['c-gcc14'].vectors.filter((v) => v.digits === 55);
+  for (const k of COUNTERS) assert.equal(d55[k], med(ref.map((v) => v.counters[k])), 'work ' + k);
+  assert.deepStrictEqual(
+    ws.targets.map((x) => x.lang),
+    Object.keys(raw.sweep.languages),
+  );
+  for (const x of ws.targets) {
+    const l = raw.sweep.languages[x.lang];
+    const all = l.repeats.flatMap((r) => r.vectors);
+    assert.equal(x.ok_runs, all.filter((v) => v.status === 'ok').length, x.lang + ' ok');
+    assert.equal(x.timeout_runs, all.filter((v) => v.status === 'timeout').length, x.lang);
+    assert.equal(x.ok_runs, x.matched_runs + x.mismatched_runs, x.lang + ' partition');
+    assert.equal(x.mismatched_runs, 0, x.lang + ' 7-counter parity on every ok repeat');
+    assert.deepStrictEqual(x.mismatched_keys, [], x.lang);
+  }
+  assert.ok(
+    ws.targets.some((x) => x.timeout_runs > 0 && x.mismatched_runs === 0),
+    'timeouts stay separate',
+  );
+  // A forged mismatch is reported (on exactly the differing key), not folded into timeouts.
+  const forged = structuredClone(raw.sweep);
+  const fl = forged.languages['c-clang'];
+  const fv = fl.repeats[1].vectors.find((v) => v.status === 'ok' && v.counters.polys > 0);
+  fv.counters.polys += 1;
+  const fws = decodeUiBundle(
+    JSON.parse(renderBundles({ ...readMetrics(metrics), sweep: forged }).ui),
+  ).sweep.work_summary;
+  const ft = fws.targets.find((x) => x.lang === 'c-clang');
+  assert.deepStrictEqual(
+    [ft.mismatched_runs, ft.mismatched_keys, ft.timeout_runs],
+    [1, ['polys'], 0],
+    'mismatch isolated',
+  );
+}
 
 // Max test: every value shown on the Max charts comes from metrics/sweep-max.json.
 const maxRaw = existsSync(join(metrics, 'sweep-max.json')) ? read('sweep-max') : null;
@@ -332,7 +518,11 @@ const v2 = renderBundles({
   sweepMax: maxRaw ? v2Max : null,
 });
 const v2Decoded = decodeUiBundle(JSON.parse(v2.ui));
-assert.deepStrictEqual(v2Decoded.sweep, projectSweep(v2Sweep), 'v2 sweep round-trips');
+assert.deepStrictEqual(
+  stripAggregates(v2Decoded.sweep),
+  projectSweep(v2Sweep),
+  'v2 sweep round-trips',
+);
 assert.ok(
   Object.values(v2Decoded.sweep.languages).every(
     (l) => !l.vectors.some((v) => 'repeats_elapsed_ms' in v),
@@ -376,7 +566,9 @@ const original = ['runs', 'sweep'].map((n) => JSON.stringify(read(n))).join('');
 sizes('runs+sweep (minified originals)', original);
 sizes('qsp-ui-bundle.json', ui);
 sizes('qsp-dataset-full.json', full);
-console.info(`ok: ${raw.runs.runs.length} runs, ${vectors} run vectors verified`);
+console.info(
+  `ok: ${uiRuns.length} latest run (of ${raw.runs.runs.length} recorded), ${vectors} run vectors verified`,
+);
 
 // Schema v3 (compact sweep.json): expansion rebuilds the schema v2 document; v1 / v2 pass through unchanged.
 {
@@ -419,4 +611,49 @@ console.info(`ok: ${raw.runs.runs.length} runs, ${vectors} run vectors verified`
     JSON.stringify(JSON.parse(py.stdout)),
     'TS and Python expansions agree',
   );
+}
+// Spec v5 theoretical cost model unit tests (Dickman rho, parameter cross-check).
+{
+  const wantRho = [
+    [2, 0.3068528],
+    [3, 0.0486084],
+    [4, 0.0049109],
+    [5, 0.0003547],
+  ];
+  for (const [u, want] of wantRho) {
+    const got = dickmanRho(u);
+    assert.ok(Math.abs(got - want) < 1e-6, `rho(${u}) = ${got} vs ${want}`);
+  }
+  // Guard-only inputs return guardOnly with zero sieve work.
+  assert.equal(predictWork(3).guardOnly, true);
+  assert.equal(predictWork(4).work, 0);
+
+  // Spec v5 parameter cross-check: exact B match at every >= 50d digit in Full and Max.
+  const fullCounters = sweepCounterMap(decoded.sweep);
+  for (const [d, c] of fullCounters) {
+    if (d >= 50) assert.equal(specParams(d).B, c.B, `Full ${d}d B matches Spec v5 table`);
+  }
+  // Per-vector B check on Full >= 15d (where adaptive 2x doubling doesn't trigger).
+  for (const v of raw.sweep.languages['c-gcc14'].vectors) {
+    if (v.status !== 'ok' || !v.counters || v.digits < 15) continue;
+    const lnN =
+      Math.log(Number(v.n.slice(0, 15))) + (v.n.length - Math.min(15, v.n.length)) * Math.LN10;
+    assert.equal(specParams(v.digits, lnN).B, v.counters.B, `vector ${v.id} B matches Spec v5`);
+  }
+  if (decoded.maxSweep) {
+    // Max has no projected counters in the UI bundle; check the recorded raw counters.
+    for (const l of Object.values(maxRaw.languages))
+      for (const s of l.sizes)
+        for (const v of s.vectors ?? [])
+          if (v.counters?.B > 0)
+            assert.equal(
+              specParams(s.digits).B,
+              v.counters.B,
+              `Max ${s.digits}d B matches Spec v5 table`,
+            );
+  }
+  // 49d -> 50d jump emerges from W(N) without separate constants.
+  const w49 = predictWork(49, fullCounters.get(49)).work;
+  const w50 = predictWork(50, fullCounters.get(50)).work;
+  assert.ok(w50 > w49 * 1.5, `49d->50d work steps up (${(w50 / w49).toFixed(2)}x)`);
 }

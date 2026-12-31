@@ -173,7 +173,7 @@ export function useMode(name: ModeName) {
  * Registers a hook that runs whenever the mode `name` turns `edge` (`'on'` or `'off'`), for any
  * declared mode. Returns a function that unregisters it, e.g. on unmount. Example: a page resets
  * its filters and views when Detailed mode turns off with `onModeHook('detailed', 'off', reset)`
- * (Home: picked, metric, view and selected run; Variants: an open details drawer).
+ * (Home: picked, metric and view; Variants: an open details drawer).
  */
 export function onModeHook(name: ModeName, edge: ModeEdge, hook: () => void): () => void {
   const key = name + ':' + edge;

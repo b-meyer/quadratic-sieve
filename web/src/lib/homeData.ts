@@ -6,7 +6,7 @@ import type { Run, SweepDoc } from '@/metrics';
 const decoded = decodeUiBundle(bundle);
 
 /**
- * All recorded verification runs, compiled in at build time for the Home page.
+ * Latest recorded verification run, compiled in at build time for the Home page.
  */
 export const homeRuns: Run[] = decoded.doc.runs ?? [];
 

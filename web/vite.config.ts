@@ -14,7 +14,7 @@ const HOME_DATA_VIRTUAL_ID = 'virtual:qsp-home-data';
 const HOME_DATA_RESOLVED_ID = '\0' + HOME_DATA_VIRTUAL_ID;
 
 /**
- * Compiles the slim Home dataset (runs, sweep, sweep-max) into the Home JS chunk via
+ * Compiles the slim Home dataset (latest run, sweep, sweep-max) into the Home JS chunk via
  * `virtual:qsp-home-data`, and serves/emits `/data/qsp-dataset-full.json` for the footer download.
  * No runtime UI bundle JSON is emitted or fetched.
  */

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { fmtMem } from '../lib/maxData';
-import type { Run, SweepDoc } from '../metrics';
+import type { Counters, Run, SweepDoc } from '../metrics';
 import { COUNTER_KEYS, fmtMs, fmtRatio } from '../metrics';
 import { langLabel } from '../runtimes';
-import { sweepAsRun } from '../sweepData';
+import { counterDiffKeys, sweepAsRun } from '../sweepData';
 import type { MergedRow } from '../tableData';
 import { mergeVectors } from '../tableData';
 import { timeUnit } from '../units';
@@ -44,7 +44,11 @@ interface Decorated extends MergedRow {
   parityText: string;
 }
 
-// Speedup = slowest / fastest inner time on the vector; parity compares the four algorithmic counters.
+// Speedup = slowest / fastest inner time on the vector; parity compares all seven counters (older
+// runs only recorded four; counters missing on either side are not compared).
+function counterLine(l: string, c: Counters): string {
+  return `${langLabel(l)}: ${COUNTER_KEYS.map((k) => `${k} ${c[k] ?? '—'}`).join(' · ')}`;
+}
 function decorate(r: MergedRow): Decorated {
   const timed = props.langs
     .filter((l) => r.cells[l].inner_ms != null && r.cells[l].inner_ms! > 0)
@@ -59,15 +63,19 @@ function decorate(r: MergedRow): Decorated {
     const diffs = withC
       .slice(1)
       .flatMap((l) =>
-        COUNTER_KEYS.filter((k) => r.cells[l].counters![k] !== base[k]).map(
+        counterDiffKeys(base, r.cells[l].counters!).map(
           (k) =>
             `${k}: ${base[k]} (${langLabel(withC[0])}) vs ${r.cells[l].counters![k]} (${langLabel(l)})`,
         ),
       );
     parity = diffs.length ? 'diff' : 'match';
-    parityText = diffs.length
-      ? diffs.join('; ')
-      : 'B, |FB|, M and deps identical in every language';
+    const all = withC.map((l) => counterLine(l, r.cells[l].counters!)).join('\n');
+    parityText =
+      (diffs.length
+        ? diffs.join('; ')
+        : `all ${COUNTER_KEYS.length} counters identical in every language (older runs: the four they recorded)`) +
+      '\n' +
+      all;
   }
   return { ...r, lead, ratio, parity, parityText };
 }
@@ -236,7 +244,11 @@ function arrow(k: SortKey) {
             >
               Speedup{{ arrow('ratio') }}
             </th>
-            <th title="B, |FB|, M, deps identical across languages?">Parity</th>
+            <th
+              title="All seven counters (B, fb_size, relations, deps_tried, partial_relations, combined_relations, polys) identical across languages?"
+            >
+              Parity
+            </th>
           </tr>
         </thead>
         <tbody
