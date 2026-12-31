@@ -1714,7 +1714,7 @@ def main() -> int:
     print(f"[full{' merge' if args.merge else ''}] seeds {seeds} ({seed_mode}): {len(vectors)} vectors, {ladder}, "
           f"cutoff {args.timeout:g}s, repeats {args.repeats} (interleaved), warm-up {len(warmup)} vectors, {len(names)} target(s)", flush=True)
 
-    default_ladder = (args.min_digits, args.max_digits, tiers) == (3, 48, DEFAULT_TIERS)
+    default_ladder = (args.min_digits, args.max_digits, tiers) == (3, DEFAULT_MAX_DIGITS, DEFAULT_TIERS)
     if default_ladder and args.record and not args.merge:
         vectors_out.write_text(json.dumps({
             "schema_version": SCHEMA_VERSION, "mode": mode, "seed": seed, "seeds": seeds, "seed_mode": seed_mode, "balance": BALANCE, "tiers": tiers,
