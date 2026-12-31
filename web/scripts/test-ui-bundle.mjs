@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { dickmanRho, predictWork, specParams, sweepCounterMap } from '../src/lib/costModel.ts';
 import { expandSweep, isCompactSweep } from '../src/lib/sweepSchema.ts';
@@ -34,16 +35,39 @@ const decoded = decodeUiBundle(JSON.parse(ui));
  */
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
 
-// Runs: nothing is dropped, so the decoded doc must equal the original exactly (key order aside).
-assert.deepStrictEqual(decoded.doc, raw.runs, 'runs.json round-trips exactly');
-assert.equal(decoded.doc.runs.length, raw.runs.runs.length);
+// Runs: the UI bundle carries only the latest run (the last recorded one), without the
+// history-only timing totals and unused run metadata. Conformance counts and vectors stay.
+const latestRun = raw.runs.runs.at(-1);
+const omit = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+const uiRuns = latestRun
+  ? [
+      {
+        ...omit(latestRun, ['tier', 'note', 'machine']),
+        languages: Object.fromEntries(
+          Object.entries(latestRun.languages).map(([name, l]) => [
+            name,
+            omit(l, ['wall_ms', 'inner_ms']),
+          ]),
+        ),
+      },
+    ]
+  : [];
+assert.ok(
+  isDeepStrictEqual(decoded.doc, { ...raw.runs, runs: uiRuns }),
+  'UI bundle holds exactly the latest run, minus history-only fields',
+);
+assert.equal(decoded.doc.runs.length, uiRuns.length);
+const emptyRuns = decodeUiBundle(
+  JSON.parse(renderBundles({ ...readMetrics(metrics), runs: { ...raw.runs, runs: [] } }).ui),
+);
+assert.deepEqual(emptyRuns.doc.runs, [], 'no recorded runs -> empty UI runs');
 assert.deepEqual(
   decoded.doc.runs.map((r) => r.id),
-  raw.runs.runs.map((r) => r.id),
-  'run ids/order',
+  uiRuns.map((r) => r.id),
+  'only the latest run id',
 );
 let vectors = 0;
-for (const [i, run] of raw.runs.runs.entries()) {
+for (const [i, run] of uiRuns.entries()) {
   assert.deepEqual(Object.keys(decoded.doc.runs[i].languages), Object.keys(run.languages));
   for (const [lang, l] of Object.entries(run.languages)) {
     const d = decoded.doc.runs[i].languages[lang];
@@ -239,7 +263,7 @@ assert.deepEqual(decoded.sweep.tiers, raw.sweep.tiers);
   }
   // Older runs may carry only the first 4 counters: trailing keys stay absent.
   const short = structuredClone(raw.runs);
-  const sv = Object.values(short.runs[0].languages)[0].vectors.find((v) => v.counters);
+  const sv = Object.values(short.runs.at(-1).languages)[0].vectors.find((v) => v.counters);
   if (sv) {
     sv.counters = Object.fromEntries(COUNTERS.slice(0, 4).map((k) => [k, sv.counters[k] ?? 0]));
     const back = decodeUiBundle(
@@ -542,7 +566,9 @@ const original = ['runs', 'sweep'].map((n) => JSON.stringify(read(n))).join('');
 sizes('runs+sweep (minified originals)', original);
 sizes('qsp-ui-bundle.json', ui);
 sizes('qsp-dataset-full.json', full);
-console.info(`ok: ${raw.runs.runs.length} runs, ${vectors} run vectors verified`);
+console.info(
+  `ok: ${uiRuns.length} latest run (of ${raw.runs.runs.length} recorded), ${vectors} run vectors verified`,
+);
 
 // Schema v3 (compact sweep.json): expansion rebuilds the schema v2 document; v1 / v2 pass through unchanged.
 {

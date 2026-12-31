@@ -472,17 +472,24 @@ function encodeSweep(doc: Obj | null | undefined): EncSweep | null {
   };
 }
 
+function omit(o: Obj, keys: string[]): Obj {
+  return Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+}
+
 /**
- * Builds the slim UI bundle from the parsed runs / sweep documents.
+ * Builds the slim UI bundle from the parsed runs / sweep documents. Only the latest run (the last
+ * recorded one) is compiled in; the full download keeps every run.
  */
 export function encodeUiBundle(runsDoc: Obj, sweepDoc: Obj | null): UiBundle {
   const catalog = internTable<UiBundle['runs']['catalog'][number]>();
   const { runs, ...runsMeta } = runsDoc as { runs: Obj[] } & Obj;
-  const items: EncRun[] = (runs ?? []).map((r) => {
-    const { languages, ...meta } = r as { languages: Record<string, Obj> } & Obj;
+  const items: EncRun[] = (runs ?? []).slice(-1).map((r) => {
+    const { languages, ...allMeta } = r as { languages: Record<string, Obj> } & Obj;
+    const meta = omit(allMeta, ['tier', 'note', 'machine']);
     const encLangs: Record<string, EncLang> = {};
     for (const [name, l] of Object.entries(languages ?? {})) {
-      const { vectors, ...lmeta } = l as { vectors: Obj[] } & Obj;
+      const { vectors, ...allLangMeta } = l as { vectors: Obj[] } & Obj;
+      const lmeta = omit(allLangMeta, ['wall_ms', 'inner_ms']);
       for (const v of vectors) {
         const extra = Object.keys(v).filter((k) => !RUN_VECTOR_KEYS.has(k));
         if (extra.length)

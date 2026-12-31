@@ -299,8 +299,11 @@ export interface LangSummary {
   fail: number;
   timeout: number;
   total: number;
-  wall_ms: number;
-  inner_ms: number;
+  /**
+   * Recorded timing totals; omitted from the UI bundle (views read per-vector timings).
+   */
+  wall_ms?: number;
+  inner_ms?: number;
   vectors: VectorResult[];
 }
 
@@ -316,9 +319,12 @@ export interface Run {
   git_commit: string | null;
   git_subject: string | null;
   spec_version: number | null;
-  tier: string;
-  note: string | null;
-  machine: Machine;
+  /**
+   * Recorded metadata below is omitted from the UI bundle; the full download keeps it.
+   */
+  tier?: string;
+  note?: string | null;
+  machine?: Machine;
   languages: Record<string, LangSummary>;
 }
 

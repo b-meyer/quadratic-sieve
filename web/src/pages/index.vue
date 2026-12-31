@@ -2,7 +2,6 @@
 import { useHead } from '@unhead/vue';
 import { computed, nextTick, onUnmounted, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import HistoryChart from '@/components/charts/HistoryChart.vue';
 import MaxLineChart from '@/components/charts/MaxLineChart.vue';
 import MaxSummary from '@/components/charts/MaxSummary.vue';
 import ResourceChart from '@/components/charts/ResourceChart.vue';
@@ -14,7 +13,6 @@ import VariantPairsChart from '@/components/charts/VariantPairsChart.vue';
 import WorkPanel from '@/components/charts/WorkPanel.vue';
 import ConformanceMatrix from '@/components/ConformanceMatrix.vue';
 import LeaderboardChart from '@/components/LeaderboardChart.vue';
-import RunSelector from '@/components/RunSelector.vue';
 import StageBreakdownCard from '@/components/StageBreakdownCard.vue';
 import VectorTable from '@/components/VectorTable.vue';
 import { homeMaxSweep, homeRuns, homeSweep } from '@/lib/homeData';
@@ -48,7 +46,7 @@ const detailed = useMode('detailed');
 const route = useRoute();
 const router = useRouter();
 
-// Benchmark source / timing metric / selected run: only changeable in Detailed mode; the simple
+// Benchmark source / timing metric: only changeable in Detailed mode; the simple
 // preset is Full sweep (falling back to Conformance), inner time, latest run.
 type SourcePick = 'full' | 'cold' | 'max';
 const picked = ref<SourcePick | null>(null);
@@ -59,7 +57,6 @@ const source = computed<SourcePick>(() => {
 });
 const chartSource = computed<Source>(() => (source.value === 'cold' ? 'cold' : 'warm'));
 const metric = ref<Metric>('inner');
-const selectedId = ref<string | null>(null);
 
 useHead({
   title: 'QSP — Quadratic Sieve Portable',
@@ -72,12 +69,10 @@ useHead({
   ],
 });
 
-const latest = computed(() => (runs.length ? runs[runs.length - 1] : null));
-const current = computed(() =>
-  detailed.active && selectedId.value
-    ? (runs.find((r) => r.id === selectedId.value) ?? latest.value)
-    : latest.value,
-);
+/**
+ * Home always shows the latest recorded conformance run.
+ */
+const current = computed(() => (runs.length ? runs[runs.length - 1] : null));
 /**
  * The warm sweep behind the widgets (metrics/sweep.json).
  */
@@ -99,7 +94,7 @@ const hasData = computed(() => allLangs.value.length > 0 && !!kpiSweep.value);
  * ranks by).
  */
 const samples = computed<Record<string, Sample[]>>(() =>
-  kpiSweep.value ? samplesFor('warm', allLangs.value, latest.value, kpiSweep.value) : {},
+  kpiSweep.value ? samplesFor('warm', allLangs.value, current.value, kpiSweep.value) : {},
 );
 
 interface Scored {
@@ -208,7 +203,7 @@ const largest = computed(() => {
 });
 
 const agreement = computed(() => {
-  const run = latest.value;
+  const run = current.value;
   const ls = allLangs.value;
   let perTarget = 0,
     perPass = 0,
@@ -382,12 +377,11 @@ const stopResetHook = onModeHook('detailed', 'off', () => {
   picked.value = null;
   metric.value = 'inner';
   homeView.value = 'best';
-  selectedId.value = null;
   chartTab.value = 'scaling';
 });
 onUnmounted(stopResetHook);
 
-// Links such as /?detailed=1#run-history (Logs "view in Metrics", old #metrics / /diagnostics
+// Links such as /?detailed=1#conformance-matrix (Logs "view in Metrics", old #metrics / /diagnostics
 // links) open Home in Detailed mode.
 // While Home is kept alive it stays mounted on other pages, so only act while Home is shown.
 const onHome = computed(() => route.name === '/');
@@ -742,22 +736,6 @@ watch(
       </section>
 
       <template v-if="current">
-        <!-- Run history -->
-        <section
-          id="run-history"
-          class="rounded-panel border-line bg-panel detail:block hidden scroll-mt-[calc(var(--nav-h,0px)+80px)] border p-20"
-        >
-          <h2 class="text-18 m-0 flex flex-wrap items-center gap-10 font-semibold">Run history</h2>
-          <p class="text-13 text-dim mt-4 mb-12">
-            How each language's speed changed from one recorded run to the next, as the algorithm
-            and its ports were improved. Pick a recorded run to inspect it in the sections below.
-          </p>
-          <div class="flex flex-col gap-14">
-            <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
-            <HistoryChart :runs="runs" :view="view" />
-          </div>
-        </section>
-
         <!-- Conformance matrix -->
         <section
           id="conformance-matrix"
