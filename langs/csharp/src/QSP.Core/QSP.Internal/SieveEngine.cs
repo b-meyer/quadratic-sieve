@@ -2,11 +2,11 @@ using System.Numerics;
 
 namespace QSP.Internal;
 
-/// <summary>Spec v4 deterministic SIQS parameters for a given decimal digit count of N.</summary>
-internal readonly record struct SieveParams(int Bound, int HalfWidth, int LpMultiplier, int RelSurplus);
+/// <summary>Spec v5 deterministic SIQS parameters for N.</summary>
+internal readonly record struct SieveParams(int Bound, int HalfWidth, int LpMultiplier, int RelSurplus, int MaxSieveExtensions = SieveEngine.MaxSieveExtensions);
 
 /// <summary>
-/// Spec v4 SIQS + 1LP sieving engine (core/spec/algorithm.md, spec_version 4):
+/// Spec v5 SIQS + 1LP sieving engine (core/spec/algorithm.md, spec_version 5):
 /// deterministic digit-keyed parameter table (derived from msieve and YAFU), sparse sorted
 /// (fb_index, exp) relation storage, Legendre-filtered factor base with row 0 = -1 (sign),
 /// Contini SIQS centered polynomials Q_poly(x) = A*x^2 + 2*B*x + C over [-M, M] with Gray-code B
@@ -18,6 +18,11 @@ internal readonly record struct SieveParams(int Bound, int HalfWidth, int LpMult
 internal static class SieveEngine
 {
     internal const int MinBound = 30;
+    internal const double BoundFactor = 1.0;
+    // Spec v5 crossover: below 50d use Spec v3 formula + adaptive 2x doubling; at 50d+ use Spec v4 table.
+    // Measured on Full sweep: v4 table is 1.4-2.3x slower at 45-48d (smaller FB needs 3-4x more polys)
+    // while winning decisively at 50d+ (+3 to +8 digits on Max across all 6 families).
+    internal const int TableMinDigits = 50;
     internal const double ExtraSlackBits = 4.0;
     internal const double SlackFactor = 1.1;
     internal const int SieveBudgetShift = 16;
@@ -92,14 +97,37 @@ internal static class SieveEngine
         return new SieveParams(last.Bound, last.HalfWidth, last.LpMult, last.RelSurplus);
     }
 
-    internal static SieveParams GetSieveParams(BigInteger n) => GetSieveParamsForDigits(DecimalDigits(n));
+    /// <summary>Spec v3 stage 1: B = max(30, ceil(BoundFactor * exp(0.5 * sqrt(ln N * ln ln N)))).</summary>
+    private static int V3PrimeBound(double lnN) =>
+        (int)Math.Max(MinBound, Math.Ceiling(BoundFactor * Math.Exp(0.5 * Math.Sqrt(lnN * Math.Log(lnN)))));
 
-    /// <summary>Spec v4 stage 1: factor-base smoothness bound B from the deterministic digit table.</summary>
+    /// <summary>Spec v3 deterministic SIQS sieve half-width M based on N.GetBitLength().</summary>
+    private static int V3SieveHalfWidth(BigInteger n)
+    {
+        long bits = n.GetBitLength();
+        if (bits <= 40) return 2048;
+        if (bits <= 64) return 4096;
+        if (bits <= 96) return 8192;
+        if (bits <= 120) return 16384;
+        if (bits <= 145) return 32768;
+        return 65536;
+    }
+
+    /// <summary>Spec v5 stage 1: v3 formula + adaptive doubling below TableMinDigits (50d), v4 table at 50d+.</summary>
+    internal static SieveParams GetSieveParams(BigInteger n)
+    {
+        int digits = DecimalDigits(n);
+        if (digits < TableMinDigits)
+            return new SieveParams(V3PrimeBound(BigInteger.Log(n)), V3SieveHalfWidth(n), LpMultiplier, RelSurplus, 1);
+        return GetSieveParamsForDigits(digits);
+    }
+
+    /// <summary>Spec v5 stage 1: factor-base smoothness bound B (v3 formula below 50d, v4 table at 50d+).</summary>
     internal static int PrimeBound(BigInteger n) => GetSieveParams(n).Bound;
 
     internal static int MaxBoundDoublings { get; set; } = 10;
 
-    /// <summary>Spec v4 deterministic SIQS sieve half-width M from the digit table (interval [-M, M]).</summary>
+    /// <summary>Spec v5 deterministic SIQS sieve half-width M (v3 bit-length steps below 50d, v4 table at 50d+).</summary>
     internal static int SieveHalfWidth(BigInteger n) => GetSieveParams(n).HalfWidth;
 
     internal static long LpBound(long bound, int multiplier = LpMultiplier) =>
@@ -696,7 +724,7 @@ internal static class SieveEngine
         int threshold = (int)Math.Ceiling((log2QRef - slack) * scale) - extraUnits;
 
         long baseBudget = (1L << SieveBudgetShift) * (fbSize + 16);
-        long maxBudget = baseBudget * MaxSieveExtensions;
+        long maxBudget = baseBudget * param.MaxSieveExtensions;
         long lpLimit = LpBound(bound, lpMultiplier);
         int words = (fbSize + 63) >> 6;
         var basis = new Gf2Basis(fbSize);

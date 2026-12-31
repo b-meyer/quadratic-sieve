@@ -330,10 +330,26 @@ size_t decimal_digits(const BigUint *n) {
     return len;
 }
 
+static uint64_t v3_prime_bound(const BigUint *n) {
+    double ln_n = biguint_ln(n);
+    uint64_t b = (uint64_t)ceil(BOUND_FACTOR * exp(0.5 * sqrt(ln_n * log(ln_n))));
+    return b < MIN_BOUND ? MIN_BOUND : b;
+}
+
+static size_t v3_sieve_half_width(const BigUint *n) {
+    size_t bits = bu_bitlen(n);
+    if (bits <= 40) return 2048;
+    if (bits <= 64) return 4096;
+    if (bits <= 96) return 8192;
+    if (bits <= 120) return 16384;
+    if (bits <= 145) return 32768;
+    return 65536;
+}
+
 SieveParams sieve_params_for_digits(size_t digits) {
     if (digits <= PARAM_TABLE[0].digits) {
         ParamRow r = PARAM_TABLE[0];
-        return (SieveParams){ r.bound, r.half_width, r.lp_multiplier, r.rel_surplus };
+        return (SieveParams){ r.bound, r.half_width, r.lp_multiplier, r.rel_surplus, MAX_SIEVE_EXTENSIONS };
     }
     ParamRow last = PARAM_TABLE[PARAM_TABLE_LEN - 1];
     if (digits >= last.digits) {
@@ -341,7 +357,7 @@ SieveParams sieve_params_for_digits(size_t digits) {
         for (size_t i = 0; i < digits - last.digits; i++) {
             b = (b * 115ULL) / 100ULL;
         }
-        return (SieveParams){ b, last.half_width, last.lp_multiplier, last.rel_surplus };
+        return (SieveParams){ b, last.half_width, last.lp_multiplier, last.rel_surplus, MAX_SIEVE_EXTENSIONS };
     }
     for (size_t i = 0; i + 1 < PARAM_TABLE_LEN; i++) {
         ParamRow r0 = PARAM_TABLE[i];
@@ -349,14 +365,18 @@ SieveParams sieve_params_for_digits(size_t digits) {
         if (r0.digits <= digits && digits < r1.digits) {
             uint64_t b = r0.bound + ((r1.bound - r0.bound) * (uint64_t)(digits - r0.digits))
                                         / (uint64_t)(r1.digits - r0.digits);
-            return (SieveParams){ b, r0.half_width, r0.lp_multiplier, r0.rel_surplus };
+            return (SieveParams){ b, r0.half_width, r0.lp_multiplier, r0.rel_surplus, MAX_SIEVE_EXTENSIONS };
         }
     }
-    return (SieveParams){ last.bound, last.half_width, last.lp_multiplier, last.rel_surplus };
+    return (SieveParams){ last.bound, last.half_width, last.lp_multiplier, last.rel_surplus, MAX_SIEVE_EXTENSIONS };
 }
 
 SieveParams sieve_params(const BigUint *n) {
-    return sieve_params_for_digits(decimal_digits(n));
+    size_t digits = decimal_digits(n);
+    if (digits < TABLE_MIN_DIGITS) {
+        return (SieveParams){ v3_prime_bound(n), v3_sieve_half_width(n), LP_MULTIPLIER, REL_SURPLUS, 1ULL };
+    }
+    return sieve_params_for_digits(digits);
 }
 
 uint64_t prime_bound(const BigUint *n) {
@@ -1495,7 +1515,7 @@ static int attempt(const BigUint *n, uint64_t bound, const SieveParams *params, 
     int threshold = (int)ceil(((double)log2_q_ref - slack) * (double)scale) - extra_units;
 
     uint64_t base_budget = (1ULL << SIEVE_BUDGET_SHIFT) * (uint64_t)(fb_size + 16);
-    uint64_t max_budget = base_budget * MAX_SIEVE_EXTENSIONS;
+    uint64_t max_budget = base_budget * params->max_sieve_extensions;
     uint64_t limit = lp_bound_with(bound, params->lp_multiplier);
 
     IncrementalBasis basis;

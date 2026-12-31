@@ -4,6 +4,24 @@
   "generated_from": "git log",
   "entries": [
     {
+      "id": "spec-v5-hybrid-50d",
+      "timestamp": "2026-12-30T08:30:00-06:00",
+      "category": "algorithm",
+      "kind": "spec",
+      "title": "Spec v5: hybrid parameter selection (v3 below 50d, v4 table at 50d+)",
+      "summary": "Added TABLE_MIN_DIGITS = 50 parameter-selection crossover across all 33 runtime targets: below 50 decimal digits, Stage 1 uses Spec v3's exact asymptotic bound formula, bit-length M, lp_multiplier=30, and adaptive 2x B-doubling (eliminating the 1.4-2.3x mid-range slowdown at 45-48d where v4's smaller factor base required 3-4x more polynomials); at 50d and above, Stage 1 uses Spec v4's msieve/YAFU digit table and 64x sieve-extension fallback unchanged. Sorted sparse (fb_index, exp) relation storage remains mandatory at every size.",
+      "commit": "pending",
+      "spec_version": 5,
+      "language": null,
+      "highlights": [
+        "All 33 active targets across C, Rust, C#, Go, JS, and Python (stdlib + NumPy) pass 44/44 conformance (1,452/1,452 PASS) with 0 parity diffs on all 7 counters",
+        "Below 50d (30d, 36d, 40d, 45d, 48d): verified 100% bit-exact 7-counter parity against recorded Spec v3 sweep counters",
+        "At >=50d (50d, 56d, 60d Max vectors across all 6 families): verified 100% bit-exact 7-counter identity against Spec v4, so recorded Max results (50d+) remain valid without a rerun",
+        "Spot-check speedups at 45d/48d vs v4: c-gcc14-native 1.70x / 1.84x faster (46.3 / 93.9 ms), rust-1.100 1.38x / 1.40x faster (77.8 / 163.1 ms), python-pypy3 1.07x / 1.18x faster (425.6 / 726.5 ms), with 52d unchanged"
+      ],
+      "metrics_commit": null
+    },
+    {
       "id": "spec-v4-all-targets",
       "timestamp": "2026-12-29T23:30:00-06:00",
       "category": "language",

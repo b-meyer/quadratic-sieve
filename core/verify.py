@@ -244,7 +244,7 @@ def main() -> int:
     ap.add_argument("--record", action="store_true", help="append a run snapshot to metrics/runs.json")
     ap.add_argument("--note", metavar="TEXT", help="note stored with a --record snapshot")
     ap.add_argument("--quiet", action="store_true", help="only print the summary")
-    ap.add_argument("--spec", type=int, help="only run targets whose spec_version matches N (e.g. --spec 4 or --spec 3)")
+    ap.add_argument("--spec", type=int, help="only run targets whose spec_version matches N (e.g. --spec 5 or --spec 4)")
     ap.add_argument("--list", action="store_true", help="list registered targets with availability (and why not) and exit")
     ap.add_argument("--skip-missing", action="store_true",
                     help="when no --lang is given, skip unavailable targets with a one-line reason instead of failing")

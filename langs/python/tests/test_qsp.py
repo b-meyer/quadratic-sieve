@@ -354,7 +354,7 @@ class EdgeCaseTests(unittest.TestCase):
         self.assertEqual(set(qsp.factor(10403).factors), {101, 103})
 
     def test_spec_version_exported(self):
-        self.assertEqual(qsp.SPEC_VERSION, 3)
+        self.assertEqual(qsp.SPEC_VERSION, 5)
 
 
 class SpecV2Tests(unittest.TestCase):
@@ -381,9 +381,16 @@ class SpecV2Tests(unittest.TestCase):
 
     def test_prime_bound_grows(self):
         self.assertEqual(sieve.prime_bound(101), 30)
-        self.assertEqual(sieve.prime_bound(10403), 50)
+        self.assertEqual(sieve.prime_bound(10403), 30)  # < 50d uses Spec v3 formula
         self.assertGreater(sieve.prime_bound(10**21), sieve.prime_bound(10**12))
         self.assertGreater(sieve.prime_bound(10**65), sieve.prime_bound(10**50))
+        # Spec v5 crossover at 50 decimal digits
+        p49 = sieve.sieve_params(10**48)  # 49 digits
+        p50 = sieve.sieve_params(10**49)  # 50 digits
+        self.assertEqual(p49.max_sieve_extensions, 1)
+        self.assertEqual(p49.lp_multiplier, sieve.LP_MULTIPLIER)
+        self.assertEqual(p50.bound, 28000)
+        self.assertEqual(p50.max_sieve_extensions, sieve.MAX_SIEVE_EXTENSIONS)
 
     def test_factor_base_is_legendre_filtered_with_roots(self):
         n = 10403

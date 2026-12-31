@@ -5,6 +5,11 @@
 #include "profile.h"
 
 #define MIN_BOUND 30ULL
+#define BOUND_FACTOR 1.0
+/* Spec v5 crossover: below 50d use Spec v3 formula + adaptive 2x doubling; at 50d+ use Spec v4 table.
+ * Measured on Full sweep: v4 table is 1.4-2.3x slower at 45-48d (smaller FB needs 3-4x more polys)
+ * while winning decisively at 50d+ (+3 to +8 digits on Max across all 6 families). */
+#define TABLE_MIN_DIGITS 50U
 #define MAX_BOUND_DOUBLINGS 10
 #define MAX_SIEVE_EXTENSIONS 64ULL
 #define EXTRA_SLACK_BITS 4.0
@@ -31,6 +36,7 @@ typedef struct {
     size_t half_width;
     uint64_t lp_multiplier;
     size_t rel_surplus;
+    uint64_t max_sieve_extensions;
 } SieveParams;
 
 size_t decimal_digits(const BigUint *n);

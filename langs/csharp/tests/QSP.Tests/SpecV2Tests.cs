@@ -262,9 +262,15 @@ public class SpecV2Tests
     public void PrimeBound_GrowsWithN()
     {
         Assert.Equal(30, SieveEngine.PrimeBound(101));
-        Assert.Equal(50, SieveEngine.PrimeBound(10403));
+        Assert.Equal(30, SieveEngine.PrimeBound(10403)); // < 50d uses Spec v3 formula
         Assert.True(SieveEngine.PrimeBound(BigInteger.Pow(10, 21)) > SieveEngine.PrimeBound(BigInteger.Pow(10, 12)));
         Assert.True(SieveEngine.PrimeBound(BigInteger.Pow(10, 65)) > SieveEngine.PrimeBound(BigInteger.Pow(10, 50)));
+        var p49 = SieveEngine.GetSieveParams(BigInteger.Pow(10, 48)); // 49 digits
+        var p50 = SieveEngine.GetSieveParams(BigInteger.Pow(10, 49)); // 50 digits
+        Assert.Equal(1, p49.MaxSieveExtensions);
+        Assert.Equal(SieveEngine.LpMultiplier, p49.LpMultiplier);
+        Assert.Equal(28000, p50.Bound);
+        Assert.Equal(SieveEngine.MaxSieveExtensions, p50.MaxSieveExtensions);
     }
 
     [Theory]
