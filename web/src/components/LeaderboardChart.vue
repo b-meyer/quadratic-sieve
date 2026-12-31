@@ -1,11 +1,20 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { fmtMem } from '../lib/maxData';
 import type { Run, SweepDoc } from '../metrics';
 import { fmtRatio, langColors } from '../metrics';
 import { isAvgKey, langLabel } from '../runtimes';
 import type { Metric, Sample, Source } from '../sweepData';
-import { attemptedFor, geomean, median, samplesFor, trimSamples } from '../sweepData';
-import { fmtAuto } from '../units';
+import {
+  attemptedFor,
+  geomean,
+  median,
+  medianOf,
+  recordedBuckets,
+  samplesFor,
+  trimSamples,
+} from '../sweepData';
+import { fmtAuto, fmtCi, fmtPct } from '../units';
 
 const props = defineProps<{
   run: Run | null;
@@ -44,22 +53,14 @@ const digitsPresent = computed(() => {
 /**
  * Digit slices offered for the active source:
  *
- * - Quick bench: every recorded anchor digit (sweep-quick.json anchor_digits), so each anchor can be
- *   ranked directly;
  * - Full sweep: 39/45/48 when present, otherwise the three largest digit counts;
  * - Conformance: the three largest digit counts present.
  */
 const anchors = computed(() => {
   const ds = digitsPresent.value;
-  const qa = props.source === 'warm' ? (props.sweep?.anchor_digits ?? []) : [];
-  if (props.sweep?.mode === 'quick' && props.source === 'warm') {
-    const list = (qa.length ? qa : ds).filter((d) => ds.includes(d));
-    return [...new Set(list)].sort((a, b) => a - b);
-  }
   const pref = [39, 45, 48].filter((d) => ds.includes(d));
   return pref.length === 3 ? pref : ds.slice(-3);
 });
-const isQuick = computed(() => props.source === 'warm' && props.sweep?.mode === 'quick');
 
 const geoRange = computed(() => {
   const ds = digitsPresent.value.filter((d) => d >= 12);
@@ -71,17 +72,11 @@ const slices = computed<{ id: Slice; label: string; title: string }[]>(() => {
   if (geoRange.value)
     out.push({
       id: 'geo',
-      label:
-        (isQuick.value ? 'Geomean anchors ' : 'Geomean ') +
-        geoRange.value.from +
-        '–' +
-        geoRange.value.to +
-        'd',
+      label: 'Geomean ' + geoRange.value.from + '–' + geoRange.value.to + 'd',
       title:
         'Geometric mean of ' +
         props.metric +
         ' time per vector' +
-        (isQuick.value ? ' across the Quick bench anchors' : '') +
         ', ' +
         geoRange.value.from +
         '–' +
@@ -111,7 +106,7 @@ watch(
     scale.value = props.initialScale ?? 'log';
   },
 );
-// Full sweep and Quick bench are both "warm": also reset when the sweep document itself changes.
+// The Full sweep is "warm": also reset when the sweep document itself changes.
 watch([() => props.source, () => props.sweep], () => {
   picked.value = null;
 });
@@ -126,6 +121,9 @@ interface Row {
   wallTotal: number;
   innerTotal: number;
   maxDigits: number | null;
+  cpu: number | null;
+  rss: number | null;
+  ci: { low: number; high: number } | null;
 }
 
 const rows = computed<Row[]>(() => {
@@ -166,11 +164,23 @@ const rows = computed<Row[]>(() => {
       attempted,
       wallTotal: p.used.reduce((a, s) => a + s.wall, 0),
       innerTotal: p.used.reduce((a, s) => a + s.inner, 0),
+      cpu: medianOf(p.used, (s) => s.cpu),
+      rss: medianOf(p.used, (s) => s.rss),
+      ci: ciFor(l),
       maxDigits: all.length ? Math.max(...all.map((s) => s.digits)) : null,
     };
   });
   return out.sort((a, b) => (a.value ?? Infinity) - (b.value ?? Infinity));
 });
+
+/**
+ * The recorded 95% CI of a language's single-digit slice (schema v2 sweeps only), else null.
+ */
+function ciFor(l: string): { low: number; high: number } | null {
+  if (slice.value === 'geo' || props.source !== 'warm' || isAvgKey(l)) return null;
+  const st = recordedBuckets(props.sweep, l, props.metric).get(slice.value);
+  return st ? { low: Math.max(0, st.ci95_low!), high: st.ci95_high! } : null;
+}
 
 const colors = computed(() => langColors(props.langs));
 const ranked = computed(() => rows.value.filter((r) => r.value != null));
@@ -191,13 +201,7 @@ function width(v: number | null): number {
 }
 
 const sliceLabel = computed(() => slices.value.find((s) => s.id === slice.value)?.label ?? '');
-const sourceName = computed(() =>
-  props.source === 'cold'
-    ? 'conformance run'
-    : props.sweep?.mode === 'quick'
-      ? 'quick bench'
-      : 'full sweep',
-);
+const sourceName = computed(() => (props.source === 'cold' ? 'conformance run' : 'full sweep'));
 /**
  * A real target that has no entry at all in the active source (e.g. a variant not selected for a
  * best-per-family Full sweep).
@@ -209,11 +213,7 @@ function notInSource(l: string): boolean {
     : !!props.run && !props.run.languages[l];
 }
 const sourceLabel = computed(() =>
-  props.source === 'cold'
-    ? 'cold conformance run'
-    : props.sweep?.mode === 'quick'
-      ? 'quick bench'
-      : 'full sweep',
+  props.source === 'cold' ? 'cold conformance run' : 'full sweep',
 );
 
 function tip(r: Row): string {
@@ -239,6 +239,16 @@ function tip(r: Row): string {
       ' · Σ wall ' +
       fmtAuto(r.wallTotal),
   );
+  if (r.cpu != null)
+    lines.push(
+      'CPU time ' +
+        fmtAuto(r.cpu) +
+        (r.value != null && props.metric === 'wall' && r.value > 0
+          ? ' · utilisation ' + fmtPct(r.cpu / r.value)
+          : ''),
+    );
+  if (r.rss != null) lines.push('peak memory ' + fmtMem(r.rss));
+  if (r.ci) lines.push('95% CI of mean ' + fmtCi(r.ci.low, r.ci.high));
   lines.push(
     'solved ' +
       r.solved +
@@ -338,6 +348,14 @@ function tip(r: Row): string {
             class="rounded-control block h-full opacity-90 transition-[width] duration-250 ease-in-out"
             :style="{ width: width(r.value) + '%', background: colors[r.lang] }"
           ></span>
+          <span
+            v-if="r.ci"
+            class="bg-fg absolute top-1/2 h-2 -translate-y-1/2 opacity-70"
+            :style="{
+              left: width(r.ci.low) + '%',
+              width: width(r.ci.high) - width(r.ci.low) + '%',
+            }"
+          ></span>
         </span>
         <span
           class="text-13 flex items-baseline justify-end gap-8 whitespace-nowrap tabular-nums max-[721px]:col-start-3 max-[721px]:row-start-1"
@@ -358,7 +376,8 @@ function tip(r: Row): string {
           class="text-faint col-start-4 text-right text-[10.5px] whitespace-nowrap max-[721px]:col-start-2 max-[721px]:col-end-4 max-[721px]:row-start-3"
           >{{ r.solved }}/{{ r.attempted }} solved<template v-if="r.maxDigits != null">
             · {{ r.maxDigits }}d</template
-          ></span
+          ><template v-if="r.cpu != null"> · CPU {{ fmtAuto(r.cpu) }}</template
+          ><template v-if="r.rss != null"> · {{ fmtMem(r.rss) }}</template></span
         >
       </div>
     </div>

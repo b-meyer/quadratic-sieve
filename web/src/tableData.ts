@@ -7,6 +7,8 @@ export interface MergedCell {
   factors: string[] | null;
   error: string | null;
   counters: Counters | null;
+  cpu_ms?: number | null;
+  peak_rss_mb?: number | null;
 }
 
 export interface MergedRow {
@@ -44,6 +46,8 @@ export function mergeVectors(run: Run, langs: string[]): MergedRow[] {
             factors: v.factors,
             error: v.error,
             counters: v.counters ?? null,
+            cpu_ms: v.cpu_ms ?? null,
+            peak_rss_mb: v.peak_rss_mb ?? null,
           }
         : {
             status: null,

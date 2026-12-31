@@ -11,7 +11,7 @@ includes the conformance runner, the benchmark sweep, and the trace generator.
 | `vectors/isqrt.json` | Integer square-root vectors |
 | `langs.json` | Registry mapping a language name to its CLI command |
 | `verify.py` | Runs every registered CLI against the vectors; checks results and prints timings |
-| `sweep.py` | Runs the Full sweep, Quick bench and Max test performance measurements |
+| `sweep.py` | Runs the Full sweep (3–55d across all targets with repeats) and Max test (50d+ per family) |
 | `trace.py` | Generates the algorithm traces used by the Algorithm page |
 
 ```
@@ -37,17 +37,26 @@ family's defaults and overrides any key (`env` dicts merge). `registry.py` is th
 | run | default targets | override |
 |---|---|---|
 | `core/verify.py` (conformance) | every registered target (all variants) | `--lang NAME` |
-| `core/sweep.py --quick` (Quick bench) | every registered target (all variants) | `--lang`, `--headline` |
-| `core/sweep.py` (Full sweep) | **best target per language family** | `--all` (every variant), `--lang`, `--headline` |
+| `core/sweep.py` (Full sweep) | **every registered target (all 33 variants)** | `--lang`, `--headline` |
 | `core/sweep.py --mode max` (Max test) | **best target per language family on the recorded Full sweep** (`metrics/sweep.json`) | `--lang` |
 
-The Full sweep default picks, for each family, the target that is fastest on the recorded Quick bench
-(`metrics/sweep-quick.json`), scored exactly like the dashboard's **Best** view: the geometric mean inner time per
-vector over the >= 12-digit vectors every member of the family solved. A family with no Quick bench data (file missing,
-or a newly added family) falls back to its `"headline": true` target, or its first target. The run prints one line
-saying which target was picked per family and why. With `--skip-missing` only targets installed on this machine
-compete, so an uninstalled winner is replaced by the fastest installed member of its family (a family with nothing
-installed is skipped). `--select` prints the selection without running anything; `--list` shows both defaults.
+The Full sweep default runs **every registered target with a CLI** (all 33 variants) on the 3–55d ladder
+(3–20d ×10 trimmed, 21–35d ×5, 36–48d ×5 at 40 s timeout; 49–55d ×3 at 120 s timeout) with `--repeats N`
+(default 3) in interleaved order (rotating the target order each repeat to reduce host/thermal drift). In the
+49–55d top tier, the 29 fast targets run all 3 repeats while targets flagged `"slow": true` in `core/langs.json`
+(the 4 CPython builds: `python-3.12`–`3.15`) run 1 repeat; reduced-repeat `(target, digit)` cells are recorded in
+`reduced_repeats` (top-level and per-target) and on each bucket (`repeats`, `reduced_repeats: true`), and omit 95%
+confidence intervals. Each run records:
+- Primary inner `elapsed_ms` and harness round-trip `wall_ms`.
+- Per-vector Linux `/proc/<pid>/{stat,status}` deltas: `user_cpu_ms`, `sys_cpu_ms`, `cpu_ms`, `cpu_util`, `rss_mb`,
+  `peak_rss_mb` (`VmHWM`), minor/major page faults (`minflt`/`majflt`), and voluntary/involuntary context switches
+  (`nvcsw`/`nivcsw`).
+- Whole-process exact kernel `os.wait4()` `rusage` on batch process exit (microsecond `ru_utime`/`ru_stime`, `ru_maxrss`,
+  faults, context switches, exit code). All 33 targets invoke their runtime or native binary directly without wrapper
+  shells, so `os.wait4()` captures the solver process tree (`RUSAGE_CHILDREN` semantics).
+- Per-bucket `median`, `mean`, `stdev`, `min`, `max`, and Student's *t* 95% CI (`ci95_low`, `ci95_high`, `ci95_half`)
+  for `elapsed_ms`, `wall_ms`, `cpu_ms`, `cpu_util`, and `peak_rss_mb`, plus raw per-repeat results and an `environment`
+  block (CPU model, core count, RAM, kernel, OS, runtime versions, git SHA, timestamp, load averages, timing method).
 The Max test (`--mode max`) finds how many digits the best variant of each family can factor within 60 s of inner
 time. It picks, per family, the fastest variant on the recorded Full sweep (`metrics/sweep.json`), scored the same way
 (>= 12-digit inner geometric mean over the vectors every variant of the family solved), and prints every variant's
@@ -56,7 +65,7 @@ vectors factor correctly within 60 s. After the first failing size it tries the 
 and the result is the highest size that passed. The climb stops at 90 digits. Families run one after another, and each
 vector gets a fresh warm batch process. With `--record` the result goes to `metrics/sweep-max.json`. Each result
 carries `threading: "st"` and `threads: 1`, so a later multi-threaded run of the same target can sit beside it under
-the key `<target>@mt`. `--merge`, `--all` and `--headline` are not supported in max mode. Quick and Full are unchanged.
+the key `<target>@mt`. `--merge`, `--all` and `--headline` are not supported in max mode. Full and Max are the only two sweep modes (Quick mode was removed).
 Memory is recorded too: every vector stores `peak_rss_mb` (peak resident memory of the solver process). The harness
 kills a solver whose RSS passes `--mem-limit-mb` (default: total RAM minus 4 GB) and records `oom-cap`; it kills a
 solver when the machine's `MemAvailable` drops below 768 MB, or when the kernel OOM killer ends it, and records
@@ -70,7 +79,7 @@ recorded machine), well below the Max memory cap. The Max test therefore starts 
 remaining 1024 MB is for native and external memory. The heap size follows the cap automatically, and each Max result
 records the added arguments in `runtime_settings` (empty for other runtimes). PyPy, Go and .NET keep their defaults:
 PyPy and Go have no fixed default heap limit, and .NET's default GC heap limit inside a container is 75% of the
-container's memory limit (`DOTNET_GCHeapHardLimit` changes it). Quick and Full keep the registry commands and the
+container's memory limit (`DOTNET_GCHeapHardLimit` changes it). Full keeps the registry commands and the
 runtime defaults.
 
 ```
@@ -83,8 +92,7 @@ python3 core/sweep.py --mode max --seeds A,B,C     # replay a recorded Max test'
 still requires `--merge`; the Full sweep default with `--record` does not.
 
 ```
-python3 core/sweep.py --select            # Full: best per family, with the reason per family
-python3 core/sweep.py --quick --select    # Quick: every registered target
+python3 core/sweep.py --select            # Full: every registered target (all 33)
 python3 core/sweep.py --all --select      # Full: every registered target
 ```
 

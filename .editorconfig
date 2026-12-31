@@ -6,6 +6,18 @@ root = true
 [*]
 indent_style = space
 
+# Generated, minified benchmark data
+[metrics/runs.json]
+indent_style = unset
+[metrics/sweep.json]
+indent_style = unset
+[metrics/sweep-max.json]
+indent_style = unset
+[metrics/traces.json]
+indent_style = unset
+[core/vectors/sweep.json]
+indent_style = unset
+
 # XML project files
 [*.{csproj,vbproj,vcxproj,vcxproj.filters,proj,projitems,shproj}]
 indent_size = 2

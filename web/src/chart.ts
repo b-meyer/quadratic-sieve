@@ -40,3 +40,9 @@ export function logTicks(min: number, max: number): number[] {
 export function polyline(pts: [number, number][]): string {
   return pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
 }
+
+/**
+ * Digit count at which Spec v5 switches from Spec v3's bound formula (with adaptive doubling) to
+ * the msieve/YAFU parameter table.
+ */
+export const PARAM_TABLE_MIN_DIGITS = 50;

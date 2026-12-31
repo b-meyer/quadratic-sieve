@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { fmtMem, rankMax } from '../../lib/maxData';
 import type { MaxDoc, MaxLanguage } from '../../lib/maxData';
 import { colorFor, familyLabel, langLabel } from '../../runtimes';
-import { fmtAuto } from '../../units';
+import { fmtAuto, fmtPct } from '../../units';
 
 const props = defineProps<{ doc: MaxDoc }>();
 
@@ -55,6 +55,11 @@ function tip(l: MaxLanguage): string {
     lines.push(
       'At max: median inner ' +
         fmtAuto(r.top.elapsed_ms?.median) +
+        (r.top.cpu_ms
+          ? ' · CPU ' +
+            fmtAuto(r.top.cpu_ms.median) +
+            (r.top.cpu_util ? ' (' + fmtPct(r.top.cpu_util.median) + ')' : '')
+          : '') +
         ' · peak memory ' +
         fmtMem(r.top.peak_rss_mb),
     );

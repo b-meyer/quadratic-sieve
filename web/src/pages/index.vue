@@ -12,7 +12,7 @@ import LeaderboardChart from '@/components/LeaderboardChart.vue';
 import RunSelector from '@/components/RunSelector.vue';
 import StageBreakdownCard from '@/components/StageBreakdownCard.vue';
 import VectorTable from '@/components/VectorTable.vue';
-import { homeMaxSweep, homeQuickSweep, homeRuns, homeSweep } from '@/lib/homeData';
+import { homeMaxSweep, homeRuns, homeSweep } from '@/lib/homeData';
 import { rankMax } from '@/lib/maxData';
 import { fmtDate, fmtRatio, langNames, shortCommit } from '@/metrics';
 import {
@@ -36,7 +36,6 @@ defineOptions({ name: 'HomePage' });
 
 const runs = homeRuns;
 const sweep = homeSweep;
-const quickSweep = homeQuickSweep;
 const maxSweep = homeMaxSweep;
 const maxLangs = maxSweep ? rankMax(maxSweep) : [];
 
@@ -45,19 +44,13 @@ const route = useRoute();
 const router = useRouter();
 
 // Benchmark source / timing metric / selected run: only changeable in Detailed mode; the simple
-// preset is Full sweep (falling back to Quick bench, then Conformance), inner time, latest run.
-type SourcePick = 'full' | 'quick' | 'cold' | 'max';
+// preset is Full sweep (falling back to Conformance), inner time, latest run.
+type SourcePick = 'full' | 'cold' | 'max';
 const picked = ref<SourcePick | null>(null);
 const source = computed<SourcePick>(() => {
   const p = detailed.active ? picked.value : null;
-  if (
-    (p === 'full' && sweep) ||
-    (p === 'quick' && quickSweep) ||
-    (p === 'max' && maxSweep) ||
-    p === 'cold'
-  )
-    return p;
-  return sweep ? 'full' : quickSweep ? 'quick' : 'cold';
+  if ((p === 'full' && sweep) || (p === 'max' && maxSweep) || p === 'cold') return p;
+  return sweep ? 'full' : 'cold';
 });
 const chartSource = computed<Source>(() => (source.value === 'cold' ? 'cold' : 'warm'));
 const metric = ref<Metric>('inner');
@@ -81,20 +74,19 @@ const current = computed(() =>
     : latest.value,
 );
 /**
- * The warm sweep behind the widgets: Quick bench file for "quick", metrics/sweep.json otherwise.
+ * The warm sweep behind the widgets (metrics/sweep.json).
  */
-const activeSweep = computed(() => (source.value === 'quick' ? quickSweep : (sweep ?? quickSweep)));
+const activeSweep = computed(() => sweep);
 
 const allLangs = computed(() => {
   const names = langNames(current.value);
-  for (const sw of [sweep, quickSweep])
-    for (const n of Object.keys(sw?.languages ?? {})) if (!names.includes(n)) names.push(n);
+  for (const n of Object.keys(sweep?.languages ?? {})) if (!names.includes(n)) names.push(n);
   return names;
 });
 watchEffect(() => registerMeta(runs, activeSweep.value));
 
 const families = computed(() => allFamilies(allLangs.value));
-const kpiSweep = computed(() => sweep ?? quickSweep);
+const kpiSweep = computed(() => sweep);
 const hasData = computed(() => allLangs.value.length > 0 && !!kpiSweep.value);
 
 /**
@@ -521,7 +513,7 @@ watch(
             <span class="text-11 text-dim font-[650] tracking-[0.06em] uppercase">Source</span>
             <div
               class="seg border-accent *:px-10 *:py-3 *:text-[12.5px] max-[640px]:max-w-full max-[640px]:flex-wrap max-[640px]:*:px-4"
-              title="Full sweep: warm ladder of test numbers. Quick bench: a few anchor sizes, about a minute. Conformance: a fresh process per test case."
+              title="Full sweep: warm ladder of test numbers. Conformance: a fresh process per test case."
             >
               <button
                 class="btn"
@@ -530,14 +522,6 @@ watch(
                 @click="picked = 'full'"
               >
                 Full sweep
-              </button>
-              <button
-                class="btn"
-                :class="{ 'btn-active': source === 'quick' }"
-                :disabled="!quickSweep"
-                @click="picked = 'quick'"
-              >
-                Quick bench
               </button>
               <button
                 class="btn"

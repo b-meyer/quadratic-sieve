@@ -17,7 +17,6 @@ This document tracks the evolution of QSP. All **33 active runtime targets** acr
   - Verified bit-for-bit counter parity with Spec v3 below 50d (30d–48d) and bit-for-bit counter identity with Spec v4 at ≥50d (50d, 56d, 60d across all 6 families).
   - The complete list and per-target `spec_version` live in `core/langs.json`. Use `python3 core/verify.py --spec 5 --tier all` to verify.
 - **Benchmarking & Recorded Metrics:**
-  - `core/sweep.py --quick` (`metrics/sweep-quick.json`): fast 21-vector locked-seed iteration loop across all 33 targets.
   - `core/sweep.py` (`metrics/sweep.json`): Full sweep (5 rotated seeds, 40 s cutoff, 3–48 digits) across all 33 targets.
   - `core/sweep.py --mode max` (`metrics/sweep-max.json`): Max test — climbs digit counts from 50d upward (3 vectors per size, 60 s inner-time cutoff) for the fastest Full-sweep variant in each of the 6 language families, recording both inner time and peak RSS. Under Spec v3, Max ceilings were C Clang 66d (0.9 GB), Rust 1.100 native 65d (0.6 GB), .NET 10 AOT 59d (8.3 GB), PyPy 58d (3.2 GB), Go 1.27 PGO 58d (4.7 GB), and Deno 58d (3.0 GB).
 

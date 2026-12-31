@@ -40,6 +40,11 @@ export interface VectorResult {
   error: string | null;
   stage_ms?: StageMs | null;
   counters?: Counters | null;
+  /**
+   * Sweep rows of schema v2: CPU time (ms) and peak resident memory (MB).
+   */
+  cpu_ms?: number | null;
+  peak_rss_mb?: number | null;
 }
 
 export type SweepStatus = 'ok' | 'failed' | 'timeout' | 'crash' | 'skipped';
@@ -57,8 +62,65 @@ export interface SweepVector {
   reason?: string;
   elapsed_ms?: number;
   wall_ms?: number;
+  /**
+   * Schema v2: CPU time (user + system), CPU utilisation (cpu_ms / wall_ms) and peak resident
+   * memory.
+   */
+  cpu_ms?: number;
+  cpu_util?: number;
+  peak_rss_mb?: number;
   stage_ms?: StageMs | null;
   counters?: Counters | null;
+}
+
+/**
+ * Repeated-run statistics (schema v2): median, spread and the 95% confidence interval of the mean.
+ */
+export interface Spread {
+  n?: number;
+  median: number;
+  stdev?: number;
+  ci95_low?: number;
+  ci95_high?: number;
+  ci95_half?: number;
+}
+
+/**
+ * One digit bucket of a sweep language (schema v2; absent on v1 files).
+ */
+export interface SweepBucket {
+  digits: number;
+  elapsed_ms?: Spread;
+  wall_ms?: Spread;
+  cpu_ms?: Spread;
+  cpu_util?: Spread;
+  peak_rss_mb?: Spread;
+}
+
+/**
+ * Whole-process resource usage of one language's sweep (schema v2).
+ */
+export interface SweepRusage {
+  repeats?: number;
+  cpu_ms?: Spread;
+  cpu_util?: Spread;
+  peak_rss_mb?: Spread;
+  wall_ms?: Spread;
+}
+
+export interface SweepEnvironment {
+  cpu_model?: string;
+  cpu_cores?: number;
+  ram_mb?: number;
+  kernel?: string;
+  os?: string;
+  arch?: string;
+  hostname?: string;
+  git_commit?: string;
+  recorded_at?: string;
+  load_avg_start?: number[];
+  load_avg_end?: number[];
+  runtimes?: Record<string, string>;
 }
 
 export interface SweepLang {
@@ -73,6 +135,11 @@ export interface SweepLang {
   max_digits_solved: number | null;
   cutoff_digits: number | null;
   vectors: SweepVector[];
+  /**
+   * Schema v2: per-digit statistics with 95% CI, CPU and memory.
+   */
+  buckets?: SweepBucket[];
+  rusage?: SweepRusage;
 }
 
 /**
@@ -88,19 +155,17 @@ export interface Tier {
 
 /**
  * Metrics/sweep.json (core/sweep.py): warm batch sweep, same balanced semiprimes for every
- * language. metrics/sweep-quick.json (core/sweep.py --quick) has the same shape with mode "quick" +
- * sparse anchor_digits.
+ * language.
  */
 export interface SweepDoc {
   schema_version: number;
+  mode?: 'full';
   /**
-   * "full" (default / absent on older files) or "quick" (Quick bench)
+   * Schema v2: repeated passes per vector and the machine the sweep ran on.
    */
-  mode?: 'full' | 'quick';
-  /**
-   * Quick bench only: the sparse digit counts that were timed (e.g. 12, 18, 24, 28, 32, 36, 39)
-   */
-  anchor_digits?: number[];
+  repeats?: number;
+  repeat_order?: string[][];
+  environment?: SweepEnvironment;
   id?: string;
   recorded_at?: string;
   git_commit?: string | null;

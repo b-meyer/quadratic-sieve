@@ -165,12 +165,6 @@ const yTicks = computed(() => {
 });
 const xTicks = computed(() => {
   const [lo, hi] = digitsDomain.value;
-  // Quick bench: tick exactly the sparse anchor digits (every-other-digit ticks would miss odd anchors such as 39d).
-  const anchors =
-    props.source === 'warm'
-      ? props.sweep?.anchor_digits?.filter((d) => d >= lo && d <= hi)
-      : undefined;
-  if (anchors?.length) return anchors;
   return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).filter(
     (d) => d === lo || d === hi || d % 2 === 0,
   );
@@ -483,7 +477,7 @@ watch(
       v-if="source === 'warm' && sweep?.tiers"
       class="text-12 text-faint detail:block mt-8 hidden"
     >
-      {{ sweep.anchor_digits?.length ? 'Quick bench anchors' : 'Tiers' }}:
+      Tiers:
       {{ describeTiers(sweep.tiers) }}.<template v-if="sweep.tiers.some((t) => t.trim)">
         Trimmed buckets drop the fastest and slowest paired ratio.</template
       >

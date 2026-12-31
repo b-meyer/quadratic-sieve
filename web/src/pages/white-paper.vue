@@ -506,10 +506,6 @@
             <strong>Sanity check only:</strong> <code>wall_ms</code>, which also includes process
             and runtime startup, is used only to check that the inner timings are plausible.
           </li>
-          <li>
-            The Quick bench is a separate, smaller sample and is not mixed with the Full sweep
-            without saying so.
-          </li>
         </ul>
         <div
           class="border-line bg-elev text-dim text-13 rounded-control mt-18 mb-4 border border-dashed px-16 py-18 text-center leading-normal print:break-inside-avoid"

@@ -164,7 +164,7 @@ class Cli(unittest.TestCase):
         p3 = self.run_cli("verify.py", "--lang", "js-node24", "--skip-missing", path="/nonexistent")
         self.assertEqual(p3.returncode, 2)
         self.assertIn("js-node24: unavailable", p3.stderr)
-        p4 = self.run_cli("sweep.py", "--quick", "--skip-missing", path="/nonexistent")
+        p4 = self.run_cli("sweep.py", "--max-digits", "4", "--repeats", "1", "--skip-missing", path="/nonexistent")
         self.assertIn("SKIP js-node24", p4.stderr)
         self.assertNotIn("Traceback", p4.stderr)
 

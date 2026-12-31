@@ -86,3 +86,20 @@ export function fmtAuto(ms: number | null | undefined): string {
   if (a === 0) return '0 ms';
   return smallFixed(ms, 2) + ' ms';
 }
+
+/**
+ * A utilisation fraction (1.0 = one fully busy core) as a percentage: 33% · 101% · 398%.
+ */
+export function fmtPct(frac: number | null | undefined): string {
+  if (frac == null || !Number.isFinite(frac)) return '—';
+  const p = frac * 100;
+  return (p >= 10 ? p.toFixed(0) : p.toFixed(1)) + '%';
+}
+
+/**
+ * A 95% confidence interval as "low–high" in auto-scaled durations (negative lows clamp to 0).
+ */
+export function fmtCi(low: number | null | undefined, high: number | null | undefined): string {
+  if (low == null || high == null) return '—';
+  return fmtAuto(Math.max(0, low)) + '–' + fmtAuto(high);
+}

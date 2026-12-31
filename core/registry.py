@@ -265,8 +265,8 @@ def persistence(path: str | None) -> str:
     return "ephemeral"
 
 
-# --- best target per language family (Full sweep default) ------------------------------------------
-QUICK_SWEEP_PATH = ROOT / "metrics" / "sweep-quick.json"
+# --- best target per language family (Max test selection from Full sweep) --------------------------
+FULL_SWEEP_PATH = ROOT / "metrics" / "sweep.json"
 BEST_MIN_DIGITS = 12
 
 
@@ -293,13 +293,13 @@ def _geomean(values: list) -> float:
     return math.exp(sum(math.log(v) for v in vals) / len(vals)) if vals else math.nan
 
 
-def quick_scores(quick_doc: dict | None, members_by_family: dict[str, list[str]], metric: str = "inner") -> dict[str, float]:
-    """Score every target that has Quick bench timings, exactly like the dashboard's Best view (web/src/App.vue
-    bestByFamily): per family, the geometric mean time per vector over the >= BEST_MIN_DIGITS vectors that every
-    scored member of the family solved (if no vector was solved by all of them, each member's own >= 12d vectors).
+def sweep_scores(sweep_doc: dict | None, members_by_family: dict[str, list[str]], metric: str = "inner") -> dict[str, float]:
+    """Score every target that has Full sweep timings, matching the dashboard's Best view: per family, the geometric
+    mean time per vector over the >= BEST_MIN_DIGITS vectors that every scored member of the family solved (if no
+    vector was solved by all of them, each member's own >= 12d vectors).
     metric: "inner" (elapsed_ms, the dashboard default) or "wall" (wall_ms)."""
     key = "wall_ms" if metric == "wall" else "elapsed_ms"
-    langs = (quick_doc or {}).get("languages") or {}
+    langs = (sweep_doc or {}).get("languages") or {}
     samples: dict[str, list[tuple[str, float]]] = {}
     for members in members_by_family.values():
         for n in members:
@@ -323,15 +323,15 @@ def quick_scores(quick_doc: dict | None, members_by_family: dict[str, list[str]]
     return scores
 
 
-def best_per_family(registry, quick_sweep_path=QUICK_SWEEP_PATH, available=None) -> list[dict]:
-    """One target per language family, in family (registry) order: the fastest on the recorded Quick bench.
+def best_per_family(registry, sweep_path=FULL_SWEEP_PATH, available=None) -> list[dict]:
+    """One target per language family, in family (registry) order: the fastest on the recorded Full sweep.
 
     Returns [{"family", "target", "reason", "score_ms", "skipped": [names]}]:
-      * target  - the family's member with the lowest Quick bench score (see quick_scores); on a tie the earlier
+      * target  - the family's member with the lowest Full sweep score (see sweep_scores); on a tie the earlier
                   registered target wins.
-      * reason  - "sweep-quick.json" when picked by score; "headline fallback" when the family has no qualifying
-                  Quick bench data (file missing / unreadable / family absent) and its "headline": true target is
-                  used; "first target fallback" when it has no headline target either.
+      * reason  - "sweep.json" (or the sweep file's basename) when picked by score; "headline fallback" when the
+                  family has no qualifying Full sweep data (file missing / unreadable / family absent) and its
+                  "headline": true target is used; "first target fallback" when it has no headline target either.
       * available - optional set of targets installed on this machine (pass it with --skip-missing): only those
                   compete, so an uninstalled winner is replaced by the fastest installed member (or the headline /
                   first installed member); target is None when no member of the family is installed.
@@ -340,14 +340,15 @@ def best_per_family(registry, quick_sweep_path=QUICK_SWEEP_PATH, available=None)
     langs = _langs_of(registry)
     fams = families(langs)
     doc = None
-    if quick_sweep_path:
+    src = Path(sweep_path).name if sweep_path else "sweep.json"
+    if sweep_path:
         try:
-            doc = json.loads(Path(quick_sweep_path).read_text())
+            doc = json.loads(Path(sweep_path).read_text())
         except (OSError, ValueError):
             doc = None
     avail = None if available is None else set(available)
     pool = {f: [n for n in ms if avail is None or n in avail] for f, ms in fams.items()}
-    scores = quick_scores(doc, pool)
+    scores = sweep_scores(doc, pool)
     out = []
     for f, members in fams.items():
         cand = pool[f]
@@ -356,12 +357,12 @@ def best_per_family(registry, quick_sweep_path=QUICK_SWEEP_PATH, available=None)
         if cand:
             scored = sorted((n for n in cand if n in scores), key=lambda n: scores[n])  # stable: ties keep registry order
             if scored:
-                pick.update(target=scored[0], reason="sweep-quick.json", score_ms=scores[scored[0]])
+                pick.update(target=scored[0], reason=src, score_ms=scores[scored[0]])
             else:
                 heads = [n for n in cand if langs[n].get("headline") is True]
                 pick.update(target=heads[0] if heads else cand[0],
                             reason="headline fallback" if heads else "first target fallback")
-            if skipped and pick["reason"] == "sweep-quick.json":
+            if skipped and pick["reason"] == src:
                 pick["reason"] += ", installed only"
         out.append(pick)
     return out
