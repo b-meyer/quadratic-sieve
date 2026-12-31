@@ -57,6 +57,18 @@ confidence intervals. Each run records:
 - Per-bucket `median`, `mean`, `stdev`, `min`, `max`, and Student's *t* 95% CI (`ci95_low`, `ci95_high`, `ci95_half`)
   for `elapsed_ms`, `wall_ms`, `cpu_ms`, `cpu_util`, and `peak_rss_mb`, plus raw per-repeat results and an `environment`
   block (CPU model, core count, RAM, kernel, OS, runtime versions, git SHA, timestamp, load averages, timing method).
+Storage format: metrics/sweep.json (and its --resume checkpoint metrics/sweep.json.partial) is written as
+minified JSON in the lossless compact schema v3 (core/sweep_schema.py). Only raw per-repeat vector records are
+stored. Each top-level vectors entry also carries that vector's counters (the same for every target and repeat).
+Raw records omit counters when they match the vector's, omit digits / seed when they match the top-level vector,
+and omit "error": null on solved records. The per-target aggregated vectors / buckets and the per-repeat buckets
+are not stored. A target whose solver writes JSON object keys sorted (Go) records counters_key_order so the original
+key order is restored. expand_sweep() rebuilds the schema v2 document exactly (same keys, key order and values) by
+rerunning the harness aggregation. --resume, --merge and Max target selection expand on read. The web data build
+expands with the TypeScript port web/src/lib/sweepSchema.ts, so the dashboard and the downloadable
+qsp-dataset-full.json still see schema v2. Schema v1 / v2 files are read unchanged. metrics/sweep-max.json and
+core/vectors/sweep.json stay schema v2.
+
 The Max test (`--mode max`) finds how many digits the best variant of each family can factor within 60 s of inner
 time. It picks, per family, the fastest variant on the recorded Full sweep (`metrics/sweep.json`), scored the same way
 (>= 12-digit inner geometric mean over the vectors every variant of the family solved), and prints every variant's

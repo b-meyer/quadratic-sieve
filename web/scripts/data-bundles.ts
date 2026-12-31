@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { projectMax } from '../src/lib/maxData.ts';
+import { expandSweep } from '../src/lib/sweepSchema.ts';
 import { buildFullDataset, encodeUiBundle } from '../src/lib/uiBundleEncode.ts';
 
 export const UI_BUNDLE_NAME = 'qsp-ui-bundle.json';
@@ -39,7 +40,8 @@ function readMetric(dir: string, name: string): any {
 export function readMetrics(dir: string): MetricsParts {
   return {
     runs: readMetric(dir, 'runs'),
-    sweep: readMetric(dir, 'sweep'),
+    // Schema v3 (compact) files are expanded to the schema v2 shape; v1 / v2 pass through.
+    sweep: expandSweep(readMetric(dir, 'sweep')),
     sweepMax: readMetric(dir, 'sweep-max'),
     traces: readMetric(dir, 'traces'),
     changelog: readMetric(dir, 'changelog'),

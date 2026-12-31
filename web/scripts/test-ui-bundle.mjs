@@ -2,10 +2,12 @@
 // browser decoder, and checks every field the dashboard reads against the originals.
 // Usage: node scripts/test-ui-bundle.mjs
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
+import { expandSweep, isCompactSweep } from '../src/lib/sweepSchema.ts';
 import { decodeUiBundle } from '../src/lib/uiBundle.ts';
 import { buildBundles, readMetrics, renderBundles } from './data-bundles.ts';
 
@@ -13,7 +15,8 @@ const metrics = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'metri
 const read = (n) => JSON.parse(readFileSync(join(metrics, `${n}.json`), 'utf8'));
 const raw = {
   runs: read('runs'),
-  sweep: read('sweep'),
+  // metrics/sweep.json may be stored compact (schema v3); compare against its schema v2 expansion.
+  sweep: expandSweep(read('sweep')),
   traces: read('traces'),
   changelog: read('changelog'),
 };
@@ -374,3 +377,46 @@ sizes('runs+sweep (minified originals)', original);
 sizes('qsp-ui-bundle.json', ui);
 sizes('qsp-dataset-full.json', full);
 console.info(`ok: ${raw.runs.runs.length} runs, ${vectors} run vectors verified`);
+
+// Schema v3 (compact sweep.json): expansion rebuilds the schema v2 document; v1 / v2 pass through unchanged.
+{
+  const stored = read('sweep');
+  const expanded = expandSweep(stored);
+  if (isCompactSweep(stored)) {
+    assert.equal(expanded.schema_version, 2, 'v3 sweep expands to schema v2');
+    assert.ok(!('counters' in expanded.vectors[0]), 'expanded top-level vectors carry no counters');
+    for (const [name, l] of Object.entries(expanded.languages)) {
+      assert.ok(Array.isArray(l.vectors) && Array.isArray(l.buckets), name + ' aggregates rebuilt');
+      for (const r of l.repeats ?? [])
+        assert.ok(Array.isArray(r.buckets), name + ' repeat buckets rebuilt');
+      assert.ok(!('counters_key_order' in l), name + ' compact-only key removed');
+    }
+    assert.equal(
+      JSON.stringify(expanded),
+      JSON.stringify(readMetrics(metrics).sweep),
+      'data build expands v3',
+    );
+  } else {
+    assert.equal(expanded, stored, 'v1 / v2 sweep passes through');
+  }
+  const v2 = { schema_version: 2, mode: 'full', vectors: [], languages: {} };
+  assert.equal(expandSweep(v2), v2, 'v2 sweep passes through');
+  assert.deepEqual(JSON.parse(full).sweep, expanded, 'download ships the expanded schema v2 sweep');
+  // Cross-check against the Python expander (core/sweep_schema.py), which rebuilds the same v2 document.
+  const py = spawnSync(
+    'python3',
+    [
+      '-c',
+      'import json,sys; sys.path.insert(0, sys.argv[1]); from sweep_schema import expand_sweep; json.dump(expand_sweep(json.load(open(sys.argv[2]))), sys.stdout, separators=(",", ":"))',
+      join(metrics, '..', 'core'),
+      join(metrics, 'sweep.json'),
+    ],
+    { encoding: 'utf8', maxBuffer: 1 << 30 },
+  );
+  assert.equal(py.status, 0, 'python expander runs: ' + py.stderr);
+  assert.equal(
+    JSON.stringify(expanded),
+    JSON.stringify(JSON.parse(py.stdout)),
+    'TS and Python expansions agree',
+  );
+}
