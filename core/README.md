@@ -127,3 +127,5 @@ python3 core/paper_stats.py --output docs/white-paper-stats --check
 ```
 
 The generator uses only the Python standard library and reads `metrics/sweep.json` and `metrics/sweep-max.json`.
+
+The generated outputs are not committed yet. They will be generated into `docs/white-paper-stats/` after the final Spec v5 data (the planned rerun with corrected seeds) is recorded.
