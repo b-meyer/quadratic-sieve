@@ -10,19 +10,23 @@ import {
 } from '../../chart';
 import { fmtMem } from '../../lib/maxData';
 import type { RefPoint } from '../../lib/theory';
-import { buildTheory, halfSteps } from '../../lib/theory';
+import { bestFits, buildTheory } from '../../lib/theory';
 import type { Run, SweepDoc } from '../../metrics';
 import { fmtMs, langColors } from '../../metrics';
 import { langLabel } from '../../runtimes';
 import type { Metric, Source } from '../../sweepData';
 import {
+  CI_LABEL,
   activeLangs,
   bucketize,
   describeTiers,
   geomean,
   medianOf,
   recordedBuckets,
+  reducedRepeats,
+  reducedRepeatsNote,
   samplesFor,
+  timeoutFor,
 } from '../../sweepData';
 import { fmtCi, fmtPct, fmtTimeTick, timeUnit } from '../../units';
 import TheoryLine from './TheoryLine.vue';
@@ -173,55 +177,8 @@ const theory = computed(() => {
   return buildTheory(representative.value, setupFloorMs.value, guardFloorMs.value, lo, hi);
 });
 
-/**
- * X(d) = sqrt(ln N * ln ln N) for N = 10^d, the exponent of L_N[1/2, alpha].
- */
-function lx(d: number): number {
-  const lnN = d * Math.LN10;
-  return Math.sqrt(lnN * Math.log(lnN));
-}
-
-// Curve 2: empirical best fit ln(ms) = b0 + alpha * x(d) (OLS) on the sieve-dominated tail of the representative series.
-const fit = computed(() => {
-  const pts = representative.value;
-  let start = 24;
-  let sel = pts.filter((p) => p.digits >= 24);
-  if (sel.length < 3) {
-    start = 12;
-    sel = pts.filter((p) => p.digits >= 12);
-  }
-  if (sel.length < 3) {
-    start = pts[0]?.digits ?? 0;
-    sel = pts;
-  }
-  if (sel.length < 2) return null;
-  const xs = sel.map((p) => lx(p.digits)),
-    ys = sel.map((p) => Math.log(p.med));
-  const n = sel.length;
-  const mx = xs.reduce((a, v) => a + v, 0) / n,
-    my = ys.reduce((a, v) => a + v, 0) / n;
-  let sxx = 0,
-    sxy = 0,
-    syy = 0;
-  for (let i = 0; i < n; i++) {
-    sxx += (xs[i] - mx) ** 2;
-    sxy += (xs[i] - mx) * (ys[i] - my);
-    syy += (ys[i] - my) ** 2;
-  }
-  if (!(sxx > 0)) return null;
-  const alpha = sxy / sxx,
-    b0 = my - alpha * mx;
-  let sse = 0;
-  for (let i = 0; i < n; i++) sse += (ys[i] - (b0 + alpha * xs[i])) ** 2;
-  const r2 = syy > 0 ? 1 - sse / syy : 1;
-  const hi = digitsDomain.value[1];
-  // Drawn across the whole plot domain (the regression itself stays fitted on the tail >= start); clipped to the plot box.
-  const curve = halfSteps(digitsDomain.value[0], hi).map((d) => ({
-    digits: d,
-    ms: Math.exp(b0 + alpha * lx(d)),
-  }));
-  return { alpha, r2, start, n, curve };
-});
+// Curve 2: empirical best fits, ln(ms) = b0 + alpha * x(d) (OLS), split at the parameter-table break (see lib/theory.ts).
+const fits = computed(() => bestFits(representative.value));
 
 const x = computed(() => linearScale(digitsDomain.value[0], digitsDomain.value[1], M.l, W - M.r));
 const yLo = computed(() => (yMode.value === 'log' ? Math.max(range.value.lo / 1.8, 1e-4) : 0));
@@ -248,6 +205,12 @@ const xTicks = computed(() => {
   );
 });
 
+/**
+ * True for a warm bucket that ran fewer repeats than the sweep (hollow marker).
+ */
+function isReduced(l: string, digits: number): boolean {
+  return props.source === 'warm' && reducedRepeats(props.sweep, l, digits) != null;
+}
 function line(l: string): string {
   return polyline(
     series.value[l].map((b) => [x.value(b.digits), y.value(Math.max(b.med, yLo.value))]),
@@ -292,9 +255,10 @@ function onEnter(
   const total = props.sweep?.languages[l]?.vectors.filter(
     (v) => v.digits === b.digits && v.status !== 'skipped',
   ).length;
+  const reduced = props.source === 'warm' ? reducedRepeats(props.sweep, l, b.digits) : null;
   const partial =
     props.source === 'warm' && total != null && b.raw < total
-      ? ` · only ${b.raw} of ${total} finished in ${timeoutS.value} s`
+      ? ` · only ${b.raw} of ${total} finished in ${timeoutFor(props.sweep, b.digits) ?? timeoutS.value} s`
       : '';
   tip.value = {
     show: true,
@@ -305,6 +269,7 @@ function onEnter(
       `median ${fmtMs(b.med)} · mean ${fmtMs(b.mean)}`,
       `min ${fmtMs(b.min)} · max ${fmtMs(b.max)}${b.min > 0 ? ` (${(b.max / b.min).toFixed(1)}× spread)` : ''}`,
       runs + partial,
+      ...(reduced != null ? [reducedRepeatsNote(reduced)] : []),
       ...resourceRows(l, b.digits),
     ],
   };
@@ -315,7 +280,7 @@ function onEnter(
 function resourceRows(l: string, digits: number): string[] {
   const out: string[] = [];
   const st = intervals.value[l]?.get(digits);
-  if (st) out.push(`95% CI of mean ${fmtCi(st.ci95_low, st.ci95_high)}`);
+  if (st) out.push(`${CI_LABEL} ${fmtCi(st.ci95_low, st.ci95_high)}`);
   const own = (data.value[l] ?? []).filter((s) => s.digits === digits);
   const cpu = medianOf(own, (s) => s.cpu);
   const rss = medianOf(own, (s) => s.rss);
@@ -332,7 +297,7 @@ function onCutoff(e: MouseEvent, c: { lang: string; digits: number; solved: numb
     y: e.clientY,
     title: `${langLabel(c.lang)} · ${c.digits} digits`,
     rows: [
-      `exceeded the ${timeoutS.value} s per-vector timeout`,
+      `exceeded the ${timeoutFor(props.sweep, c.digits) ?? timeoutS.value} s per-vector timeout`,
       c.solved
         ? `${c.solved} vector${c.solved > 1 ? 's' : ''} in this bucket still finished`
         : 'no vector in this bucket finished',
@@ -387,7 +352,7 @@ watch(
           class="text-13 text-dim detail:block m-0 hidden overflow-hidden text-ellipsis whitespace-nowrap max-[901px]:whitespace-normal"
         >
           Median per digit count<template v-if="showBand">, shaded min–max</template
-          ><template v-if="hasCi">, bars show the 95% CI of the mean</template> ·
+          ><template v-if="hasCi">, bars show the {{ CI_LABEL }}</template> ·
           {{
             source === 'warm'
               ? 'warm batch sweep'
@@ -513,9 +478,9 @@ watch(
           :cx="x(b.digits)"
           :cy="y(Math.max(b.med, yLo))"
           r="3.2"
-          :fill="colors[l]"
-          stroke="var(--color-panel)"
-          stroke-width="1.2"
+          :fill="isReduced(l, b.digits) ? 'var(--color-panel)' : colors[l]"
+          :stroke="isReduced(l, b.digits) ? colors[l] : 'var(--color-panel)'"
+          :stroke-width="isReduced(l, b.digits) ? 1.8 : 1.2"
           @mouseenter="onEnter($event, l, b)"
         />
         <template v-for="b in series[l]" :key="'ci' + l + b.digits">
@@ -545,25 +510,29 @@ watch(
       <!-- Reference curves drawn last so they sit on top of the runtime lines; pointer-events none keeps data-dot hover working. -->
       <g pointer-events="none" clip-path="url(#scaling-plot-clip)">
         <template v-if="showTheory && theory">
-          <TheoryLine :points="theory.curve.map((p) => [x(p.digits), y(p.ms)])" />
+          <TheoryLine
+            :segments="theory.segments.map((seg) => seg.map((p) => [x(p.digits), y(p.ms)]))"
+          />
         </template>
-        <template v-if="showFit && fit">
-          <polyline
-            :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))"
-            fill="none"
-            stroke="var(--color-panel)"
-            stroke-width="5.2"
-            stroke-linecap="round"
-            opacity="0.9"
-          />
-          <polyline
-            :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))"
-            fill="none"
-            stroke="var(--color-accent)"
-            stroke-width="2.8"
-            stroke-dasharray="1.5 4"
-            stroke-linecap="round"
-          />
+        <template v-if="showFit">
+          <template v-for="f in fits" :key="'fit' + f.from">
+            <polyline
+              :points="polyline(f.curve.map((p) => [x(p.digits), y(p.ms)]))"
+              fill="none"
+              stroke="var(--color-panel)"
+              stroke-width="5.2"
+              stroke-linecap="round"
+              opacity="0.9"
+            />
+            <polyline
+              :points="polyline(f.curve.map((p) => [x(p.digits), y(p.ms)]))"
+              fill="none"
+              stroke="var(--color-accent)"
+              stroke-width="2.8"
+              stroke-dasharray="1.5 4"
+              stroke-linecap="round"
+            />
+          </template>
         </template>
       </g>
     </svg>
@@ -618,13 +587,12 @@ watch(
         ></span
       >
       <span
-        v-if="showFit && fit"
+        v-if="showFit && fits.length"
         class="cursor-default"
         :title="
-          'OLS fit of ln(time) = β₀ + α · √(ln N · ln ln N) on ' +
-          fit.n +
-          ' representative points · ' +
-          repLabel
+          'OLS fits of ln(time) = β₀ + α · √(ln N · ln ln N), one per range, on the ' +
+          repLabel +
+          ' representative series'
         "
         ><svg width="22" height="8">
           <line
@@ -638,9 +606,12 @@ watch(
             stroke-linecap="round"
           />
         </svg>
-        Best fit: L<sub>N</sub>[½, {{ fit.alpha.toFixed(2) }}] (R² = {{ fit.r2.toFixed(3) }}, ≥{{
-          fit.start
-        }}d)</span
+        Best fit<template v-if="!hideControls">
+          <template v-for="(f, i) in fits" :key="'fl' + f.from"
+            >{{ i ? ' ·' : ':' }} {{ f.from }}–{{ f.to }}d L<sub>N</sub>[½,
+            {{ f.alpha.toFixed(2) }}] (R² = {{ f.r2.toFixed(3) }}, {{ f.n }} pts)</template
+          ></template
+        ></span
       >
     </div>
 

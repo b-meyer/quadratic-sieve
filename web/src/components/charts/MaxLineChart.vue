@@ -2,10 +2,10 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { linearScale, logScale, logTicks, polyline } from '../../chart';
 import type { MaxDoc, MaxLanguage, MaxSize } from '../../lib/maxData';
-import { fmtMem } from '../../lib/maxData';
-import { buildTheory } from '../../lib/theory';
+import { chainedReference, fmtMem } from '../../lib/maxData';
+import { buildTheory, olsFit } from '../../lib/theory';
 import { colorFor, langLabel } from '../../runtimes';
-import { geomean } from '../../sweepData';
+import { CI_LABEL } from '../../sweepData';
 import { fmtAuto, fmtCi, fmtPct } from '../../units';
 import TheoryLine from './TheoryLine.vue';
 
@@ -13,7 +13,13 @@ const props = defineProps<{
   doc: MaxDoc;
   langs: MaxLanguage[];
   kind: 'time' | 'memory';
+  /**
+   * Detailed mode: shows the Best fit toggle (time chart only); off by default.
+   */
+  detailed?: boolean;
 }>();
+
+const showFit = ref(false);
 
 const root = ref<HTMLElement | null>(null);
 const W = ref(860);
@@ -84,24 +90,35 @@ const yHi = computed(() => {
 const y = computed(() => logScale(yLo.value, yHi.value, M.t + plotH, M.t));
 
 /**
- * Theoretical time curve, time chart only. Memory has no principled theory curve in this codebase
- * (L_N[1/2, 1] models sieve work, not peak RSS), so the memory chart stays bare. Anchored like the
- * Home chart: per-digit geometric mean of the shown languages' median times, c fitted on the
- * sieve-dominated tail. Max starts at or above the parameter-table break, so only that branch
- * draws.
+ * Reference series of the time chart: per-language series chained by the median step ratios of the
+ * languages present at both sizes (see chainedReference), so slower languages ending at their
+ * maximum do not make it dip.
  */
-const theory = computed(() => {
-  if (props.kind !== 'time') return null;
-  const by = new Map<number, number[]>();
-  for (const s of series.value)
-    for (const p of s.points)
-      if (p.v > 0)
-        (by.get(p.size.digits) ?? by.set(p.size.digits, []).get(p.size.digits)!).push(p.v);
-  const pts = [...by.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([digits, v]) => ({ digits, med: geomean(v) }));
-  return buildTheory(pts, 0, NaN, xDomain.value[0], xDomain.value[1]);
-});
+const reference = computed(() =>
+  props.kind === 'time'
+    ? chainedReference(
+        series.value.map((s) => s.points.map((p) => ({ digits: p.size.digits, v: p.v }))),
+      )
+    : [],
+);
+
+/**
+ * Theoretical time curve, time chart only. Memory has no principled theory curve in this codebase
+ * (L_N[1/2, 1] models sieve work, not peak RSS), so the memory chart stays bare. c is fitted on the
+ * sieve-dominated tail of the reference series and the curve spans the whole Max digit range. Max
+ * starts at or above the parameter-table break, so only that branch draws.
+ */
+const theory = computed(() =>
+  props.kind === 'time'
+    ? buildTheory(reference.value, 0, NaN, xDomain.value[0], xDomain.value[1])
+    : null,
+);
+
+/**
+ * Best fit (Detailed only): OLS of ln(time) on sqrt(ln N * ln ln N) over the reference series,
+ * drawn only over the fitted range.
+ */
+const fit = computed(() => (props.detailed && showFit.value ? olsFit(reference.value) : null));
 
 const yTicks = computed(() => {
   const all = logTicks(yLo.value / 10, yHi.value * 10)
@@ -158,7 +175,7 @@ function onPoint(e: MouseEvent, l: MaxLanguage, s: MaxSize) {
           ')'
         : 'no inner time recorded',
       ...(s.elapsed_ms?.ci95_low != null && s.elapsed_ms.ci95_high != null
-        ? ['95% CI of mean ' + fmtCi(s.elapsed_ms.ci95_low, s.elapsed_ms.ci95_high)]
+        ? [CI_LABEL + ' ' + fmtCi(s.elapsed_ms.ci95_low, s.elapsed_ms.ci95_high)]
         : []),
       ...(s.cpu_ms
         ? [
@@ -202,6 +219,16 @@ onUnmounted(() => observer?.disconnect());
     <h3 class="text-16 mb-2">
       {{ kind === 'time' ? 'Time vs digits of N' : 'Peak memory vs digits of N' }}
     </h3>
+    <div v-if="detailed && kind === 'time'" class="mb-8 flex flex-wrap items-center gap-8">
+      <button
+        class="btn"
+        :class="{ 'btn-active': showFit }"
+        title="Empirical best fit L_N[½, α]: OLS regression of ln(time) on √(ln N · ln ln N) over the Max range"
+        @click="showFit = !showFit"
+      >
+        Best fit
+      </button>
+    </div>
     <p class="text-13 text-dim m-0 mb-10">
       {{
         kind === 'time'
@@ -342,9 +369,46 @@ onUnmounted(() => observer?.disconnect());
         </text>
       </g>
       <g v-if="theory" pointer-events="none" :clip-path="'url(#max-plot-clip-' + kind + ')'">
-        <TheoryLine :points="theory.curve.map((p) => [x(p.digits), y(p.ms)])" />
+        <TheoryLine
+          :segments="theory.segments.map((seg) => seg.map((p) => [x(p.digits), y(p.ms)]))"
+        />
+        <template v-if="fit">
+          <polyline
+            :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))"
+            fill="none"
+            stroke="var(--color-panel)"
+            stroke-width="5.2"
+            stroke-linecap="round"
+            opacity="0.9"
+          />
+          <polyline
+            :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))"
+            fill="none"
+            stroke="var(--color-accent)"
+            stroke-width="2.8"
+            stroke-dasharray="1.5 4"
+            stroke-linecap="round"
+          />
+        </template>
       </g>
     </svg>
+
+    <div v-if="fit" class="text-12 text-dim mt-8 flex items-center gap-6 select-none">
+      <svg width="22" height="8">
+        <line
+          x1="0"
+          x2="22"
+          y1="4"
+          y2="4"
+          stroke="var(--color-accent)"
+          stroke-width="2.8"
+          stroke-dasharray="1.5 4"
+          stroke-linecap="round"
+        />
+      </svg>
+      Best fit {{ fit.from }}–{{ fit.to }}d: L<sub>N</sub>[½, {{ fit.alpha.toFixed(2) }}] (R² =
+      {{ fit.r2.toFixed(3) }}, {{ fit.n }} pts)
+    </div>
 
     <div
       v-if="tip.show"

@@ -32,7 +32,7 @@ function cellTitle(name: string, r: MergedRow): string {
   <div>
     <div class="text-16 mb-2 font-semibold">Conformance matrix</div>
     <div class="text-13 text-dim mb-16">
-      Every vector × language. Scales to N languages; hover a cell for detail.
+      Every language (rows) × vector (columns). Scales to N languages; hover a cell for detail.
     </div>
 
     <div class="overflow-x-auto">

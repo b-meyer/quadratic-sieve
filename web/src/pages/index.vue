@@ -632,7 +632,12 @@ watch(
         </div>
         <div v-if="source === 'max' && maxSweep" id="max-charts" class="mt-12 min-w-0">
           <div class="flex flex-col gap-24">
-            <MaxLineChart :doc="maxSweep" :langs="maxLangs" kind="time" />
+            <MaxLineChart
+              :doc="maxSweep"
+              :langs="maxLangs"
+              kind="time"
+              :detailed="detailed.active"
+            />
             <MaxLineChart :doc="maxSweep" :langs="maxLangs" kind="memory" />
           </div>
           <div
@@ -675,6 +680,7 @@ watch(
             :source="chartSource"
             :hide-controls="!detailed.active"
             :metric="metric"
+            :view="view"
           />
           <StageBreakdownCard
             v-else
@@ -700,7 +706,7 @@ watch(
           </p>
           <div class="flex flex-col gap-14">
             <RunSelector :runs="runs" :selected-id="selectedId" @select="selectedId = $event" />
-            <HistoryChart :runs="runs" />
+            <HistoryChart :runs="runs" :view="view" />
           </div>
         </section>
 
@@ -719,7 +725,7 @@ watch(
             </span>
           </h2>
           <p class="text-13 text-dim mt-4 mb-12">
-            One row per test case, one column per runtime. Every runtime must return the correct
+            One row per runtime, one column per test case. Every runtime must return the correct
             factors for every test case; a green cell is a pass, and any other colour is flagged for
             review.
           </p>
@@ -746,9 +752,9 @@ watch(
             </span>
           </h2>
           <p class="text-13 text-dim mt-4 mb-12">
-            Every test number with its timings and the internal step counts each runtime recorded.
-            If two runtimes ever disagreed on those counts, the difference would be highlighted here
-            — this is the parity check behind "exact agreement".
+            Every test number with its timings and the seven internal algorithm counters each
+            runtime recorded. If two runtimes ever disagreed on those counts, the difference would
+            be highlighted here — this is the parity check behind "exact agreement".
           </p>
           <div class="flex flex-col gap-14">
             <div v-if="view === 'avg'" class="text-13 text-dim mb-16">

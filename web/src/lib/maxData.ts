@@ -185,3 +185,50 @@ export function rankMax(doc: MaxDoc): MaxLanguage[] {
     (a, b) => (b.max_digits ?? -1) - (a.max_digits ?? -1) || time(a) - time(b),
   );
 }
+
+/**
+ * One reference series from several per-language series that drop out at different sizes. The
+ * series are chained by the median of the step ratios (size / nearest earlier size) of the
+ * languages present at both sizes, anchored at the first size where the most languages are present
+ * (the geometric mean there), so a slower language ending does not make the reference dip.
+ */
+export function chainedReference(
+  series: { digits: number; v: number }[][],
+): { digits: number; med: number }[] {
+  const byLang = series.map((s) => new Map(s.filter((p) => p.v > 0).map((p) => [p.digits, p.v])));
+  const digits = [...new Set(byLang.flatMap((m) => [...m.keys()]))].sort((a, b) => a - b);
+  if (!digits.length) return [];
+  const count = (d: number) => byLang.filter((m) => m.has(d)).length;
+  const maxCount = Math.max(...digits.map(count));
+  const anchor = digits.findIndex((d) => count(d) === maxCount);
+  const vals = byLang.map((m) => m.get(digits[anchor])).filter((v): v is number => v != null);
+  const ref = new Map<number, number>([
+    [digits[anchor], Math.exp(vals.reduce((a, v) => a + Math.log(v), 0) / vals.length)],
+  ]);
+  function step(from: number, to: number): number | null {
+    const ratios = byLang
+      .filter((m) => m.has(from) && m.has(to))
+      .map((m) => m.get(to)! / m.get(from)!)
+      .sort((a, b) => a - b);
+    if (!ratios.length) return null;
+    const mid = Math.floor(ratios.length / 2);
+    return ratios.length % 2 ? ratios[mid] : (ratios[mid - 1] + ratios[mid]) / 2;
+  }
+  // Each size links to the nearest already-referenced size that some language shares with it, so a
+  // size only one language reaches (e.g. 63d) cannot cut the chain for the sizes above it.
+  for (let i = anchor + 1; i < digits.length; i++)
+    for (let j = i - 1; j >= anchor; j--) {
+      const r = ref.has(digits[j]) ? step(digits[j], digits[i]) : null;
+      if (r == null) continue;
+      ref.set(digits[i], ref.get(digits[j])! * r);
+      break;
+    }
+  for (let i = anchor - 1; i >= 0; i--)
+    for (let j = i + 1; j <= anchor; j++) {
+      const r = ref.has(digits[j]) ? step(digits[i], digits[j]) : null;
+      if (r == null) continue;
+      ref.set(digits[i], ref.get(digits[j])! / r);
+      break;
+    }
+  return digits.filter((d) => ref.has(d)).map((d) => ({ digits: d, med: ref.get(d)! }));
+}

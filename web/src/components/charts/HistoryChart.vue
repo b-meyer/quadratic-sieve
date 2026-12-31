@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { linearScale, logScale, logTicks, niceTicks, polyline } from '../../chart';
 import type { Run } from '../../metrics';
 import { fmtMs, langColors, shortCommit } from '../../metrics';
+import type { RuntimeView } from '../../runtimes';
 import {
   LEGACY_KEYS,
   avgKey,
@@ -17,7 +18,14 @@ import {
 } from '../../runtimes';
 import { fmtTimeTick, timeUnit } from '../../units';
 
-const props = defineProps<{ runs: Run[] }>();
+const props = defineProps<{
+  runs: Run[];
+  /**
+   * Runtime view to follow (Home passes its local view); defaults to the global runtime view.
+   */
+  view?: RuntimeView;
+}>();
+const activeView = computed<RuntimeView>(() => props.view ?? runtimeView.value);
 
 const W = 860,
   H = 400;
@@ -34,8 +42,8 @@ const yScaleMode = ref<'log' | 'linear'>('log');
 //    system CPython 3.13, so they extend the "csharp-net10" / "python-3.13" series instead of starting separate ones.
 const LEGACY_ALIAS: Record<string, string> = LEGACY_KEYS;
 // Best and Avg both draw one series per family; Best follows the family's headline target, Avg averages its runtimes.
-const familyMode = computed(() => runtimeView.value === 'best' || runtimeView.value === 'avg');
-const avgMode = computed(() => runtimeView.value === 'avg');
+const familyMode = computed(() => activeView.value === 'best' || activeView.value === 'avg');
+const avgMode = computed(() => activeView.value === 'avg');
 
 function seriesOf(name: string): string {
   return familyMode.value ? 'family:' + langMeta(name).family : (LEGACY_ALIAS[name] ?? name);
@@ -64,7 +72,7 @@ const langs = computed(() => {
       famOrder.indexOf(fam(p)) - famOrder.indexOf(fam(q)) ||
       (p.startsWith('family:') || q.startsWith('family:') ? 0 : compareRuntimes(p, q)),
   );
-  const view = runtimeView.value;
+  const view = activeView.value;
   if (view.startsWith('family:')) return s.filter((k) => fam(k) === view.slice(7));
   return s;
 });
