@@ -14,7 +14,7 @@ export const UI_BUNDLE_FORMAT = 'qsp-ui-bundle';
 /**
  * Bump when the encoded layout changes; the client keys its localStorage entry on this.
  */
-export const UI_BUNDLE_SCHEMA = 2;
+export const UI_BUNDLE_SCHEMA = 3;
 
 /**
  * One value per row, `null` standing in for an absent entry (see `abs`).
@@ -57,6 +57,11 @@ export interface EncSweep {
   meta: Record<string, unknown>;
   catalog: [string, number, string][];
   languages: Record<string, EncLang>;
+  /**
+   * Precomputed aggregates (see `VariantPair` / `WorkSummary` in metrics.ts), passed through as-is.
+   */
+  variant_pairs?: unknown[];
+  work_summary?: unknown;
 }
 
 export interface UiBundle {
@@ -191,7 +196,12 @@ function decodeSweep(enc: EncSweep | null, b: UiBundle): SweepDoc {
       ...(Array.isArray(buckets) ? { buckets: buckets.map(decodeBucket) } : {}),
     };
   }
-  return { ...enc.meta, languages } as unknown as SweepDoc;
+  return {
+    ...enc.meta,
+    languages,
+    ...(enc.variant_pairs ? { variant_pairs: enc.variant_pairs } : {}),
+    ...(enc.work_summary ? { work_summary: enc.work_summary } : {}),
+  } as unknown as SweepDoc;
 }
 
 /**

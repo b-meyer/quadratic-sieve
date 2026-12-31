@@ -25,8 +25,22 @@ export interface Counters {
   fb_size: number;
   relations: number;
   deps_tried: number;
+  /**
+   * Absent on runs recorded before the sparse-relation counters (only the first four exist there).
+   */
+  partial_relations?: number;
+  combined_relations?: number;
+  polys?: number;
 }
-export const COUNTER_KEYS: (keyof Counters)[] = ['B', 'fb_size', 'relations', 'deps_tried'];
+export const COUNTER_KEYS: (keyof Counters)[] = [
+  'B',
+  'fb_size',
+  'relations',
+  'deps_tried',
+  'partial_relations',
+  'combined_relations',
+  'polys',
+];
 export interface VectorResult {
   id: string;
   n: string;
@@ -98,6 +112,20 @@ export interface SweepBucket {
 }
 
 /**
+ * Per-digit resource medians of one language (columnar: `digits[i]` pairs with `field[i]`). The
+ * medians are over the vectors solved at that digit count (each vector's own repeat median).
+ */
+export interface SweepResources {
+  digits: number[];
+  rss_mb?: (number | null)[];
+  minflt?: (number | null)[];
+  majflt?: (number | null)[];
+  nvcsw?: (number | null)[];
+  nivcsw?: (number | null)[];
+}
+export const RESOURCE_KEYS = ['rss_mb', 'minflt', 'majflt', 'nvcsw', 'nivcsw'] as const;
+
+/**
  * Whole-process resource usage of one language's sweep (schema v2).
  */
 export interface SweepRusage {
@@ -140,6 +168,14 @@ export interface SweepLang {
    */
   buckets?: SweepBucket[];
   rusage?: SweepRusage;
+  /**
+   * Per-digit memory / page-fault / context-switch medians (schema v3 bundle).
+   */
+  resources?: SweepResources;
+  /**
+   * Digit -> repeats actually run where fewer than `SweepDoc.repeats` (no CI at 1 repeat).
+   */
+  reduced_repeats?: Record<string, number>;
 }
 
 /**
@@ -151,6 +187,60 @@ export interface Tier {
   to: number;
   per_digit: number;
   trim: number;
+  /**
+   * Per-vector timeout of this tier (falls back to `SweepDoc.timeout_s`).
+   */
+  timeout_s?: number;
+  /**
+   * Repeats run for the slowest runtimes in this tier.
+   */
+  slow_repeats?: number;
+}
+
+/**
+ * Ratio of two targets (`a` / `b`, inner time) per digit: median over vectors with a seeded
+ * bootstrap 95% CI (UI bundle schema 3).
+ */
+export interface VariantPair {
+  id: string;
+  family: string;
+  label: string;
+  a: string;
+  b: string;
+  points: { digits: number; median: number; ci95_low: number; ci95_high: number; n: number }[];
+}
+
+/**
+ * Per-digit algorithmic work (shared counters, median over vectors).
+ */
+export interface WorkPoint {
+  digits: number;
+  B: number;
+  fb_size: number;
+  polys: number;
+  relations: number;
+  partial_relations: number;
+  combined_relations: number;
+  deps_tried: number;
+}
+
+/**
+ * Seven-counter agreement of one target over every raw repeat; timeouts stay separate from counter
+ * mismatches.
+ */
+export interface WorkAgreement {
+  lang: string;
+  ok_runs: number;
+  matched_runs: number;
+  mismatched_runs: number;
+  timeout_runs: number;
+  other_fail_runs: number;
+  mismatched_keys: string[];
+}
+
+export interface WorkSummary {
+  digits: WorkPoint[];
+  targets: WorkAgreement[];
 }
 
 /**
@@ -183,6 +273,12 @@ export interface SweepDoc {
   max_digits?: number;
   per_bucket?: number;
   tiers?: Tier[];
+  /**
+   * Language -> digit -> repeats run, where fewer than `repeats`.
+   */
+  reduced_repeats?: Record<string, Record<string, number>>;
+  variant_pairs?: VariantPair[];
+  work_summary?: WorkSummary;
   note?: string | null;
   machine?: Machine;
   languages: Record<string, SweepLang>;
