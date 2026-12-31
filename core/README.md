@@ -116,3 +116,16 @@ python3 core/registry.py                      # availability + persistent (/home
 ./scripts/setup-runtimes.sh [--check|--system] # user-space runtimes + ~/.local/share/qsp-venvs/numpy
 python3 -m unittest discover -s core -p 'test_*.py'
 ```
+
+## White paper statistics
+
+Generate the white paper's benchmark tables, JSON data, and three SVG figures without rerunning benchmarks:
+
+```bash
+python3 core/paper_stats.py --output docs/white-paper-stats
+python3 core/paper_stats.py --output docs/white-paper-stats --check
+```
+
+The generator uses only the Python standard library and reads `metrics/sweep.json` and `metrics/sweep-max.json`.
+
+The generated outputs are not committed yet. They will be generated into `docs/white-paper-stats/` after the final Spec v5 data (the planned rerun with corrected seeds) is recorded.
