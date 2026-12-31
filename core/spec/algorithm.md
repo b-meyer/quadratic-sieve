@@ -1,21 +1,32 @@
 ---
-spec_version: 4
-reference: langs/csharp (UInt64Factorizer, BigIntegerFactorizer) and langs/python (qsp) — both implement v4 (SIQS + 1LP + parameter table + sparse relations) and pass every vector with 100% 7-counter parity
+spec_version: 5
+reference: langs/csharp (UInt64Factorizer, BigIntegerFactorizer) and langs/python (qsp) — all 33 targets implement v5 (SIQS + 1LP + hybrid 50d parameter selection + sparse relations) and pass every vector with 100% 7-counter parity
 ---
 
-# Quadratic Sieve — Abstracted Algorithm (spec_version 4)
+# Quadratic Sieve — Abstracted Algorithm (spec_version 5)
 
 Language-agnostic specification shared by every implementation under `langs/`.
 It describes *what* each stage computes and the invariants that must hold. Changing any
 stage means bumping `spec_version`, updating the reference implementations (`langs/python`
 and `langs/csharp`) first, and porting the remaining `langs/<lang>` implementations.
 
-Spec v4 keeps the seven-stage SIQS + 1LP + byte-sieve pipeline from Spec v3 and makes two
-targeted upgrades motivated by the Dec 29, 2026 Max-mode sweep (`metrics/sweep-max.json`):
-1. **Deterministic SIQS parameter table** keyed by the decimal digit count of `N`, replacing v3's
-   asymptotic bound formula and adaptive `2× B` widening.
-2. **Spec-defined sparse relation storage** using sorted `(fb_index, exp)` pairs, making relation
-   memory behaviour identical by specification across every language runtime.
+Spec v5 keeps the seven-stage SIQS + 1LP + byte-sieve pipeline and Spec v4's mandatory sorted
+sparse `(fb_index, exp)` relation storage at every size, and makes Stage 1 parameter selection a
+**hybrid keyed on the exact decimal digit count of `N`** (`TABLE_MIN_DIGITS = 50`):
+1. **Below 50 decimal digits (`d < 50`):** uses **Spec v3's exact parameter selection** — the
+   asymptotic bound formula `B = max(30, ceil(exp(0.5·sqrt(ln N · ln ln N))))`, bit-length step
+   function for `M`, `lp_multiplier = 30`, and adaptive `2× B` doubling when `base_budget` is
+   exhausted. Counters below 50d match Spec v3 bit-for-bit.
+2. **At 50 decimal digits and above (`d ≥ 50`):** uses **Spec v4's deterministic digit-keyed
+   parameter table** (msieve/YAFU-derived, exact integer linear interpolation on `B`) and `64×`
+   deterministic sieve-extension fallback unchanged. Counters at `d ≥ 50` match Spec v4 bit-for-bit.
+3. **Sparse relation storage** remains mandatory at all sizes (`d < 50` and `d ≥ 50`).
+
+**Why 50d (`TABLE_MIN_DIGITS = 50`):** On the Full sweep (3–48d), Spec v4's table was 1.4–2.3×
+slower than Spec v3 at 45–48d for C, Rust, CPython, and C# because its factor base is much smaller
+there (e.g., `fb_size ≈ 1,331` vs `4,239` at 48d), requiring 3–4× more polynomials to sieve. At
+50d and above, the smaller factor base wins decisively across every language family (Max gained
+3–8 digits per family).
 
 The Algorithm page's step-by-step traces (`metrics/traces.json`, produced by `core/trace.py`)
 still replay the v1 reference stages: same mathematics, so the visualisation stays valid.
@@ -59,11 +70,21 @@ Applied in order:
 
 After the guards `N` is odd, not a square, composite, and has no prime factor below 100.
 
-## 3. The seven stages (Spec v4: SIQS + 1LP + Parameter Table + Sparse Relations)
+## 3. The seven stages (Spec v5: SIQS + 1LP + Hybrid 50d Parameter Selection + Sparse Relations)
 
-Notation: `isqrt` = floor integer square root; all arithmetic is exact (arbitrary precision) except the scaled-integer log-sieve threshold and `log₂(p)` table in stages 2–3.
+Notation: `isqrt` = floor integer square root; all arithmetic is exact (arbitrary precision) except the v3 bound formula (for `d < 50`) and the scaled-integer log-sieve threshold and `log₂(p)` table in stages 2–3.
 
-1. **Deterministic parameter table (`B`, `M`, `lp_multiplier`, `rel_surplus`).**
+1. **Hybrid parameter selection (`B`, `M`, `lp_multiplier`, `rel_surplus`, `max_sieve_extensions`).**
+
+   Let `d = decimal_digits(N)` (exact decimal digit count of positive integer `N`) and `TABLE_MIN_DIGITS = 50`.
+
+   - **Regime A (`d < TABLE_MIN_DIGITS`, Spec v3 parameters):**
+     - `B = max(30, ceil(1.0 · exp(0.5 · sqrt(ln N · ln ln N))))` in IEEE 754 double arithmetic.
+     - `M` by `bits = bit_length(N)`: `bits ≤ 40 → 2048`, `≤ 64 → 4096`, `≤ 96 → 8192`, `≤ 120 → 16384`, `≤ 145 → 32768`, `> 145 → 65536`.
+     - `lp_multiplier = 30`, `rel_surplus = 32`, `max_sieve_extensions = 1` (adaptive `B ← 2B` doubling after `base_budget = 2^16 · (|FB| + 16)` positions, up to 10 doublings).
+   - **Regime B (`d ≥ TABLE_MIN_DIGITS`, Spec v4 table):**
+     - `max_sieve_extensions = 64` (deterministic sieve extension up to `64 × base_budget`, last-resort `B ← 2B` only if the polynomial stream is exhausted).
+     - Lookup from the 16-row table below (rows `< 50` retained for `sieve_params_for_digits` unit-test compatibility; active lookup uses `d ≥ 50`):
    Let `d = len(str(N))` be the exact decimal digit count of `N`. Look up `d` in the 16-row table below (anchored to **YAFU** `factor/qs/siqs_aux.c` and **msieve** `mpqs/mpqs.c`, converted from target `fb_size` to prime bound `B` via `π(B) ≈ 2·fb_size` with a modest 1LP margin above 50 digits):
 
    | `digits` | `B` | `M` (sieve half-width) | `lp_multiplier` | `rel_surplus` |
@@ -170,7 +191,7 @@ Unchanged from v2/v3: test each new basis dependency `d_n`, then weight-2 (`d_n 
 - Stage 3: every sparse relation's `exponents` is strictly sorted by `fb_index` with every `exp > 0`; every full relation satisfies `K² ≡ (−1)^{e[0]} · Π primes[k]^{e[k+1]} (mod N)`, and every combined 1LP relation satisfies `K² ≡ cofactor² · (−1)^{e[0]} · Π primes[k]^{e[k+1]} (mod N)`.
 - Stage 5: every reported dependency is non-zero, has even exponent totals (including row 0 = `−1`), and lies in the null space.
 - Stage 6: `X² ≡ Y² (mod N)`.
-- Determinism & cross-language parity: same `N` ⇒ identical `B`, `fb_size`, `relations`, `deps_tried`, `partial_relations`, `combined_relations`, and `polys` across every conforming v4 implementation.
+- Determinism & cross-language parity: same `N` ⇒ identical `B`, `fb_size`, `relations`, `deps_tried`, `partial_relations`, `combined_relations`, and `polys` across every conforming v5 implementation.
 - Every entry of `../vectors/semiprimes.json` is a real `PASS` (44/44) in every language, and `../vectors/isqrt.json` passes.
 
 ## 5. Edge-case behaviour
@@ -193,10 +214,10 @@ Every language exposes the CLI in [`cli.md`](cli.md) so `core/verify.py` can tes
 
 ## 7. Porting checklist
 
-1. `mkdir langs/<lang>`; implement guards and stages 1–7 (Spec v4: SIQS + 1LP + parameter table + sparse relations).
+1. `mkdir langs/<lang>`; implement guards and stages 1–7 (Spec v5: SIQS + 1LP + hybrid 50d parameter selection + sparse relations).
 2. Implement `PrimeSource` (+ in-memory and sieve sources) and an integer square root.
 3. Add the CLI from `cli.md`; make `core/verify.py --lang <lang> --tier fast` pass.
 4. Unit tests must load `core/vectors/*.json` directly — never copy vector data.
-5. Add an entry to `core/langs.json` (with `"spec_version": 4`), a `langs/<lang>/README.md`, and a row in the root `README.md` table.
+5. Add an entry to `core/langs.json` (with `"spec_version": 5`), a `langs/<lang>/README.md`, and a row in the root `README.md` table.
 6. Run `core/verify.py --lang <lang> --tier all` (44/44 PASS expected) and verify exact 7-counter parity against Python / C#.
 7. Keep generated output (`bin/`, `obj/`, `target/`, `__pycache__/`) out of git.

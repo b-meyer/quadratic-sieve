@@ -1,4 +1,4 @@
-//! Spec v3 SIQS + 1LP + Phase 3 byte sieve engine (core/spec/algorithm.md, spec_version 3).
+//! Spec v5 SIQS + 1LP + hybrid parameter selection + sparse relations engine (core/spec/algorithm.md, spec_version 5).
 
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
@@ -16,7 +16,12 @@ use crate::QspError;
 
 pub const MIN_BOUND: u64 = 30;
 pub const BOUND_FACTOR: f64 = 1.0;
+/// Spec v5 crossover: below 50d use Spec v3 formula + adaptive 2x doubling; at 50d+ use Spec v4 table.
+/// Measured on Full sweep: v4 table is 1.4-2.3x slower at 45-48d (smaller FB needs 3-4x more polys)
+/// while winning decisively at 50d+ (+3 to +8 digits on Max across all 6 families).
+pub const TABLE_MIN_DIGITS: usize = 50;
 pub const MAX_BOUND_DOUBLINGS: usize = 10;
+pub const MAX_SIEVE_EXTENSIONS: u64 = 64;
 pub const EXTRA_SLACK_BITS: f64 = 4.0;
 pub const SLACK_FACTOR: f64 = 1.1;
 pub const SIEVE_BUDGET_SHIFT: u32 = 16;
@@ -27,6 +32,7 @@ pub const SIEVE_SKIP_MIN_BOUND: u64 = 500;
 
 pub const LP_MULTIPLIER: u64 = 30;
 pub const LP_SLACK_FACTOR: i32 = 0;
+pub const REL_SURPLUS: usize = 32;
 
 pub const A_MIN_PRIME: u64 = 31;
 pub const A_IDEAL_PRIME: u64 = 2000;
@@ -35,7 +41,38 @@ pub const A_MAX_FACTORS: usize = 12;
 pub const MAX_COMBINATION_WEIGHT: usize = 3;
 pub const MAX_COMBINATIONS_PER_DEPENDENCY: usize = 256;
 
-/// Smooth or combined 1LP relation: k^2 ≡ r (mod N), with sparse sorted (fb_index, exp) pairs.
+/// Spec v5 deterministic SIQS parameters for N.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SieveParams {
+    pub bound: u64,
+    pub half_width: usize,
+    pub lp_multiplier: u64,
+    pub rel_surplus: usize,
+    pub max_sieve_extensions: u64,
+}
+
+/// Spec v4 parameter table: (digits, B, M, lp_multiplier, rel_surplus).
+pub const PARAM_TABLE: [(usize, u64, usize, u64, usize); 16] = [
+    (3, 30, 2048, 30, 32),
+    (12, 120, 2048, 30, 32),
+    (15, 270, 4096, 30, 32),
+    (18, 360, 4096, 40, 32),
+    (21, 520, 4096, 40, 32),
+    (24, 930, 8192, 40, 32),
+    (27, 1500, 8192, 40, 32),
+    (30, 2400, 16384, 50, 32),
+    (36, 5700, 16384, 50, 32),
+    (40, 10000, 32768, 50, 32),
+    (45, 18000, 65536, 50, 32),
+    (50, 28000, 65536, 50, 32),
+    (55, 48000, 65536, 50, 32),
+    (60, 80000, 131072, 60, 32),
+    (65, 145000, 131072, 60, 32),
+    (70, 280000, 196608, 70, 32),
+];
+
+/// Smooth or combined 1LP relation: k^2 ≡ c^2 * prod(FB[idx]^exp) (mod N),
+/// with strictly sorted sparse (fb_index, exp) pairs (exp > 0).
 /// Index 0 is the sign -1; index k + 1 corresponds to primes[k].
 #[derive(Debug, Clone)]
 struct Relation {
@@ -44,15 +81,18 @@ struct Relation {
     cofactor: u64,
 }
 
-/// Spec v3 stage 1: B = max(30, ceil(BOUND_FACTOR * exp(0.5 * sqrt(ln N * ln ln N)))).
-pub fn prime_bound(n: &BigUint) -> u64 {
+/// Exact decimal digit count of positive integer n.
+pub fn decimal_digits(n: &BigUint) -> usize {
+    n.to_string().len()
+}
+
+fn v3_prime_bound(n: &BigUint) -> u64 {
     let ln_n = biguint_ln(n);
     let b = (BOUND_FACTOR * (0.5 * (ln_n * ln_n.ln()).sqrt()).exp()).ceil() as u64;
     b.max(MIN_BOUND)
 }
 
-/// Deterministic SIQS sieve half-width M based on N.bit_length().
-pub fn sieve_half_width(n: &BigUint) -> usize {
+fn v3_sieve_half_width(n: &BigUint) -> usize {
     let bits = n.bits();
     if bits <= 40 {
         2048
@@ -67,6 +107,80 @@ pub fn sieve_half_width(n: &BigUint) -> usize {
     } else {
         65536
     }
+}
+
+/// Spec v4/v5 table lookup with exact integer linear interpolation on B.
+pub fn sieve_params_for_digits(digits: usize) -> SieveParams {
+    let first = PARAM_TABLE[0];
+    if digits <= first.0 {
+        return SieveParams {
+            bound: first.1,
+            half_width: first.2,
+            lp_multiplier: first.3,
+            rel_surplus: first.4,
+            max_sieve_extensions: MAX_SIEVE_EXTENSIONS,
+        };
+    }
+    let last = PARAM_TABLE[PARAM_TABLE.len() - 1];
+    if digits >= last.0 {
+        let mut b = last.1;
+        for _ in 0..(digits - last.0) {
+            b = (b * 115) / 100;
+        }
+        return SieveParams {
+            bound: b,
+            half_width: last.2,
+            lp_multiplier: last.3,
+            rel_surplus: last.4,
+            max_sieve_extensions: MAX_SIEVE_EXTENSIONS,
+        };
+    }
+    for w in PARAM_TABLE.windows(2) {
+        let (d0, b0, m0, lp0, rs0) = w[0];
+        let (d1, b1, _, _, _) = w[1];
+        if d0 <= digits && digits < d1 {
+            let b = b0 + ((b1 - b0) * ((digits - d0) as u64)) / ((d1 - d0) as u64);
+            return SieveParams {
+                bound: b,
+                half_width: m0,
+                lp_multiplier: lp0,
+                rel_surplus: rs0,
+                max_sieve_extensions: MAX_SIEVE_EXTENSIONS,
+            };
+        }
+    }
+    SieveParams {
+        bound: last.1,
+        half_width: last.2,
+        lp_multiplier: last.3,
+        rel_surplus: last.4,
+        max_sieve_extensions: MAX_SIEVE_EXTENSIONS,
+    }
+}
+
+/// Spec v5 stage 1: v3 formula + adaptive doubling below TABLE_MIN_DIGITS (50d), v4 table at 50d+.
+pub fn sieve_params(n: &BigUint) -> SieveParams {
+    let digits = decimal_digits(n);
+    if digits < TABLE_MIN_DIGITS {
+        return SieveParams {
+            bound: v3_prime_bound(n),
+            half_width: v3_sieve_half_width(n),
+            lp_multiplier: LP_MULTIPLIER,
+            rel_surplus: REL_SURPLUS,
+            max_sieve_extensions: 1,
+        };
+    }
+    sieve_params_for_digits(digits)
+}
+
+/// Spec v5 stage 1: factor-base smoothness bound B (v3 formula below 50d, v4 table at 50d+).
+pub fn prime_bound(n: &BigUint) -> u64 {
+    sieve_params(n).bound
+}
+
+/// Spec v5 deterministic SIQS sieve half-width M (v3 bit-length steps below 50d, v4 table at 50d+).
+pub fn sieve_half_width(n: &BigUint) -> usize {
+    sieve_params(n).half_width
 }
 
 /// Exact floor(value^(1/n)) using pure integer binary search.
@@ -330,20 +444,26 @@ pub fn sieve_start_index(primes: &[u64], bound: u64, s: usize) -> usize {
     primes.partition_point(|&p| p <= SIEVE_SKIP_MAX)
 }
 
-/// 1LP cofactor limit min(B^2, LP_MULTIPLIER * B); 0 when 1LP is disabled.
+/// 1LP cofactor limit min(B^2, lp_multiplier * B); 0 when 1LP is disabled.
 #[inline]
-pub fn lp_bound(bound: u64) -> u64 {
-    if LP_MULTIPLIER == 0 {
+pub fn lp_bound_with(bound: u64, lp_multiplier: u64) -> u64 {
+    if lp_multiplier == 0 {
         return 0;
     }
     let b_sq = bound.saturating_mul(bound);
-    let b_mul = bound.saturating_mul(LP_MULTIPLIER);
+    let b_mul = bound.saturating_mul(lp_multiplier);
     b_sq.min(b_mul)
 }
 
+/// 1LP cofactor limit using default LP_MULTIPLIER.
 #[inline]
-pub fn lp_slack_units(bound: u64, scale: i32) -> i32 {
-    let limit = lp_bound(bound);
+pub fn lp_bound(bound: u64) -> u64 {
+    lp_bound_with(bound, LP_MULTIPLIER)
+}
+
+#[inline]
+pub fn lp_slack_units(bound: u64, scale: i32, lp_multiplier: u64) -> i32 {
+    let limit = lp_bound_with(bound, lp_multiplier);
     if limit == 0 || LP_SLACK_FACTOR == 0 {
         return 0;
     }
@@ -1031,9 +1151,14 @@ fn process_poly_hits(
     None
 }
 
-fn attempt(n: &BigUint, bound: u64, prof: &mut Profile) -> Result<Option<BigUint>, BigUint> {
+fn attempt(
+    n: &BigUint,
+    bound: u64,
+    params: &SieveParams,
+    prof: &mut Profile,
+) -> Result<Option<BigUint>, BigUint> {
     prof.begin_attempt(bound);
-    let m = sieve_half_width(n);
+    let m = params.half_width;
     let length = 2 * m + 1;
     let q_ref = (isqrt(&(n >> 1)) * BigUint::from(m as u64)).max(BigUint::one());
     let log2_q_ref = (q_ref.bits() as i32) - 1;
@@ -1062,11 +1187,12 @@ fn attempt(n: &BigUint, bound: u64, prof: &mut Profile) -> Result<Option<BigUint
     let parity_words = (fb_size + 63) >> 6;
 
     let slack = EXTRA_SLACK_BITS + SLACK_FACTOR * (bound as f64).log2();
-    let extra_units = lp_slack_units(bound, scale);
+    let extra_units = lp_slack_units(bound, scale, params.lp_multiplier);
     let threshold = (((log2_q_ref as f64) - slack) * (scale as f64)).ceil() as i32 - extra_units;
 
-    let budget = (1usize << SIEVE_BUDGET_SHIFT) * (fb_size + 16);
-    let limit = lp_bound(bound);
+    let base_budget = (1u64 << SIEVE_BUDGET_SHIFT) * ((fb_size + 16) as u64);
+    let max_budget = base_budget * params.max_sieve_extensions;
+    let limit = lp_bound_with(bound, params.lp_multiplier);
     let mut basis = IncrementalBasis::new(fb_size);
     let mut relations: Vec<Relation> = Vec::with_capacity(fb_size + 64);
     let mut dependencies: Vec<Vec<u64>> = Vec::new();
@@ -1133,7 +1259,7 @@ fn attempt(n: &BigUint, bound: u64, prof: &mut Profile) -> Result<Option<BigUint
 
     let start_k = sieve_start_index(&primes, bound, s);
     let upd_start = start_k.max(1);
-    let mut candidates_sieved = 0usize;
+    let mut candidates_sieved = 0u64;
     let num_b = 1usize << (s - 1);
     let num_primes = primes.len();
 
@@ -1142,7 +1268,7 @@ fn attempt(n: &BigUint, bound: u64, prof: &mut Profile) -> Result<Option<BigUint
     let mut b_ainv = vec![vec![0i32; num_primes]; s];
 
     for a_indices in ATupleIter::new(&primes, &a_target, s, lo_idx, hi_idx) {
-        if candidates_sieved >= budget {
+        if candidates_sieved >= max_budget {
             break;
         }
         let t0 = Instant::now();
@@ -1160,7 +1286,7 @@ fn attempt(n: &BigUint, bound: u64, prof: &mut Profile) -> Result<Option<BigUint
         prof.add(Stage::Sieve, t0);
 
         for poly_idx in 0..num_b {
-            if candidates_sieved >= budget {
+            if candidates_sieved >= max_budget {
                 break;
             }
             if poly_idx > 0 {
@@ -1224,7 +1350,7 @@ fn attempt(n: &BigUint, bound: u64, prof: &mut Profile) -> Result<Option<BigUint
                 start_k,
             );
             prof.polys += 1;
-            candidates_sieved += length;
+            candidates_sieved += length as u64;
             prof.add(Stage::Sieve, t0);
 
             if let Some(d) = process_poly_hits(
@@ -1262,9 +1388,10 @@ pub fn sieve_factor(
     initial_bound: Option<u64>,
     prof: &mut Profile,
 ) -> Result<BigUint, QspError> {
-    let mut b = initial_bound.unwrap_or_else(|| prime_bound(n));
+    let params = sieve_params(n);
+    let mut b = initial_bound.unwrap_or(params.bound);
     for _ in 0..MAX_BOUND_DOUBLINGS {
-        match attempt(n, b, prof) {
+        match attempt(n, b, &params, prof) {
             Err(divisor) => return Ok(divisor),
             Ok(Some(d)) => return Ok(d),
             Ok(None) => b *= 2,

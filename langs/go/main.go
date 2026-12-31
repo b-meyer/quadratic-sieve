@@ -291,43 +291,96 @@ func roundTo(v float64, digits int) float64 {
 // ---------------------------------------------------------------------------
 
 const (
-	minBound          = 30
-	maxBoundDoublings = 10
-	extraSlackBits    = 4.0
-	slackFactor       = 1.1
-	logScale          = 2
-	logScaleFallback  = 115
-	sieveSkipMax      = 29
-	sieveSkipMinBound = 500
-	lpMultiplier      = 30
-	lpSlackFactor     = 0
-	aMinPrime         = 31
-	aIdealPrime       = 2000
-	aMaxFactors       = 12
-	maxCombinationWt  = 3
-	maxCombosPerDep   = 256
+	minBound           = 30
+	boundFactor        = 1.0
+	// Spec v5 crossover: below 50d use Spec v3 formula + adaptive 2x doubling; at 50d+ use Spec v4 table.
+	// Measured on Full sweep: v4 table is 1.4-2.3x slower at 45-48d (smaller FB needs 3-4x more polys)
+	// while winning decisively at 50d+ (+3 to +8 digits on Max across all 6 families).
+	tableMinDigits     = 50
+	maxBoundDoublings  = 10
+	maxSieveExtensions = 64
+	extraSlackBits     = 4.0
+	slackFactor        = 1.1
+	logScale           = 2
+	logScaleFallback   = 115
+	sieveSkipMax       = 29
+	sieveSkipMinBound  = 500
+	lpMultiplier       = 30
+	lpSlackFactor      = 0
+	relSurplusDefault  = 32
+	aMinPrime          = 31
+	aIdealPrime        = 2000
+	aMaxFactors        = 12
+	maxCombinationWt   = 3
+	maxCombosPerDep    = 256
 )
 
 type factorFound struct{ d *big.Int }
 
 var errFailed = errors.New("failed")
 
+type sieveParams struct {
+	bound              int
+	halfWidth          int
+	lpMultiplier       int
+	relSurplus         int
+	maxSieveExtensions int
+}
+
+type paramRow struct {
+	digits       int
+	bound        int
+	halfWidth    int
+	lpMultiplier int
+	relSurplus   int
+}
+
+// Spec v4 deterministic SIQS parameter table (core/spec/algorithm.md, spec_version 4).
+var paramTable = [...]paramRow{
+	{3, 30, 2048, 30, 32},
+	{12, 120, 2048, 30, 32},
+	{15, 270, 4096, 30, 32},
+	{18, 360, 4096, 40, 32},
+	{21, 520, 4096, 40, 32},
+	{24, 930, 8192, 40, 32},
+	{27, 1500, 8192, 40, 32},
+	{30, 2400, 16384, 50, 32},
+	{36, 5700, 16384, 50, 32},
+	{40, 10000, 32768, 50, 32},
+	{45, 18000, 65536, 50, 32},
+	{50, 28000, 65536, 50, 32},
+	{55, 48000, 65536, 50, 32},
+	{60, 80000, 131072, 60, 32},
+	{65, 145000, 131072, 60, 32},
+	{70, 280000, 196608, 70, 32},
+}
+
+// Spec v4 sparse exponent pair: strictly sorted by idx, exp > 0.
+type expPair struct {
+	idx uint32
+	exp uint16
+}
+
 type relation struct {
 	k        *big.Int
-	exps     []int
+	exps     []expPair
 	cofactor *big.Int
 }
 
-func primeBound(n *big.Int) int {
+func decimalDigits(n *big.Int) int {
+	return len(n.String())
+}
+
+func v3PrimeBound(n *big.Int) int {
 	lnN := lnBig(n)
-	b := int(math.Ceil(math.Exp(0.5 * math.Sqrt(lnN*math.Log(lnN)))))
+	b := int(math.Ceil(boundFactor * math.Exp(0.5*math.Sqrt(lnN*math.Log(lnN)))))
 	if b < minBound {
 		return minBound
 	}
 	return b
 }
 
-func sieveHalfWidth(n *big.Int) int {
+func v3SieveHalfWidth(n *big.Int) int {
 	bits := n.BitLen()
 	switch {
 	case bits <= 40:
@@ -340,8 +393,41 @@ func sieveHalfWidth(n *big.Int) int {
 		return 16384
 	case bits <= 145:
 		return 32768
+	default:
+		return 65536
 	}
-	return 65536
+}
+
+func sieveParamsForDigits(digits int) sieveParams {
+	if digits <= paramTable[0].digits {
+		r := paramTable[0]
+		return sieveParams{r.bound, r.halfWidth, r.lpMultiplier, r.relSurplus, maxSieveExtensions}
+	}
+	last := paramTable[len(paramTable)-1]
+	if digits >= last.digits {
+		b := int64(last.bound)
+		for i := 0; i < digits-last.digits; i++ {
+			b = (b * 115) / 100
+		}
+		return sieveParams{int(b), last.halfWidth, last.lpMultiplier, last.relSurplus, maxSieveExtensions}
+	}
+	for i := 0; i < len(paramTable)-1; i++ {
+		r0 := paramTable[i]
+		r1 := paramTable[i+1]
+		if r0.digits <= digits && digits < r1.digits {
+			b := int64(r0.bound) + (int64(r1.bound-r0.bound)*int64(digits-r0.digits))/int64(r1.digits-r0.digits)
+			return sieveParams{int(b), r0.halfWidth, r0.lpMultiplier, r0.relSurplus, maxSieveExtensions}
+		}
+	}
+	return sieveParams{last.bound, last.halfWidth, last.lpMultiplier, last.relSurplus, maxSieveExtensions}
+}
+
+func sieveParamsForN(n *big.Int) sieveParams {
+	digits := decimalDigits(n)
+	if digits < tableMinDigits {
+		return sieveParams{v3PrimeBound(n), v3SieveHalfWidth(n), lpMultiplier, relSurplusDefault, 1}
+	}
+	return sieveParamsForDigits(digits)
 }
 
 func powFits(base *big.Int, n int, value *big.Int) int {
@@ -525,20 +611,21 @@ func sieveStartIndex(primes []int, bound, s int) int {
 	return bisectRight(primes, sieveSkipMax)
 }
 
-func lpBound(bound int) *big.Int {
-	if lpMultiplier <= 0 {
+func lpBound(bound, lpMult int) *big.Int {
+	if lpMult <= 0 {
 		return big.NewInt(0)
 	}
-	b2 := big.NewInt(int64(bound) * int64(bound))
-	mb := big.NewInt(int64(lpMultiplier) * int64(bound))
+	bb := big.NewInt(int64(bound))
+	b2 := new(big.Int).Mul(bb, bb)
+	mb := new(big.Int).Mul(big.NewInt(int64(lpMult)), bb)
 	if b2.Cmp(mb) < 0 {
 		return b2
 	}
 	return mb
 }
 
-func lpSlackUnits(bound, scale int) int {
-	limit := lpBound(bound)
+func lpSlackUnits(bound, scale, lpMult int) int {
+	limit := lpBound(bound, lpMult)
 	if limit.Sign() == 0 {
 		return 0
 	}
@@ -579,7 +666,7 @@ func sievePoly(length int, primes, logs, soln1, soln2 []int, threshold, startK i
 	return hits
 }
 
-func factorWithCofactor(q *big.Int, primes []int, primorial, limit *big.Int) ([]int, *big.Int, bool) {
+func factorWithCofactor(q *big.Int, primes []int, primorial, limit *big.Int) ([]expPair, *big.Int, bool) {
 	g := new(big.Int).GCD(nil, nil, q, primorial)
 	rest := new(big.Int).Set(q)
 	for g.Cmp(big1) > 0 {
@@ -590,30 +677,91 @@ func factorWithCofactor(q *big.Int, primes []int, primorial, limit *big.Int) ([]
 		return nil, nil, false
 	}
 	left := new(big.Int).Div(q, rest)
-	exps := make([]int, len(primes))
+	pairs := make([]expPair, 0, 16)
 	rem := new(big.Int)
+	bp := new(big.Int)
+	quo := new(big.Int)
 	for i, p := range primes {
-		bp := big.NewInt(int64(p))
-		for {
-			quo, r := new(big.Int).DivMod(left, bp, rem)
-			if r.Sign() != 0 {
-				break
-			}
-			exps[i]++
-			left = quo
-		}
 		if left.Cmp(big1) == 0 {
 			break
 		}
+		bp.SetInt64(int64(p))
+		quo.QuoRem(left, bp, rem)
+		if rem.Sign() == 0 {
+			var e uint16 = 1
+			left.Set(quo)
+			for {
+				quo.QuoRem(left, bp, rem)
+				if rem.Sign() != 0 {
+					break
+				}
+				e++
+				left.Set(quo)
+			}
+			pairs = append(pairs, expPair{idx: uint32(i + 1), exp: e})
+		}
 	}
-	return exps, rest, true
+	return pairs, rest, true
 }
 
-func parity(exps []int) *big.Int {
+func mergeRelationExps(signBit int, primePairs []expPair, aIndices []int) []expPair {
+	capEst := len(primePairs) + len(aIndices)
+	if signBit != 0 {
+		capEst++
+	}
+	out := make([]expPair, 0, capEst)
+	if signBit != 0 {
+		out = append(out, expPair{idx: 0, exp: 1})
+	}
+	i, j := 0, 0
+	for i < len(primePairs) && j < len(aIndices) {
+		pi := primePairs[i].idx
+		ai := uint32(aIndices[j] + 1)
+		if pi < ai {
+			out = append(out, primePairs[i])
+			i++
+		} else if ai < pi {
+			out = append(out, expPair{idx: ai, exp: 1})
+			j++
+		} else {
+			out = append(out, expPair{idx: pi, exp: primePairs[i].exp + 1})
+			i++
+			j++
+		}
+	}
+	out = append(out, primePairs[i:]...)
+	for ; j < len(aIndices); j++ {
+		out = append(out, expPair{idx: uint32(aIndices[j] + 1), exp: 1})
+	}
+	return out
+}
+
+func mergeSparse(a, b []expPair) []expPair {
+	out := make([]expPair, 0, len(a)+len(b))
+	i, j := 0, 0
+	for i < len(a) && j < len(b) {
+		if a[i].idx < b[j].idx {
+			out = append(out, a[i])
+			i++
+		} else if b[j].idx < a[i].idx {
+			out = append(out, b[j])
+			j++
+		} else {
+			out = append(out, expPair{idx: a[i].idx, exp: a[i].exp + b[j].exp})
+			i++
+			j++
+		}
+	}
+	out = append(out, a[i:]...)
+	out = append(out, b[j:]...)
+	return out
+}
+
+func parity(exps []expPair) *big.Int {
 	mask := new(big.Int)
-	for i, e := range exps {
-		if e&1 == 1 {
-			mask.SetBit(mask, i, 1)
+	for _, ep := range exps {
+		if ep.exp&1 == 1 {
+			mask.SetBit(mask, int(ep.idx), 1)
 		}
 	}
 	return mask
@@ -629,10 +777,12 @@ func squarePair(n *big.Int, primes []int, relations []*relation, dependency *big
 			rel := relations[j]
 			x.Mul(x, rel.k)
 			x.Mod(x, n)
-			y.Mul(y, rel.cofactor)
-			y.Mod(y, n)
-			for i, e := range rel.exps {
-				totals[i] += e
+			if rel.cofactor.Cmp(big1) != 0 {
+				y.Mul(y, rel.cofactor)
+				y.Mod(y, n)
+			}
+			for _, ep := range rel.exps {
+				totals[ep.idx] += int(ep.exp)
 			}
 		}
 		rest.Rsh(rest, 1)
@@ -789,17 +939,12 @@ func (st *attemptState) processPolyHits(a, b, c *big.Int, m int, aIndices, hits 
 			signBit = 1
 			qAbs.Neg(qVal)
 		}
-		primeExps, cof, ok := factorWithCofactor(qAbs, primes, primorial, limit)
+		primePairs, cof, ok := factorWithCofactor(qAbs, primes, primorial, limit)
 		if !ok {
 			prof.add("sieve", t0)
 			continue
 		}
-		exps := make([]int, 0, len(primeExps)+1)
-		exps = append(exps, signBit)
-		exps = append(exps, primeExps...)
-		for _, idx := range aIndices {
-			exps[idx+1]++
-		}
+		exps := mergeRelationExps(signBit, primePairs, aIndices)
 		lhs := new(big.Int).Mul(a, x)
 		lhs.Add(lhs, b)
 		lhs.Mod(lhs, n)
@@ -826,10 +971,7 @@ func (st *attemptState) processPolyHits(a, b, c *big.Int, m int, aIndices, hits 
 				prof.add("sieve", t0)
 				continue
 			}
-			merged := make([]int, len(exps))
-			for j := range exps {
-				merged[j] = hub.exps[j] + exps[j]
-			}
+			merged := mergeSparse(hub.exps, exps)
 			kk := new(big.Int).Mul(hub.k, lhs)
 			kk.Mod(kk, n)
 			rel = &relation{k: kk, exps: merged, cofactor: new(big.Int).Set(cof)}
@@ -889,9 +1031,9 @@ func (st *attemptState) testDependency(relations *[]*relation, dep *big.Int, ear
 	return nil
 }
 
-func attempt(n *big.Int, bound int, prof *Profile) (*big.Int, *factorFound) {
+func attempt(n *big.Int, bound int, params sieveParams, prof *Profile) (*big.Int, *factorFound) {
 	prof.beginAttempt(bound)
-	m := sieveHalfWidth(n)
+	m := params.halfWidth
 	length := 2*m + 1
 	qRef := new(big.Int).Mul(isqrt(new(big.Int).Rsh(n, 1)), big.NewInt(int64(m)))
 	if qRef.Cmp(big1) < 0 {
@@ -920,11 +1062,12 @@ func attempt(n *big.Int, bound int, prof *Profile) (*big.Int, *factorFound) {
 	prof.fbSize = fbSize
 
 	slack := extraSlackBits + slackFactor*math.Log2(float64(bound))
-	extraUnits := lpSlackUnits(bound, scale)
+	extraUnits := lpSlackUnits(bound, scale, params.lpMultiplier)
 	threshold := int(math.Ceil((float64(log2QRef)-slack)*float64(scale))) - extraUnits
 
-	budget := (1 << 16) * (fbSize + 16)
-	limit := lpBound(bound)
+	baseBudget := int64(1<<16) * int64(fbSize+16)
+	maxBudget := baseBudget * int64(params.maxSieveExtensions)
+	limit := lpBound(bound, params.lpMultiplier)
 	bs := newBasis()
 	var relations []*relation
 	var deps []*big.Int
@@ -970,13 +1113,13 @@ func attempt(n *big.Int, bound int, prof *Profile) (*big.Int, *factorFound) {
 	if updStart < 1 {
 		updStart = 1
 	}
-	candidatesSieved := 0
+	var candidatesSieved int64
 	numB := 1 << (s - 1)
 	np := len(primes)
 
 	var dFound *big.Int
 	iterATuples(primes, aTarget, s, loIdx, hiIdx, func(aIndices []int) bool {
-		if candidatesSieved >= budget {
+		if candidatesSieved >= maxBudget {
 			return false
 		}
 		t0 = time.Now()
@@ -984,7 +1127,7 @@ func attempt(n *big.Int, bound int, prof *Profile) (*big.Int, *factorFound) {
 		prof.add("sieve", t0)
 
 		for polyIdx := 0; polyIdx < numB; polyIdx++ {
-			if candidatesSieved >= budget {
+			if candidatesSieved >= maxBudget {
 				break
 			}
 			if polyIdx > 0 {
@@ -1046,7 +1189,7 @@ func attempt(n *big.Int, bound int, prof *Profile) (*big.Int, *factorFound) {
 			t0 = time.Now()
 			hits := sievePoly(length, primes, logs, soln1, soln2, threshold, startK)
 			prof.polys++
-			candidatesSieved += length
+			candidatesSieved += int64(length)
 			prof.add("sieve", t0)
 
 			d := st.processPolyHits(a, b, c, m, aIndices, hits, primorial, limit, hubs, seen, &relations, bs, &deps)
@@ -1061,9 +1204,10 @@ func attempt(n *big.Int, bound int, prof *Profile) (*big.Int, *factorFound) {
 }
 
 func sieveFactor(n *big.Int, prof *Profile) (*big.Int, error) {
-	b := primeBound(n)
+	params := sieveParamsForN(n)
+	b := params.bound
 	for i := 0; i < maxBoundDoublings; i++ {
-		d, ff := attempt(n, b, prof)
+		d, ff := attempt(n, b, params, prof)
 		if ff != nil {
 			return ff.d, nil
 		}

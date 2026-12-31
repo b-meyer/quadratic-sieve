@@ -4,6 +4,43 @@
   "generated_from": "git log",
   "entries": [
     {
+      "id": "spec-v5-hybrid-50d",
+      "timestamp": "2026-12-30T08:30:00-06:00",
+      "category": "algorithm",
+      "kind": "spec",
+      "title": "Spec v5: hybrid parameter selection (v3 below 50d, v4 table at 50d+)",
+      "summary": "Added TABLE_MIN_DIGITS = 50 parameter-selection crossover across all 33 runtime targets: below 50 decimal digits, Stage 1 uses Spec v3's exact asymptotic bound formula, bit-length M, lp_multiplier=30, and adaptive 2x B-doubling (eliminating the 1.4-2.3x mid-range slowdown at 45-48d where v4's smaller factor base required 3-4x more polynomials); at 50d and above, Stage 1 uses Spec v4's msieve/YAFU digit table and 64x sieve-extension fallback unchanged. Sorted sparse (fb_index, exp) relation storage remains mandatory at every size.",
+      "commit": "pending",
+      "spec_version": 5,
+      "language": null,
+      "highlights": [
+        "All 33 active targets across C, Rust, C#, Go, JS, and Python (stdlib + NumPy) pass 44/44 conformance (1,452/1,452 PASS) with 0 parity diffs on all 7 counters",
+        "Below 50d (30d, 36d, 40d, 45d, 48d): verified 100% bit-exact 7-counter parity against recorded Spec v3 sweep counters",
+        "At >=50d (50d, 56d, 60d Max vectors across all 6 families): verified 100% bit-exact 7-counter identity against Spec v4, so recorded Max results (50d+) remain valid without a rerun",
+        "Spot-check speedups at 45d/48d vs v4: c-gcc14-native 1.70x / 1.84x faster (46.3 / 93.9 ms), rust-1.100 1.38x / 1.40x faster (77.8 / 163.1 ms), python-pypy3 1.07x / 1.18x faster (425.6 / 726.5 ms), with 52d unchanged"
+      ],
+      "metrics_commit": null
+    },
+    {
+      "id": "spec-v4-all-targets",
+      "timestamp": "2026-12-29T23:30:00-06:00",
+      "category": "language",
+      "kind": "updated",
+      "title": "Spec v4 ported to all 33 runtime targets",
+      "summary": "Ported Spec v4 (16-row digit-keyed SIQS parameter table, deterministic sieve-extension fallback, and spec-mandated strictly sorted sparse (fb_index, exp) relation storage) to the remaining 20 targets across langs/python-numpy, langs/js, langs/go, langs/rust, and langs/c (with Clang 19.1.7 reinstalled so c-clang is rebuilt from source). All 33 active runtime targets now run Spec v4 with 1,452/1,452 conformance PASS and 0 parity diffs on all 7 counters.",
+      "commit": "pending",
+      "spec_version": 4,
+      "language": null,
+      "highlights": [
+        "langs/python-numpy: replaced v3 bound/M with PARAM_TABLE + 64x sieve-extension fallback and enforced strictly sorted sparse (fb_index, exp) merge for relations and 1LP hubs (9/9 unit tests PASS)",
+        "langs/js (Node 20/22/24, Bun, Deno): added PARAM_TABLE + 64x fallback and replaced dense exponent arrays with compact sorted Int32Array sparse pairs; 58d Deno RSS dropped from 3.0 GB -> 179.3 MB (8.40 s)",
+        "langs/go (Go 1.22-1.27, 1.27-pgo): added PARAM_TABLE + 64x fallback and replaced dense []int exponent slices with sorted []expPair (uint32 idx, uint16 exp); 58d Go 1.27 PGO RSS dropped from 4.7 GB -> 17.8 MB (7.83 s)",
+        "langs/rust (Rust 1.85/1.100, default & native) and langs/c (GCC 14, GCC 14 native, Clang 19.1.7): verified existing sorted sparse Vec<(u32, u16)> / ExpPair* relation storage matches Spec v4 and ported PARAM_TABLE + 64x fallback (17/17 Rust tests, 13/13 C17 tests PASS)",
+        "All 33 targets pass 44/44 conformance (1,452/1,452) with 0 diffs on all 7 counters across all sieved vectors plus 50d (B=28000, fb=1515, rels=1478, polys=5578) and 58d (B=67200, fb=3323, rels=3184, polys=18794)"
+      ],
+      "metrics_commit": null
+    },
+    {
       "id": "spec-v4-params-sparse",
       "timestamp": "2026-12-29T22:15:00-06:00",
       "category": "algorithm",

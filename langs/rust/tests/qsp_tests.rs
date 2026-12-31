@@ -143,13 +143,13 @@ fn intmath_biguint_ln_accuracy() {
 
 #[test]
 fn sieve_parameters_and_nth_root() {
-    assert_eq!(prime_bound(&bu("10403")), 30);
+    assert_eq!(prime_bound(&bu("10403")), 30); // < 50d uses Spec v3 formula
     assert_eq!(sieve_half_width(&bu("10403")), 2048);
-    assert_eq!(sieve_half_width(&(BigUint::from(1u64) << 50u32)), 4096);
-    assert_eq!(sieve_half_width(&(BigUint::from(1u64) << 80u32)), 8192);
-    assert_eq!(sieve_half_width(&(BigUint::from(1u64) << 110u32)), 16384);
-    assert_eq!(sieve_half_width(&(BigUint::from(1u64) << 130u32)), 32768);
-    assert_eq!(sieve_half_width(&(BigUint::from(1u64) << 160u32)), 65536);
+    assert_eq!(sieve_half_width(&(BigUint::from(1u64) << 50u32)), 4096); // 16 digits
+    assert_eq!(sieve_half_width(&(BigUint::from(1u64) << 80u32)), 8192); // 25 digits
+    assert_eq!(sieve_half_width(&(BigUint::from(1u64) << 110u32)), 16384); // 34 digits
+    assert_eq!(sieve_half_width(&(BigUint::from(1u64) << 130u32)), 32768); // 40 digits
+    assert_eq!(sieve_half_width(&(BigUint::from(1u64) << 160u32)), 65536); // 49 digits
 
     assert_eq!(int_nth_root(&bu("1000"), 3), bu("10"));
     assert_eq!(int_nth_root(&bu("999"), 3), bu("9"));

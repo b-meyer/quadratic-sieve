@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// QSP — Quadratic Sieve Portable (Spec v3: SIQS + 1LP + Phase 3 byte sieve) in pure JavaScript (Node.js, Bun, Deno).
+// QSP — Quadratic Sieve Portable (Spec v4: SIQS + 1LP + parameter table + sparse relations) in pure JavaScript (Node.js, Bun, Deno).
 // Port of langs/python/qsp (zero dependencies; native BigInt). CLI: core/spec/cli.md.
 
 import { readFileSync } from "node:fs";
@@ -249,7 +249,13 @@ class Profile {
 // SIQS + 1LP engine (langs/python/qsp/sieve.py)
 // ---------------------------------------------------------------------------
 const MIN_BOUND = 30;
+const BOUND_FACTOR = 1.0;
+// Spec v5 crossover: below 50d use Spec v3 formula + adaptive 2x doubling; at 50d+ use Spec v4 table.
+// Measured on Full sweep: v4 table is 1.4-2.3x slower at 45-48d (smaller FB needs 3-4x more polys)
+// while winning decisively at 50d+ (+3 to +8 digits on Max across all 6 families).
+const TABLE_MIN_DIGITS = 50;
 const MAX_BOUND_DOUBLINGS = 10;
+const MAX_SIEVE_EXTENSIONS = 64;
 const EXTRA_SLACK_BITS = 4.0;
 const SLACK_FACTOR = 1.1;
 const LOG_SCALE = 2;
@@ -258,11 +264,32 @@ const SIEVE_SKIP_MAX = 29;
 const SIEVE_SKIP_MIN_BOUND = 500;
 const LP_MULTIPLIER = 30;
 const LP_SLACK_FACTOR = 0;
+const REL_SURPLUS = 32;
 const A_MIN_PRIME = 31;
 const A_IDEAL_PRIME = 2000;
 const A_MAX_FACTORS = 12;
 const MAX_COMBINATION_WEIGHT = 3;
 const MAX_COMBINATIONS_PER_DEPENDENCY = 256;
+
+// Spec v4 deterministic SIQS parameter table: [digits, B, M, lp_multiplier, rel_surplus]
+const PARAM_TABLE = [
+  [3, 30, 2048, 30, 32],
+  [12, 120, 2048, 30, 32],
+  [15, 270, 4096, 30, 32],
+  [18, 360, 4096, 40, 32],
+  [21, 520, 4096, 40, 32],
+  [24, 930, 8192, 40, 32],
+  [27, 1500, 8192, 40, 32],
+  [30, 2400, 16384, 50, 32],
+  [36, 5700, 16384, 50, 32],
+  [40, 10000, 32768, 50, 32],
+  [45, 18000, 65536, 50, 32],
+  [50, 28000, 65536, 50, 32],
+  [55, 48000, 65536, 50, 32],
+  [60, 80000, 131072, 60, 32],
+  [65, 145000, 131072, 60, 32],
+  [70, 280000, 196608, 70, 32],
+];
 
 class FactorFound extends Error {
   constructor(d) {
@@ -273,12 +300,16 @@ class FactorFound extends Error {
 class FactorizationFailed extends Error {}
 class InvalidInput extends Error {}
 
-function primeBound(n) {
-  const lnN = lnBig(n);
-  return Math.max(MIN_BOUND, Math.ceil(Math.exp(0.5 * Math.sqrt(lnN * Math.log(lnN)))));
+function decimalDigits(n) {
+  return n.toString().length;
 }
 
-function sieveHalfWidth(n) {
+function v3PrimeBound(n) {
+  const lnN = lnBig(n);
+  return Math.max(MIN_BOUND, Math.ceil(BOUND_FACTOR * Math.exp(0.5 * Math.sqrt(lnN * Math.log(lnN)))));
+}
+
+function v3SieveHalfWidth(n) {
   const bits = bitLength(n);
   if (bits <= 40) return 2048;
   if (bits <= 64) return 4096;
@@ -286,6 +317,44 @@ function sieveHalfWidth(n) {
   if (bits <= 120) return 16384;
   if (bits <= 145) return 32768;
   return 65536;
+}
+
+function sieveParamsForDigits(digits) {
+  if (digits <= PARAM_TABLE[0][0]) {
+    const [, bound, halfWidth, lpMultiplier, relSurplus] = PARAM_TABLE[0];
+    return { bound, halfWidth, lpMultiplier, relSurplus, maxSieveExtensions: MAX_SIEVE_EXTENSIONS };
+  }
+  const [lastD, lastB, lastM, lastLp, lastRs] = PARAM_TABLE[PARAM_TABLE.length - 1];
+  if (digits >= lastD) {
+    let b = lastB;
+    for (let i = 0; i < digits - lastD; i++) {
+      b = Math.floor((b * 115) / 100);
+    }
+    return { bound: b, halfWidth: lastM, lpMultiplier: lastLp, relSurplus: lastRs, maxSieveExtensions: MAX_SIEVE_EXTENSIONS };
+  }
+  for (let i = 0; i < PARAM_TABLE.length - 1; i++) {
+    const [d0, b0, m0, lp0, rs0] = PARAM_TABLE[i];
+    const [d1, b1] = PARAM_TABLE[i + 1];
+    if (d0 <= digits && digits < d1) {
+      const bound = b0 + Math.floor(((b1 - b0) * (digits - d0)) / (d1 - d0));
+      return { bound, halfWidth: m0, lpMultiplier: lp0, relSurplus: rs0, maxSieveExtensions: MAX_SIEVE_EXTENSIONS };
+    }
+  }
+  return { bound: lastB, halfWidth: lastM, lpMultiplier: lastLp, relSurplus: lastRs, maxSieveExtensions: MAX_SIEVE_EXTENSIONS };
+}
+
+function sieveParams(n) {
+  const digits = decimalDigits(n);
+  if (digits < TABLE_MIN_DIGITS) {
+    return {
+      bound: v3PrimeBound(n),
+      halfWidth: v3SieveHalfWidth(n),
+      lpMultiplier: LP_MULTIPLIER,
+      relSurplus: REL_SURPLUS,
+      maxSieveExtensions: 1,
+    };
+  }
+  return sieveParamsForDigits(digits);
 }
 
 function intNthRoot(value, n) {
@@ -399,16 +468,16 @@ function sieveStartIndex(primes, bound, s) {
   return bisectRight(primes, SIEVE_SKIP_MAX);
 }
 
-function lpBound(bound) {
-  if (LP_MULTIPLIER <= 0) return 0n;
+function lpBound(bound, lpMultiplier = LP_MULTIPLIER) {
+  if (lpMultiplier <= 0) return 0n;
   const b = BigInt(bound);
   const b2 = b * b;
-  const mb = BigInt(LP_MULTIPLIER) * b;
+  const mb = BigInt(lpMultiplier) * b;
   return b2 < mb ? b2 : mb;
 }
 
-function lpSlackUnits(bound, scale) {
-  const limit = lpBound(bound);
+function lpSlackUnits(bound, scale, lpMultiplier = LP_MULTIPLIER) {
+  const limit = lpBound(bound, lpMultiplier);
   if (limit === 0n) return 0;
   return Math.floor((LP_SLACK_FACTOR * bitLength(limit / BigInt(bound)) * scale) / 100);
 }
@@ -442,16 +511,98 @@ function factorWithCofactor(q, primes, primorial, limit) {
   }
   if (rest !== 1n && rest > limit) return null;
   let left = q / rest;
-  const exps = new Array(primes.length).fill(0);
+  const pairs = [];
   for (let i = 0; i < primes.length; i++) {
-    const p = BigInt(primes[i]);
-    while (left % p === 0n) {
-      exps[i]++;
-      left /= p;
-    }
     if (left === 1n) break;
+    const p = BigInt(primes[i]);
+    if (left % p === 0n) {
+      let e = 1;
+      left /= p;
+      while (left % p === 0n) {
+        e++;
+        left /= p;
+      }
+      pairs.push(i + 1, e);
+    }
   }
-  return [exps, rest];
+  return [pairs, rest];
+}
+
+function mergeRelationExps(signBit, primePairs, aIndices) {
+  const np = primePairs.length;
+  const na = aIndices.length;
+  const buf = new Int32Array((signBit ? 2 : 0) + np + na * 2);
+  let out = 0;
+  if (signBit) {
+    buf[out++] = 0;
+    buf[out++] = 1;
+  }
+  let i = 0;
+  let j = 0;
+  while (i < np && j < na) {
+    const pi = primePairs[i];
+    const pe = primePairs[i + 1];
+    const ai = aIndices[j] + 1;
+    if (pi < ai) {
+      buf[out++] = pi;
+      buf[out++] = pe;
+      i += 2;
+    } else if (ai < pi) {
+      buf[out++] = ai;
+      buf[out++] = 1;
+      j++;
+    } else {
+      buf[out++] = pi;
+      buf[out++] = pe + 1;
+      i += 2;
+      j++;
+    }
+  }
+  while (i < np) {
+    buf[out++] = primePairs[i++];
+    buf[out++] = primePairs[i++];
+  }
+  while (j < na) {
+    buf[out++] = aIndices[j++] + 1;
+    buf[out++] = 1;
+  }
+  return out === buf.length ? buf : buf.slice(0, out);
+}
+
+function mergeSparse(a, b) {
+  const na = a.length;
+  const nb = b.length;
+  const buf = new Int32Array(na + nb);
+  let out = 0;
+  let i = 0;
+  let j = 0;
+  while (i < na && j < nb) {
+    const ai = a[i];
+    const bi = b[j];
+    if (ai < bi) {
+      buf[out++] = ai;
+      buf[out++] = a[i + 1];
+      i += 2;
+    } else if (bi < ai) {
+      buf[out++] = bi;
+      buf[out++] = b[j + 1];
+      j += 2;
+    } else {
+      buf[out++] = ai;
+      buf[out++] = a[i + 1] + b[j + 1];
+      i += 2;
+      j += 2;
+    }
+  }
+  while (i < na) {
+    buf[out++] = a[i++];
+    buf[out++] = a[i++];
+  }
+  while (j < nb) {
+    buf[out++] = b[j++];
+    buf[out++] = b[j++];
+  }
+  return out === buf.length ? buf : buf.slice(0, out);
 }
 
 function pairPartial(n, hubs, x, exps, c) {
@@ -463,29 +614,32 @@ function pairPartial(n, hubs, x, exps, c) {
   }
   return {
     k: (hub.k * x) % n,
-    exps: hub.exps.map((a, i) => a + exps[i]),
+    exps: mergeSparse(hub.exps, exps),
     cofactor: c,
   };
 }
 
 function parity(exps) {
   let mask = 0n;
-  for (let i = 0; i < exps.length; i++) if (exps[i] & 1) mask |= 1n << BigInt(i);
+  for (let i = 0; i < exps.length; i += 2) {
+    if (exps[i + 1] & 1) mask |= 1n << BigInt(exps[i]);
+  }
   return mask;
 }
 
 function squarePair(n, primes, relations, dependency) {
   let x = 1n;
   let y = 1n;
-  const totals = new Array(primes.length + 1).fill(0);
+  const totals = new Int32Array(primes.length + 1);
   let j = 0;
   let rest = dependency;
   while (rest !== 0n) {
     if (rest & 1n) {
       const rel = relations[j];
       x = (x * rel.k) % n;
-      y = (y * rel.cofactor) % n;
-      for (let i = 0; i < rel.exps.length; i++) totals[i] += rel.exps[i];
+      if (rel.cofactor !== 1n) y = (y * rel.cofactor) % n;
+      const ex = rel.exps;
+      for (let i = 0; i < ex.length; i += 2) totals[ex[i]] += ex[i + 1];
     }
     rest >>= 1n;
     j++;
@@ -593,10 +747,8 @@ function processPolyHits(n, a, b, c, m, aIndices, hits, primes, primorial, limit
       prof.add("sieve", t0);
       continue;
     }
-    const [primeExps, cof] = found;
-    const fullExps = [signBit, ...primeExps];
-    for (const idx of aIndices) fullExps[idx + 1] += 1;
-    let exps = fullExps;
+    const [primePairs, cof] = found;
+    let exps = mergeRelationExps(signBit, primePairs, aIndices);
     const lhs = modB(a * x + b, n);
     const canon = lhs <= n - lhs ? lhs : n - lhs;
     const ckey = canon.toString();
@@ -658,9 +810,9 @@ function testDependency(n, primes, relations, dep, earlier, prof) {
   return null;
 }
 
-function attempt(n, bound, prof) {
+function attempt(n, bound, params, prof) {
   prof.beginAttempt(bound);
-  const m = sieveHalfWidth(n);
+  const m = params.halfWidth;
   const length = 2 * m + 1;
   let qRef = isqrtB(n >> 1n) * BigInt(m);
   if (qRef < 1n) qRef = 1n;
@@ -682,11 +834,12 @@ function attempt(n, bound, prof) {
   prof.fb_size = fbSize;
 
   const slack = EXTRA_SLACK_BITS + SLACK_FACTOR * Math.log2(bound);
-  const extraUnits = lpSlackUnits(bound, scale);
+  const extraUnits = lpSlackUnits(bound, scale, params.lpMultiplier);
   const threshold = Math.ceil((log2QRef - slack) * scale) - extraUnits;
 
-  const budget = 2 ** 16 * (fbSize + 16);
-  const limit = lpBound(bound);
+  const baseBudget = 2 ** 16 * (fbSize + 16);
+  const maxBudget = baseBudget * params.maxSieveExtensions;
+  const limit = lpBound(bound, params.lpMultiplier);
   const basis = new IncrementalBasis();
   const relations = [];
   const dependencies = [];
@@ -716,14 +869,14 @@ function attempt(n, bound, prof) {
   const np = primes.length;
 
   for (const aIndices of iterATuples(primes, aTarget, s, loIdx, hiIdx)) {
-    if (candidatesSieved >= budget) break;
+    if (candidatesSieved >= maxBudget) break;
     t0 = performance.now();
     const [a, b0, bList, soln1, soln2, bAinv] = initAPolynomial(m, primes, roots, aIndices);
     let b = b0;
     prof.add("sieve", t0);
 
     for (let polyIdx = 0; polyIdx < numB; polyIdx++) {
-      if (candidatesSieved >= budget) break;
+      if (candidatesSieved >= maxBudget) break;
       if (polyIdx > 0) {
         t0 = performance.now();
         const low = polyIdx & -polyIdx;
@@ -776,11 +929,12 @@ function attempt(n, bound, prof) {
 }
 
 function sieveFactor(n, prof) {
-  let b = primeBound(n);
+  const params = sieveParams(n);
+  let b = params.bound;
   for (let i = 0; i < MAX_BOUND_DOUBLINGS; i++) {
     let d;
     try {
-      d = attempt(n, b, prof);
+      d = attempt(n, b, params, prof);
     } catch (e) {
       if (e instanceof FactorFound) return e.divisor;
       throw e;

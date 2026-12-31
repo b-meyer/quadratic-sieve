@@ -1,20 +1,21 @@
 # QSP Algorithm & Platform Upgrade Roadmap
 
-This document tracks the evolution of QSP. The reference implementations (`langs/python` stdlib and `langs/csharp`) now run **Spec v4 (SIQS + 1LP + byte sieve + deterministic parameter table + sparse relation storage)**, while the remaining 20 targets (`python-numpy`, C, Rust, Go, JS) are on Spec v3 pending the Spec v4 port. All upgrades preserve QSP's core invariant: identical single-threaded work and exact 7-counter parity across every conforming language.
+This document tracks the evolution of QSP. All **33 active runtime targets** across all 6 language families now run **Spec v5 (SIQS + 1LP + byte sieve + hybrid 50d parameter selection + sparse relation storage)**. All upgrades preserve QSP's core invariant: identical single-threaded work and exact 7-counter parity across every conforming language.
 
 ---
 
-## 1. Current State (Dec 29, 2026)
+## 1. Current State (Dec 30, 2026)
 
-- **Spec:** `core/spec/algorithm.md` (`spec_version: 4`)
+- **Spec:** `core/spec/algorithm.md` (`spec_version: 5`)
   - **Phase 1 — 1LP:** sieve hits with cofactor `1 < c ≤ min(B², lp_multiplier · B)` are kept as partials and paired hub/star (`LP_SLACK_FACTOR = 0`).
   - **Phase 2 — SIQS (Contini):** centered polynomials `Q_poly(x) = A·x² + 2·B·x + C` over `x ∈ [−M, M]`, `−1` sign row in `FB`, deterministic `A`-tuple selection near `√(2N) / M`, Gray-code `B` updates, canonical `|A·x + B|` deduplication.
   - **Phase 3 — byte sieve:** `uint8` log-sieve accumulators (`LOG_SCALE = 2`, stepping down to `1` at `log2(q_ref) ≥ 115`) and small-prime skipping (`p ≤ 29` when `s > 0` and `B ≥ 500`).
-  - **Phase 5 — Spec v4 (Python stdlib & C# reference implementations):** 16-row digit-keyed parameter table (3–70 digits, derived from **msieve** and **YAFU**, exact integer linear interpolation on `B`), deterministic sieve-extension fallback (replacing adaptive `2× B` doubling), and spec-mandated sparse `(fb_index, exp)` relation storage.
+  - **Phase 5 — Spec v4 (all 33 targets):** 16-row digit-keyed parameter table (3–70 digits, derived from **msieve** and **YAFU**, exact integer linear interpolation on `B`), deterministic `64×` sieve-extension fallback, and spec-mandated sorted sparse `(fb_index, exp)` relation storage.
+  - **Phase 6 — Spec v5 (hybrid 50d parameter selection, all 33 targets):** branches Stage 1 on `TABLE_MIN_DIGITS = 50`: below 50d uses Spec v3's exact formula + bit-length `M` + `lp_multiplier = 30` + adaptive `2× B` doubling (eliminating the 1.4–2.3× mid-range slowdown at 45–48d where v4's smaller FB required 3–4× more polynomials); at 50d+ uses Spec v4's table and `64×` fallback unchanged (preserving Max's +3 to +8 digit gains across all 6 families). Sorted sparse relation storage remains mandatory at every size.
 - **Implementations & Parity (33 active runtime targets, 6 language families):**
-  - **On Spec v4 (13 targets):** `langs/python` stdlib (`CPython 3.12`, `3.13`, `3.14`, `3.15`, `PyPy 3.11`) and `langs/csharp` (`.NET 8`, `9`, `10`, `11`, JIT and NativeAOT) — 44/44 conformance PASS and 37/37 exact 7-counter parity (0 diffs, verified through 62 digits).
-  - **On Spec v3 pending v4 port (20 targets):** `langs/python-numpy` (`CPython 3.13`), `langs/rust` (Rust 1.85 and 1.100, default and native CPU), `langs/c` (GCC 14, GCC 14 native, Clang), `langs/go` (Go 1.22–1.27 and 1.27 PGO), and `langs/js` (Node.js 20, 22, 24, Bun, Deno).
-  - The complete list and per-target `spec_version` live in `core/langs.json`. Use `python3 core/verify.py --spec 4 --tier all` or `--spec 3 --tier all` to verify each spec cohort independently.
+  - **All 33 targets on Spec v5:** `langs/python` (6 targets incl. `python-numpy`), `langs/csharp` (8 targets), `langs/rust` (4 targets), `langs/c` (3 targets), `langs/go` (7 targets), and `langs/js` (5 targets) — 1,452/1,452 conformance PASS with 0 parity diffs on all 7 counters.
+  - Verified bit-for-bit counter parity with Spec v3 below 50d (30d–48d) and bit-for-bit counter identity with Spec v4 at ≥50d (50d, 56d, 60d across all 6 families).
+  - The complete list and per-target `spec_version` live in `core/langs.json`. Use `python3 core/verify.py --spec 5 --tier all` to verify.
 - **Benchmarking & Recorded Metrics:**
   - `core/sweep.py --quick` (`metrics/sweep-quick.json`): fast 21-vector locked-seed iteration loop across all 33 targets.
   - `core/sweep.py` (`metrics/sweep.json`): Full sweep (5 rotated seeds, 40 s cutoff, 3–48 digits) across all 33 targets.
@@ -46,8 +47,8 @@ Phases 1–3 and Phase 5 shipped in Python and C# first (so major spec changes a
 
 - Onboarded Rust, C, NumPy Python, Go, and JavaScript (Node.js, Bun, Deno) with exact 7-counter parity on Spec v3.
 
-### Phase 5 — Spec v4: Deterministic Parameter Table & Sparse Relation Storage — ✅ Shipped (Python & C# reference)
-**Status:** Shipped in `langs/python` (stdlib) and `langs/csharp` (13 targets); porting to the remaining 20 targets (`python-numpy`, C, Rust, Go, JS) is the next step before the final repeated-run sweep.
+### Phase 5 — Spec v4: Deterministic Parameter Table & Sparse Relation Storage — ✅ Shipped (all 33 targets)
+**Status:** Shipped across all 33 runtime targets (Python stdlib & NumPy, C#, Rust, C, Go, JS) with 44/44 conformance and exact 7-counter parity.
 
 - **Why (evidence from `metrics/sweep-max.json`):**
   1. Spec v3's asymptotic bound formula plus `2×` adaptive doubling inflated `fb_size` 4.5–10× above standard SIQS tables (5,627 at 50d; 29,314 at 59d; 74,303 at 66d), driving dense GF(2) to 39.3% of C Clang's runtime at 66d and 48.3% at 67d.
@@ -75,6 +76,19 @@ Phases 1–3 and Phase 5 shipped in Python and C# first (so major spec changes a
 | 66 | .NET 10 AOT | — | 55,542.6 | — | 186.1 | 74,303* | 7,810 | 39.3%* | 1.3% |
 
 *(*66d v3 reference values from C Clang in `metrics/sweep-max.json`; .NET 10 AOT v3 topped out at 59d.)*
+
+---
+
+### Phase 6 — Spec v5: Hybrid 50d Parameter Selection — ✅ Shipped (all 33 targets)
+**Status:** Shipped across all 33 runtime targets (PR #55) with 1,452/1,452 conformance PASS and 0 parity diffs.
+
+- **Why (evidence from the Dec 30, 2026 Full sweep vs Max sweep):**
+  1. Below 50d (specifically 45–48d), Spec v4's msieve/YAFU table chose a much smaller factor base (~1,331 vs Spec v3's ~4,239 at 48d), requiring 3–4× more polynomials to sieve. That made v4 1.4–2.3× slower than v3 at 45–48d for C, Rust, CPython, and C#.
+  2. At 50d and above, Spec v4's smaller factor base and `64×` sieve-extension fallback won decisively across every family (Max ceilings climbed from 58–66d to 63–69d while peak RSS dropped 1–2 orders of magnitude).
+- **Change (`TABLE_MIN_DIGITS = 50`):**
+  - `digits < 50`: exact Spec v3 parameter selection (bound formula, bit-length `M`, `lp_multiplier = 30`, adaptive `2× B` doubling after `base_budget`). Counters match Spec v3 bit-for-bit.
+  - `digits ≥ 50`: exact Spec v4 parameter table and `64×` sieve-extension fallback unchanged. Counters match Spec v4 bit-for-bit, so recorded Max results (which start at 50d) remain valid without a rerun.
+  - Sorted sparse `(fb_index, exp)` relation storage stays mandatory at every size.
 
 ---
 

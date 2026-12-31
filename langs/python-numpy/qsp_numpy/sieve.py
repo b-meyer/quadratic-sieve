@@ -1,6 +1,6 @@
-"""Vectorized NumPy Spec v3 SIQS + 1LP sieving engine (core/spec/algorithm.md, spec_version 3).
+"""Vectorized NumPy Spec v5 SIQS + 1LP sieving engine (core/spec/algorithm.md, spec_version 5).
 
-Self-Initializing Quadratic Sieve (Contini 1999) with One Large Prime variation:
+Self-Initializing Quadratic Sieve (Contini 1997) with One Large Prime variation:
 
 * Legendre-filtered factor base with row 0 = -1 (sign) and one Tonelli-Shanks root per prime,
 * centered polynomials Q_poly(x) = A*x^2 + 2*B*x + C over [-M, M],
@@ -31,7 +31,12 @@ from .profile import Profile
 
 MIN_BOUND = 30
 BOUND_FACTOR = 1.0
+# Spec v5 crossover: below 50d use Spec v3 formula + adaptive 2x doubling; at 50d+ use Spec v4 table.
+# Measured on Full sweep: v4 table is 1.4-2.3x slower at 45-48d (smaller FB needs 3-4x more polys)
+# while winning decisively at 50d+ (+3 to +8 digits on Max across all 6 families).
+TABLE_MIN_DIGITS = 50
 MAX_BOUND_DOUBLINGS = 10
+MAX_SIEVE_EXTENSIONS = 64
 EXTRA_SLACK_BITS = 4.0
 SLACK_FACTOR = 1.1
 SIEVE_BUDGET_SHIFT = 16
@@ -42,6 +47,7 @@ SIEVE_SKIP_MIN_BOUND = 500
 
 LP_MULTIPLIER = 30
 LP_SLACK_FACTOR = 0
+REL_SURPLUS = 32
 
 A_MIN_PRIME = 31
 A_IDEAL_PRIME = 2000
@@ -63,14 +69,70 @@ class _SparseRelation:
     cofactor: int = 1
 
 
-def prime_bound(n: int) -> int:
+@dataclass(frozen=True, slots=True)
+class SieveParams:
+    """Spec v5 deterministic SIQS parameters for N."""
+
+    bound: int
+    half_width: int
+    lp_multiplier: int
+    rel_surplus: int
+    max_sieve_extensions: int = MAX_SIEVE_EXTENSIONS
+
+
+PARAM_TABLE: tuple[tuple[int, int, int, int, int], ...] = (
+    (3, 30, 2048, 30, 32),
+    (12, 120, 2048, 30, 32),
+    (15, 270, 4096, 30, 32),
+    (18, 360, 4096, 40, 32),
+    (21, 520, 4096, 40, 32),
+    (24, 930, 8192, 40, 32),
+    (27, 1500, 8192, 40, 32),
+    (30, 2400, 16384, 50, 32),
+    (36, 5700, 16384, 50, 32),
+    (40, 10000, 32768, 50, 32),
+    (45, 18000, 65536, 50, 32),
+    (50, 28000, 65536, 50, 32),
+    (55, 48000, 65536, 50, 32),
+    (60, 80000, 131072, 60, 32),
+    (65, 145000, 131072, 60, 32),
+    (70, 280000, 196608, 70, 32),
+)
+
+
+def decimal_digits(n: int) -> int:
+    """Exact decimal digit count of positive integer n."""
+    return len(str(n))
+
+
+def sieve_params_for_digits(digits: int) -> SieveParams:
+    """Spec v4 stage 1: deterministic table lookup with exact integer linear interpolation on B."""
+    if digits <= PARAM_TABLE[0][0]:
+        _, b, m, lp, rs = PARAM_TABLE[0]
+        return SieveParams(b, m, lp, rs)
+    last_d, last_b, last_m, last_lp, last_rs = PARAM_TABLE[-1]
+    if digits >= last_d:
+        b = last_b
+        for _ in range(digits - last_d):
+            b = (b * 115) // 100
+        return SieveParams(b, last_m, last_lp, last_rs)
+    for i in range(len(PARAM_TABLE) - 1):
+        d0, b0, m0, lp0, rs0 = PARAM_TABLE[i]
+        d1, b1, _, _, _ = PARAM_TABLE[i + 1]
+        if d0 <= digits < d1:
+            b = b0 + ((b1 - b0) * (digits - d0)) // (d1 - d0)
+            return SieveParams(b, m0, lp0, rs0)
+    return SieveParams(last_b, last_m, last_lp, last_rs)
+
+
+def _v3_prime_bound(n: int) -> int:
     """Spec v3 stage 1: B = max(30, ceil(BOUND_FACTOR * exp(0.5 * sqrt(ln N * ln ln N))))."""
     ln_n = math.log(n)
     return max(MIN_BOUND, math.ceil(BOUND_FACTOR * math.exp(0.5 * math.sqrt(ln_n * math.log(ln_n)))))
 
 
-def sieve_half_width(n: int) -> int:
-    """Deterministic SIQS sieve half-width M based on N.bit_length() (interval [-M, M], length 2*M + 1)."""
+def _v3_sieve_half_width(n: int) -> int:
+    """Spec v3 deterministic SIQS sieve half-width M based on N.bit_length()."""
     bits = n.bit_length()
     if bits <= 40:
         return 2048
@@ -83,6 +145,24 @@ def sieve_half_width(n: int) -> int:
     if bits <= 145:
         return 32768
     return 65536
+
+
+def sieve_params(n: int) -> SieveParams:
+    """Spec v5 stage 1: v3 formula + adaptive doubling below TABLE_MIN_DIGITS (50d), v4 table at 50d+."""
+    digits = decimal_digits(n)
+    if digits < TABLE_MIN_DIGITS:
+        return SieveParams(_v3_prime_bound(n), _v3_sieve_half_width(n), LP_MULTIPLIER, REL_SURPLUS, 1)
+    return sieve_params_for_digits(digits)
+
+
+def prime_bound(n: int) -> int:
+    """Spec v5 stage 1: factor-base smoothness bound B (v3 formula below 50d, v4 table at 50d+)."""
+    return sieve_params(n).bound
+
+
+def sieve_half_width(n: int) -> int:
+    """Spec v5 deterministic SIQS sieve half-width M (v3 bit-length steps below 50d, v4 table at 50d+)."""
+    return sieve_params(n).half_width
 
 
 def _int_nth_root(value: int, n: int) -> int:
@@ -217,16 +297,16 @@ def sieve_start_index(primes: list[int], bound: int, s: int) -> int:
     return bisect.bisect_right(primes, SIEVE_SKIP_MAX)
 
 
-def lp_bound(bound: int) -> int:
-    """1LP cofactor limit min(B^2, LP_MULTIPLIER * B); 0 when 1LP is disabled."""
-    if LP_MULTIPLIER <= 0:
+def lp_bound(bound: int, lp_multiplier: int = LP_MULTIPLIER) -> int:
+    """1LP cofactor limit min(B^2, lp_multiplier * B); 0 when 1LP is disabled."""
+    if lp_multiplier <= 0:
         return 0
-    return min(bound * bound, LP_MULTIPLIER * bound)
+    return min(bound * bound, lp_multiplier * bound)
 
 
-def lp_slack_units(bound: int, scale: int = LOG_SCALE) -> int:
+def lp_slack_units(bound: int, scale: int = LOG_SCALE, lp_multiplier: int = LP_MULTIPLIER) -> int:
     """Extra log-sieve slack for single-large-prime candidates, in 1/scale-bit units."""
-    limit = lp_bound(bound)
+    limit = lp_bound(bound, lp_multiplier)
     if limit == 0:
         return 0
     return LP_SLACK_FACTOR * (limit // bound).bit_length() * scale // 100
@@ -352,11 +432,8 @@ def _factor_with_cofactor_sparse(
         return None
     left = q // rest
 
-    exp_map: dict[int, int] = {}
-    parity = 0
-    if sign_bit:
-        exp_map[0] = 1
-        parity = 1
+    prime_pairs: list[tuple[int, int]] = []
+    parity = 1 if sign_bit else 0
 
     if left > 1:
         for c_prod, c_lo, c_hi in prime_chunks:
@@ -371,7 +448,7 @@ def _factor_with_cofactor_sparse(
                         e += 1
                         left //= p
                     row = i + 1
-                    exp_map[row] = e
+                    prime_pairs.append((row, e))
                     if e & 1:
                         parity |= 1 << row
                     if left == 1:
@@ -379,12 +456,69 @@ def _factor_with_cofactor_sparse(
             if left == 1:
                 break
 
-    for idx in a_indices:
-        row = idx + 1
-        exp_map[row] = exp_map.get(row, 0) + 1
-        parity ^= 1 << row
+    out: list[tuple[int, int]] = []
+    if sign_bit:
+        out.append((0, 1))
+    i = 0
+    j = 0
+    n_p = len(prime_pairs)
+    n_a = len(a_indices)
+    while i < n_p and j < n_a:
+        pi, pe = prime_pairs[i]
+        ai = a_indices[j] + 1
+        if pi < ai:
+            out.append((pi, pe))
+            i += 1
+        elif ai < pi:
+            out.append((ai, 1))
+            parity ^= 1 << ai
+            j += 1
+        else:
+            out.append((pi, pe + 1))
+            parity ^= 1 << ai
+            i += 1
+            j += 1
+    while i < n_p:
+        out.append(prime_pairs[i])
+        i += 1
+    while j < n_a:
+        ai = a_indices[j] + 1
+        out.append((ai, 1))
+        parity ^= 1 << ai
+        j += 1
 
-    return tuple(exp_map.items()), parity, rest
+    return tuple(out), parity, rest
+
+
+def _merge_sparse(
+    a: tuple[tuple[int, int], ...], b: tuple[tuple[int, int], ...]
+) -> tuple[tuple[int, int], ...]:
+    """Sorted merge of two strictly sorted sparse (fb_index, exp) tuples, summing matching indices."""
+    out: list[tuple[int, int]] = []
+    i = 0
+    j = 0
+    n_a = len(a)
+    n_b = len(b)
+    while i < n_a and j < n_b:
+        ai, ae = a[i]
+        bi, be = b[j]
+        if ai < bi:
+            out.append((ai, ae))
+            i += 1
+        elif bi < ai:
+            out.append((bi, be))
+            j += 1
+        else:
+            out.append((ai, ae + be))
+            i += 1
+            j += 1
+    while i < n_a:
+        out.append(a[i])
+        i += 1
+    while j < n_b:
+        out.append(b[j])
+        j += 1
+    return tuple(out)
 
 
 def _pair_partial(
@@ -400,10 +534,7 @@ def _pair_partial(
     if hub is None:
         hubs[c] = _SparseRelation(x, sparse_exps, parity, c)
         return None
-    merged = dict(hub.sparse_exps)
-    for row, e in sparse_exps:
-        merged[row] = merged.get(row, 0) + e
-    return _SparseRelation(hub.k * x % n, tuple(merged.items()), hub.parity ^ parity, c)
+    return _SparseRelation(hub.k * x % n, _merge_sparse(hub.sparse_exps, sparse_exps), hub.parity ^ parity, c)
 
 
 def _square_pair(n: int, primes: list[int], relations: list[_SparseRelation], dependency: int) -> tuple[int, int]:
@@ -585,9 +716,9 @@ def _process_poly_hits(
     return None
 
 
-def _attempt(n: int, bound: int, prof: Profile) -> int | None:
+def _attempt(n: int, bound: int, params: SieveParams, prof: Profile) -> int | None:
     prof.begin_attempt(bound)
-    m = sieve_half_width(n)
+    m = params.half_width
     length = 2 * m + 1
     q_ref = max(1, isqrt(n >> 1) * m)
     log2_q_ref = q_ref.bit_length() - 1
@@ -607,11 +738,12 @@ def _attempt(n: int, bound: int, prof: Profile) -> int | None:
     prof.fb_size = fb_size
 
     slack = EXTRA_SLACK_BITS + SLACK_FACTOR * math.log2(bound)
-    extra_units = lp_slack_units(bound, scale)
+    extra_units = lp_slack_units(bound, scale, params.lp_multiplier)
     threshold = math.ceil((log2_q_ref - slack) * scale) - extra_units
 
-    budget = (1 << SIEVE_BUDGET_SHIFT) * (fb_size + 16)
-    limit = lp_bound(bound)
+    base_budget = (1 << SIEVE_BUDGET_SHIFT) * (fb_size + 16)
+    max_budget = base_budget * params.max_sieve_extensions
+    limit = lp_bound(bound, params.lp_multiplier)
     basis = IncrementalBasis()
     relations: list[_SparseRelation] = []
     dependencies: list[int] = []
@@ -650,7 +782,7 @@ def _attempt(n: int, bound: int, prof: Profile) -> int | None:
     num_b = 1 << (s - 1)
 
     for a_indices in iter_a_tuples(primes, a_target, s, lo_idx, hi_idx):
-        if candidates_sieved >= budget:
+        if candidates_sieved >= max_budget:
             break
         t0 = perf_counter_ns()
         (
@@ -671,7 +803,7 @@ def _attempt(n: int, bound: int, prof: Profile) -> int | None:
         prof.add("sieve", t0)
 
         for poly_idx in range(num_b):
-            if candidates_sieved >= budget:
+            if candidates_sieved >= max_budget:
                 break
             if poly_idx > 0:
                 t0 = perf_counter_ns()
@@ -724,13 +856,18 @@ def _test_dependency(n, primes, relations, dep, earlier: list[int], prof: Profil
     return None
 
 
-def sieve_factor(n: int, bound: int | None = None, profile: Profile | None = None) -> int:
+def sieve_factor(
+    n: int, bound: int | None = None, profile: Profile | None = None, lp_multiplier: int | None = None
+) -> int:
     """Return a non-trivial divisor of an odd, non-square composite n (guards already applied)."""
     prof = profile if profile is not None else Profile()
-    b = prime_bound(n) if bound is None else bound
+    params = sieve_params(n)
+    if lp_multiplier is not None:
+        params = SieveParams(params.bound, params.half_width, lp_multiplier, params.rel_surplus, params.max_sieve_extensions)
+    b = params.bound if bound is None else bound
     for _ in range(MAX_BOUND_DOUBLINGS):
         try:
-            d = _attempt(n, b, prof)
+            d = _attempt(n, b, params, prof)
         except FactorFound as found:
             return found.divisor
         if d is not None:
