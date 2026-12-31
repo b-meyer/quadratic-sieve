@@ -1,31 +1,24 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import {
-  PARAM_TABLE_MIN_DIGITS,
-  linearScale,
-  logScale,
-  logTicks,
-  niceTicks,
-  polyline,
-} from '../../chart';
+import { linearScale, logScale, logTicks, niceTicks, polyline } from '../../chart';
 import { fmtMem } from '../../lib/maxData';
-import type { RefPoint } from '../../lib/theory';
-import { buildTheory, halfSteps } from '../../lib/theory';
 import type { Run, SweepDoc } from '../../metrics';
 import { fmtMs, langColors } from '../../metrics';
 import { langLabel } from '../../runtimes';
 import type { Metric, Source } from '../../sweepData';
 import {
+  CI_LABEL,
   activeLangs,
   bucketize,
   describeTiers,
-  geomean,
   medianOf,
   recordedBuckets,
+  reducedRepeats,
+  reducedRepeatsNote,
   samplesFor,
+  timeoutFor,
 } from '../../sweepData';
 import { fmtCi, fmtPct, fmtTimeTick, timeUnit } from '../../units';
-import TheoryLine from './TheoryLine.vue';
 
 const props = defineProps<{
   run: Run | null;
@@ -34,8 +27,8 @@ const props = defineProps<{
   source: Source;
   metric: Metric;
   /**
-   * Hide the Log/Linear, Min–max band, Theory and Best fit controls and lock them to the simple
-   * preset: Log scale, Theory on, Min–max band off, Best fit off (Home, non-Detailed mode).
+   * Hide the Log/Linear and Min–max band controls and lock them to the simple preset: Log scale,
+   * Min–max band off (Home, non-Detailed mode).
    */
   hideControls?: boolean;
 }>();
@@ -48,8 +41,6 @@ const plotH = H - M.t - M.b;
 
 const yMode = ref<'log' | 'linear'>('log');
 const showBand = ref(false);
-const showTheory = ref(true);
-const showFit = ref(!props.hideControls);
 const colors = computed(() => langColors(props.langs));
 
 const data = computed(() => samplesFor(props.source, props.langs, props.run, props.sweep));
@@ -124,105 +115,6 @@ const range = computed(() => {
   return Number.isFinite(lo) ? { lo, hi } : { lo: 0.001, hi: 1 };
 });
 
-/**
- * Representative series of the currently shown data: the single shown series' bucket medians, or,
- * with several series, the per-digit geometric mean of the bucket medians of the shown series that
- * have that digit.
- */
-const representative = computed<RefPoint[]>(() => {
-  const by = new Map<number, number[]>();
-  for (const l of shown.value)
-    for (const b of series.value[l])
-      if (b.med > 0) (by.get(b.digits) ?? by.set(b.digits, []).get(b.digits)!).push(b.med);
-  return [...by.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([digits, v]) => ({ digits, med: geomean(v) }));
-});
-const repLabel = computed(() =>
-  shown.value.length === 1
-    ? langLabel(shown.value[0])
-    : 'geomean of ' + shown.value.length + ' shown series',
-);
-
-/**
- * Regime 1, guard floor (d <= 4): geomean of the representative buckets at <= 4 digits, or NaN when
- * none exist.
- */
-const guardFloorMs = computed(() => {
-  const g = representative.value.filter((p) => p.digits <= 4);
-  return g.length ? geomean(g.map((p) => p.med)) : NaN;
-});
-
-/**
- * Regime 2, SIQS setup floor (5 <= d <= 18): excludes the tiny guard buckets so they don't drag the
- * plateau down. Falls back to the lowest 2 buckets above 4d, then the lowest 2 buckets overall.
- */
-const setupFloorMs = computed(() => {
-  const pts = representative.value;
-  if (!pts.length) return NaN;
-  const mid = pts.filter((p) => p.digits >= 5 && p.digits <= 18);
-  if (mid.length) return geomean(mid.map((p) => p.med));
-  const above = pts.filter((p) => p.digits > 4);
-  return geomean((above.length ? above : pts).slice(0, 2).map((p) => p.med));
-});
-
-// Curve 1: piecewise theory (shared with the Max time chart, see lib/theory.ts).
-const theory = computed(() => {
-  if (!(setupFloorMs.value > 0)) return null;
-  const [lo, hi] = digitsDomain.value;
-  return buildTheory(representative.value, setupFloorMs.value, guardFloorMs.value, lo, hi);
-});
-
-/**
- * X(d) = sqrt(ln N * ln ln N) for N = 10^d, the exponent of L_N[1/2, alpha].
- */
-function lx(d: number): number {
-  const lnN = d * Math.LN10;
-  return Math.sqrt(lnN * Math.log(lnN));
-}
-
-// Curve 2: empirical best fit ln(ms) = b0 + alpha * x(d) (OLS) on the sieve-dominated tail of the representative series.
-const fit = computed(() => {
-  const pts = representative.value;
-  let start = 24;
-  let sel = pts.filter((p) => p.digits >= 24);
-  if (sel.length < 3) {
-    start = 12;
-    sel = pts.filter((p) => p.digits >= 12);
-  }
-  if (sel.length < 3) {
-    start = pts[0]?.digits ?? 0;
-    sel = pts;
-  }
-  if (sel.length < 2) return null;
-  const xs = sel.map((p) => lx(p.digits)),
-    ys = sel.map((p) => Math.log(p.med));
-  const n = sel.length;
-  const mx = xs.reduce((a, v) => a + v, 0) / n,
-    my = ys.reduce((a, v) => a + v, 0) / n;
-  let sxx = 0,
-    sxy = 0,
-    syy = 0;
-  for (let i = 0; i < n; i++) {
-    sxx += (xs[i] - mx) ** 2;
-    sxy += (xs[i] - mx) * (ys[i] - my);
-    syy += (ys[i] - my) ** 2;
-  }
-  if (!(sxx > 0)) return null;
-  const alpha = sxy / sxx,
-    b0 = my - alpha * mx;
-  let sse = 0;
-  for (let i = 0; i < n; i++) sse += (ys[i] - (b0 + alpha * xs[i])) ** 2;
-  const r2 = syy > 0 ? 1 - sse / syy : 1;
-  const hi = digitsDomain.value[1];
-  // Drawn across the whole plot domain (the regression itself stays fitted on the tail >= start); clipped to the plot box.
-  const curve = halfSteps(digitsDomain.value[0], hi).map((d) => ({
-    digits: d,
-    ms: Math.exp(b0 + alpha * lx(d)),
-  }));
-  return { alpha, r2, start, n, curve };
-});
-
 const x = computed(() => linearScale(digitsDomain.value[0], digitsDomain.value[1], M.l, W - M.r));
 const yLo = computed(() => (yMode.value === 'log' ? Math.max(range.value.lo / 1.8, 1e-4) : 0));
 const yHi = computed(() => range.value.hi * (yMode.value === 'log' ? 1.6 : 1.05));
@@ -248,6 +140,12 @@ const xTicks = computed(() => {
   );
 });
 
+/**
+ * True for a warm bucket that ran fewer repeats than the sweep (hollow marker).
+ */
+function isReduced(l: string, digits: number): boolean {
+  return props.source === 'warm' && reducedRepeats(props.sweep, l, digits) != null;
+}
 function line(l: string): string {
   return polyline(
     series.value[l].map((b) => [x.value(b.digits), y.value(Math.max(b.med, yLo.value))]),
@@ -292,9 +190,10 @@ function onEnter(
   const total = props.sweep?.languages[l]?.vectors.filter(
     (v) => v.digits === b.digits && v.status !== 'skipped',
   ).length;
+  const reduced = props.source === 'warm' ? reducedRepeats(props.sweep, l, b.digits) : null;
   const partial =
     props.source === 'warm' && total != null && b.raw < total
-      ? ` · only ${b.raw} of ${total} finished in ${timeoutS.value} s`
+      ? ` · only ${b.raw} of ${total} finished in ${timeoutFor(props.sweep, b.digits) ?? timeoutS.value} s`
       : '';
   tip.value = {
     show: true,
@@ -305,6 +204,7 @@ function onEnter(
       `median ${fmtMs(b.med)} · mean ${fmtMs(b.mean)}`,
       `min ${fmtMs(b.min)} · max ${fmtMs(b.max)}${b.min > 0 ? ` (${(b.max / b.min).toFixed(1)}× spread)` : ''}`,
       runs + partial,
+      ...(reduced != null ? [reducedRepeatsNote(reduced)] : []),
       ...resourceRows(l, b.digits),
     ],
   };
@@ -315,7 +215,7 @@ function onEnter(
 function resourceRows(l: string, digits: number): string[] {
   const out: string[] = [];
   const st = intervals.value[l]?.get(digits);
-  if (st) out.push(`95% CI of mean ${fmtCi(st.ci95_low, st.ci95_high)}`);
+  if (st) out.push(`${CI_LABEL} ${fmtCi(st.ci95_low, st.ci95_high)}`);
   const own = (data.value[l] ?? []).filter((s) => s.digits === digits);
   const cpu = medianOf(own, (s) => s.cpu);
   const rss = medianOf(own, (s) => s.rss);
@@ -332,7 +232,7 @@ function onCutoff(e: MouseEvent, c: { lang: string; digits: number; solved: numb
     y: e.clientY,
     title: `${langLabel(c.lang)} · ${c.digits} digits`,
     rows: [
-      `exceeded the ${timeoutS.value} s per-vector timeout`,
+      `exceeded the ${timeoutFor(props.sweep, c.digits) ?? timeoutS.value} s per-vector timeout`,
       c.solved
         ? `${c.solved} vector${c.solved > 1 ? 's' : ''} in this bucket still finished`
         : 'no vector in this bucket finished',
@@ -366,9 +266,7 @@ watch(
   (hidden) => {
     if (!hidden) return;
     yMode.value = 'log';
-    showTheory.value = true;
     showBand.value = false;
-    showFit.value = false;
   },
 );
 </script>
@@ -387,7 +285,7 @@ watch(
           class="text-13 text-dim detail:block m-0 hidden overflow-hidden text-ellipsis whitespace-nowrap max-[901px]:whitespace-normal"
         >
           Median per digit count<template v-if="showBand">, shaded min–max</template
-          ><template v-if="hasCi">, bars show the 95% CI of the mean</template> ·
+          ><template v-if="hasCi">, bars show the {{ CI_LABEL }}</template> ·
           {{
             source === 'warm'
               ? 'warm batch sweep'
@@ -418,22 +316,6 @@ watch(
         <button class="btn" :class="{ 'btn-active': showBand }" @click="showBand = !showBand">
           Min–max band
         </button>
-        <button
-          class="btn"
-          :class="{ 'btn-active': showTheory }"
-          title="Piecewise theory: low-N overhead floor, then c · L_N[½, 1] anchored on the sieve-dominated tail of the shown data"
-          @click="showTheory = !showTheory"
-        >
-          Theory (piecewise)
-        </button>
-        <button
-          class="btn"
-          :class="{ 'btn-active': showFit }"
-          title="Empirical best fit L_N[½, α]: OLS regression of ln(time) on √(ln N · ln ln N) over the tail of the shown data"
-          @click="showFit = !showFit"
-        >
-          Best fit
-        </button>
       </div>
     </div>
 
@@ -444,11 +326,6 @@ watch(
       @mousemove="onMove"
       @mouseleave="tip.show = false"
     >
-      <defs>
-        <clipPath id="scaling-plot-clip">
-          <rect :x="M.l" :y="M.t" :width="plotW" :height="plotH" />
-        </clipPath>
-      </defs>
       <g class="stroke-grid stroke-1">
         <line v-for="t in yTicks" :key="'g' + t" :x1="M.l" :x2="W - M.r" :y1="y(t)" :y2="y(t)" />
       </g>
@@ -513,9 +390,9 @@ watch(
           :cx="x(b.digits)"
           :cy="y(Math.max(b.med, yLo))"
           r="3.2"
-          :fill="colors[l]"
-          stroke="var(--color-panel)"
-          stroke-width="1.2"
+          :fill="isReduced(l, b.digits) ? 'var(--color-panel)' : colors[l]"
+          :stroke="isReduced(l, b.digits) ? colors[l] : 'var(--color-panel)'"
+          :stroke-width="isReduced(l, b.digits) ? 1.8 : 1.2"
           @mouseenter="onEnter($event, l, b)"
         />
         <template v-for="b in series[l]" :key="'ci' + l + b.digits">
@@ -541,31 +418,6 @@ watch(
           </g>
         </template>
       </template>
-
-      <!-- Reference curves drawn last so they sit on top of the runtime lines; pointer-events none keeps data-dot hover working. -->
-      <g pointer-events="none" clip-path="url(#scaling-plot-clip)">
-        <template v-if="showTheory && theory">
-          <TheoryLine :points="theory.curve.map((p) => [x(p.digits), y(p.ms)])" />
-        </template>
-        <template v-if="showFit && fit">
-          <polyline
-            :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))"
-            fill="none"
-            stroke="var(--color-panel)"
-            stroke-width="5.2"
-            stroke-linecap="round"
-            opacity="0.9"
-          />
-          <polyline
-            :points="polyline(fit.curve.map((p) => [x(p.digits), y(p.ms)]))"
-            fill="none"
-            stroke="var(--color-accent)"
-            stroke-width="2.8"
-            stroke-dasharray="1.5 4"
-            stroke-linecap="round"
-          />
-        </template>
-      </g>
     </svg>
     <div v-else class="text-13 text-faint p-24 text-center">
       No {{ source }} timings recorded{{
@@ -584,63 +436,6 @@ watch(
         ><b :style="{ color: colors[c.lang] }">✕</b> {{ langLabel(c.lang) }} ceiling:
         {{ sweep?.languages[c.lang]?.max_digits_solved ?? '?' }}d, timed out at
         {{ c.digits }}d</span
-      >
-      <span
-        v-if="showTheory && theory"
-        class="cursor-default"
-        :title="
-          'Representative series: ' +
-          repLabel +
-          (theory.hasGuard ? ' · guard floor ' + fmtMs(theory.guard) : '') +
-          ' · setup floor ' +
-          fmtMs(theory.floor)
-        "
-        ><svg width="22" height="8">
-          <line
-            x1="0"
-            x2="22"
-            y1="4"
-            y2="4"
-            stroke="var(--color-fg)"
-            stroke-width="2.4"
-            stroke-dasharray="6 4"
-          />
-        </svg>
-        <template v-if="hideControls">Theoretical growth curve</template>
-        <template v-else
-          >Theory: <template v-if="theory.hasGuard">guards ≤4d → setup floor</template
-          ><template v-else>piecewise floor</template> → L<sub>N</sub>[½, 1] ({{ theory.tailLabel
-          }}<template v-if="theory.knee != null">, knee ~{{ theory.knee.toFixed(0) }}d</template
-          ><template v-else>, no knee in range</template
-          ><template v-if="theory.split"
-            >; re-anchored at {{ PARAM_TABLE_MIN_DIGITS }}d (parameter table)</template
-          >) · {{ repLabel }}</template
-        ></span
-      >
-      <span
-        v-if="showFit && fit"
-        class="cursor-default"
-        :title="
-          'OLS fit of ln(time) = β₀ + α · √(ln N · ln ln N) on ' +
-          fit.n +
-          ' representative points · ' +
-          repLabel
-        "
-        ><svg width="22" height="8">
-          <line
-            x1="0"
-            x2="22"
-            y1="4"
-            y2="4"
-            stroke="var(--color-accent)"
-            stroke-width="2.8"
-            stroke-dasharray="1.5 4"
-            stroke-linecap="round"
-          />
-        </svg>
-        Best fit: L<sub>N</sub>[½, {{ fit.alpha.toFixed(2) }}] (R² = {{ fit.r2.toFixed(3) }}, ≥{{
-          fit.start
-        }}d)</span
       >
     </div>
 

@@ -6,11 +6,14 @@ import { fmtRatio, langColors } from '../metrics';
 import { isAvgKey, langLabel } from '../runtimes';
 import type { Metric, Sample, Source } from '../sweepData';
 import {
+  CI_LABEL,
   attemptedFor,
   geomean,
   median,
   medianOf,
   recordedBuckets,
+  reducedRepeats,
+  reducedRepeatsNote,
   samplesFor,
   trimSamples,
 } from '../sweepData';
@@ -53,13 +56,14 @@ const digitsPresent = computed(() => {
 /**
  * Digit slices offered for the active source:
  *
- * - Full sweep: 39/45/48 when present, otherwise the three largest digit counts;
+ * - Full sweep: 39/45/48/55 when at least three are present, otherwise the three largest digit
+ *   counts;
  * - Conformance: the three largest digit counts present.
  */
 const anchors = computed(() => {
   const ds = digitsPresent.value;
-  const pref = [39, 45, 48].filter((d) => ds.includes(d));
-  return pref.length === 3 ? pref : ds.slice(-3);
+  const pref = [39, 45, 48, 55].filter((d) => ds.includes(d));
+  return pref.length >= 3 ? pref : ds.slice(-3);
 });
 
 const geoRange = computed(() => {
@@ -124,6 +128,10 @@ interface Row {
   cpu: number | null;
   rss: number | null;
   ci: { low: number; high: number } | null;
+  /**
+   * Repeats run for this single-digit slice when fewer than the sweep's (1 = no CI), else null.
+   */
+  reduced: number | null;
 }
 
 const rows = computed<Row[]>(() => {
@@ -167,6 +175,7 @@ const rows = computed<Row[]>(() => {
       cpu: medianOf(p.used, (s) => s.cpu),
       rss: medianOf(p.used, (s) => s.rss),
       ci: ciFor(l),
+      reduced: reducedFor(l),
       maxDigits: all.length ? Math.max(...all.map((s) => s.digits)) : null,
     };
   });
@@ -180,6 +189,15 @@ function ciFor(l: string): { low: number; high: number } | null {
   if (slice.value === 'geo' || props.source !== 'warm' || isAvgKey(l)) return null;
   const st = recordedBuckets(props.sweep, l, props.metric).get(slice.value);
   return st ? { low: Math.max(0, st.ci95_low!), high: st.ci95_high! } : null;
+}
+
+/**
+ * Repeats actually run for a language's single-digit warm slice when reduced (CPython 49-55d), else
+ * null.
+ */
+function reducedFor(l: string): number | null {
+  if (slice.value === 'geo' || props.source !== 'warm' || isAvgKey(l)) return null;
+  return reducedRepeats(props.sweep, l, slice.value);
 }
 
 const colors = computed(() => langColors(props.langs));
@@ -248,7 +266,8 @@ function tip(r: Row): string {
           : ''),
     );
   if (r.rss != null) lines.push('peak memory ' + fmtMem(r.rss));
-  if (r.ci) lines.push('95% CI of mean ' + fmtCi(r.ci.low, r.ci.high));
+  if (r.ci) lines.push(CI_LABEL + ' ' + fmtCi(r.ci.low, r.ci.high));
+  if (r.reduced != null) lines.push(reducedRepeatsNote(r.reduced));
   lines.push(
     'solved ' +
       r.solved +

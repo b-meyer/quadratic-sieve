@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { linearScale, logScale, polyline } from '../../chart';
 import type { Run, SweepDoc } from '../../metrics';
 import { fmtRatio, langColors } from '../../metrics';
+import type { RuntimeView } from '../../runtimes';
 import { langLabel, preferredBaseline, runtimeView } from '../../runtimes';
 import type { Metric, Source } from '../../sweepData';
 import { activeLangs, describeTiers, ratioSeries, samplesFor } from '../../sweepData';
@@ -18,7 +19,13 @@ const props = defineProps<{
    * non-Detailed mode).
    */
   hideControls?: boolean;
+  /**
+   * Runtime view driving the default baseline (Home passes its local view); defaults to the global
+   * runtime view.
+   */
+  view?: RuntimeView;
 }>();
+const activeView = computed<RuntimeView>(() => props.view ?? runtimeView.value);
 
 const W = 860,
   H = 340;
@@ -35,15 +42,15 @@ const showBand = ref(false);
 const baseline = ref<string>('');
 // Single-language drill-down (e.g. "C# only") starts on the oldest runtime (.NET 8) so the chart reads as the
 // .NET 8 -> 9 -> 10 -> 11 speed-up curve; otherwise keep the user's pick while it is still shown.
-watch(runtimeView, () => {
-  const p = preferredBaseline(shown.value, runtimeView.value);
+watch(activeView, () => {
+  const p = preferredBaseline(shown.value, activeView.value);
   if (p) baseline.value = p;
 });
 watch(
   shown,
   (s) => {
     if (!s.includes(baseline.value))
-      baseline.value = preferredBaseline(s, runtimeView.value) ?? s[0] ?? '';
+      baseline.value = preferredBaseline(s, activeView.value) ?? s[0] ?? '';
   },
   { immediate: true },
 );
@@ -263,7 +270,7 @@ watch(
   (hidden) => {
     if (!hidden) return;
     showBand.value = false;
-    baseline.value = preferredBaseline(shown.value, runtimeView.value) ?? shown.value[0] ?? '';
+    baseline.value = preferredBaseline(shown.value, activeView.value) ?? shown.value[0] ?? '';
   },
 );
 </script>

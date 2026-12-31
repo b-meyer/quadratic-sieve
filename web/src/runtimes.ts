@@ -60,7 +60,7 @@ export function inferMeta(name: string): LangMeta {
 /**
  * Pre multi-runtime keys: "python" ran system CPython 3.13, "csharp" ran .NET 10.
  */
-export const LEGACY_KEYS: Record<string, string> = {
+const LEGACY_KEYS: Record<string, string> = {
   python: 'python-3.13',
   csharp: 'csharp-net10',
 };
@@ -79,7 +79,7 @@ export function runtimeOrder(name: string): [number, number, number, number] {
   const m = rt.match(/(\d+)(?:\.(\d+))?(t\b)?/);
   return [alt, m ? Number(m[1]) : Infinity, m?.[2] != null ? Number(m[2]) : 0, m?.[3] ? 1 : 0];
 }
-export function compareRuntimes(a: string, b: string): number {
+function compareRuntimes(a: string, b: string): number {
   const p = runtimeOrder(a),
     q = runtimeOrder(b);
   return p[0] - q[0] || p[1] - q[1] || p[2] - q[2] || p[3] - q[3];
@@ -246,7 +246,7 @@ export function colorFor(_names: string[], name: string): string {
  * the family's runtimes.
  */
 export const AVG_PREFIX = 'avg:';
-export function avgKey(family: string): string {
+function avgKey(family: string): string {
   return AVG_PREFIX + family;
 }
 export function isAvgKey(name: string): boolean {

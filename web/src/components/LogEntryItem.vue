@@ -4,10 +4,10 @@ import type { LogEntry } from '@/variantsData';
 defineProps<{ entry: LogEntry }>();
 
 /**
- * Logs "view in Metrics" link: Home in Detailed mode, scrolled to Run history. Prefixed with the
- * deploy base so it stays under /quadratic-sieve/ on GitHub Pages.
+ * Logs "view in Metrics" link: Home in Detailed mode, scrolled to the latest conformance matrix.
+ * Prefixed with the deploy base so it stays under /quadratic-sieve/ on GitHub Pages.
  */
-const HOME_DETAILED_URL = `${import.meta.env.BASE_URL}?detailed=1#run-history`;
+const HOME_DETAILED_URL = `${import.meta.env.BASE_URL}?detailed=1#conformance-matrix`;
 
 /**
  * Chip colours by entry kind (fix = warning, added = pass, spec/tuning = accent).
@@ -69,7 +69,7 @@ function kindTone(k: string) {
         v-if="entry.metricsCommit"
         class="btn text-fg! detail:inline-block text-12 mt-10 hidden px-10 py-4 leading-[normal] no-underline!"
         :href="HOME_DETAILED_URL"
-        :title="'Recorded run at ' + entry.metricsCommit"
+        :title="'Recorded run at ' + entry.metricsCommit + '; opens the latest conformance run'"
       >
         → view in Metrics ({{ entry.metricsCommit }})
       </a>
