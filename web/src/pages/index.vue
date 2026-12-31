@@ -5,8 +5,13 @@ import { useRoute, useRouter } from 'vue-router';
 import HistoryChart from '@/components/charts/HistoryChart.vue';
 import MaxLineChart from '@/components/charts/MaxLineChart.vue';
 import MaxSummary from '@/components/charts/MaxSummary.vue';
+import ResourceChart from '@/components/charts/ResourceChart.vue';
 import ScalingChart from '@/components/charts/ScalingChart.vue';
 import SpeedupRatioChart from '@/components/charts/SpeedupRatioChart.vue';
+import StageDigitsChart from '@/components/charts/StageDigitsChart.vue';
+import TheoryNormalizedChart from '@/components/charts/TheoryNormalizedChart.vue';
+import VariantPairsChart from '@/components/charts/VariantPairsChart.vue';
+import WorkPanel from '@/components/charts/WorkPanel.vue';
 import ConformanceMatrix from '@/components/ConformanceMatrix.vue';
 import LeaderboardChart from '@/components/LeaderboardChart.vue';
 import RunSelector from '@/components/RunSelector.vue';
@@ -295,13 +300,33 @@ const viewCaption = computed(() => {
   return 'Fastest runtime per language';
 });
 
-type ChartTab = 'scaling' | 'speedup' | 'timings';
+type ChartTab =
+  | 'scaling'
+  | 'speedup'
+  | 'timings'
+  | 'theory'
+  | 'variants'
+  | 'stages'
+  | 'work'
+  | 'resources';
 const chartTab = ref<ChartTab>('scaling');
-const chartTabs: { id: ChartTab; label: string }[] = [
-  { id: 'scaling', label: 'Scaling' },
-  { id: 'speedup', label: 'Performance' },
-  { id: 'timings', label: 'Timings' },
+// The first three tabs are the Simple set; the rest only exist in Detailed mode.
+const chartTabs: { id: ChartTab; label: string; detailed: boolean }[] = [
+  { id: 'scaling', label: 'Scaling', detailed: false },
+  { id: 'speedup', label: 'Performance', detailed: false },
+  { id: 'timings', label: 'Timings', detailed: false },
+  { id: 'theory', label: 'Theory-normalized', detailed: true },
+  { id: 'variants', label: 'Variants', detailed: true },
+  { id: 'stages', label: 'Stages by digit', detailed: true },
+  { id: 'work', label: 'Work', detailed: true },
+  { id: 'resources', label: 'Resources', detailed: true },
 ];
+// Detailed-only tabs fall back to Scaling whenever Detailed mode is off.
+const activeTab = computed<ChartTab>(() =>
+  detailed.active || !chartTabs.find((t) => t.id === chartTab.value)?.detailed
+    ? chartTab.value
+    : 'scaling',
+);
 
 // --- Detailed mode: status strip ------------------------------------------------------------
 const stripLangs = computed(() =>
@@ -358,6 +383,7 @@ const stopResetHook = onModeHook('detailed', 'off', () => {
   metric.value = 'inner';
   homeView.value = 'best';
   selectedId.value = null;
+  chartTab.value = 'scaling';
 });
 onUnmounted(stopResetHook);
 
@@ -616,14 +642,22 @@ watch(
         <div class="flex flex-wrap items-center gap-10">
           <h2 id="charts-title" class="text-18 m-0 font-semibold">Performance charts</h2>
           <div class="flex-auto"></div>
-          <div v-if="source !== 'max'" class="seg" role="tablist" aria-label="Chart">
+          <div
+            v-if="source !== 'max'"
+            class="seg max-[901px]:flex-wrap"
+            role="tablist"
+            aria-label="Chart"
+          >
             <button
               class="btn"
               v-for="t in chartTabs"
               :key="t.id"
               role="tab"
-              :aria-selected="chartTab === t.id"
-              :class="{ 'btn-active': chartTab === t.id }"
+              :aria-selected="activeTab === t.id"
+              :class="[
+                activeTab === t.id && 'btn-active',
+                t.detailed && 'detail:inline-block hidden',
+              ]"
               @click="chartTab = t.id"
             >
               {{ t.label }}
@@ -664,7 +698,7 @@ watch(
         </div>
         <div v-else class="flex flex-col gap-14">
           <ScalingChart
-            v-if="chartTab === 'scaling'"
+            v-if="activeTab === 'scaling'"
             :run="current"
             :sweep="activeSweep"
             :langs="chartLangs"
@@ -673,7 +707,7 @@ watch(
             :metric="metric"
           />
           <SpeedupRatioChart
-            v-else-if="chartTab === 'speedup'"
+            v-else-if="activeTab === 'speedup'"
             :run="current"
             :sweep="activeSweep"
             :langs="chartLangs"
@@ -681,6 +715,25 @@ watch(
             :hide-controls="!detailed.active"
             :metric="metric"
             :view="view"
+          />
+          <TheoryNormalizedChart
+            v-else-if="activeTab === 'theory'"
+            :run="current"
+            :sweep="activeSweep"
+            :langs="chartLangs"
+            :metric="metric"
+          />
+          <VariantPairsChart v-else-if="activeTab === 'variants'" :sweep="activeSweep" />
+          <StageDigitsChart
+            v-else-if="activeTab === 'stages'"
+            :sweep="activeSweep"
+            :langs="chartLangs"
+          />
+          <WorkPanel v-else-if="activeTab === 'work'" :sweep="activeSweep" />
+          <ResourceChart
+            v-else-if="activeTab === 'resources'"
+            :sweep="activeSweep"
+            :langs="chartLangs"
           />
           <StageBreakdownCard
             v-else

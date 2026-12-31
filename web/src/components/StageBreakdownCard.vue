@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { Run, Stage, SweepDoc } from '../metrics';
-import { STAGES, STAGE_LABELS, langColors } from '../metrics';
+import { PARAM_TABLE_MIN_DIGITS } from '../chart';
+import { STAGE_KEYS, STAGE_KEY_COLOR, STAGE_KEY_LABELS, stageSplit } from '../lib/chartSeries';
+import type { StageKey } from '../lib/chartSeries';
+import type { Run, SweepDoc } from '../metrics';
+import { STAGES, langColors } from '../metrics';
 import { langLabel } from '../runtimes';
 import type { Sample, Source } from '../sweepData';
 import { samplesFor, trimSamples } from '../sweepData';
@@ -18,17 +21,18 @@ const props = defineProps<{
   hideControls?: boolean;
 }>();
 
-// One colour per spec stage, from the shared chart palette.
-const STAGE_COLOR: Record<Stage, string> = {
-  guards: 'var(--color-c6)',
-  factor_base: 'var(--color-c3)',
-  sieve: 'var(--color-c4)',
-  gf2: 'var(--color-c5)',
-  extract: 'var(--color-c2)',
-};
+// One colour per spec stage (plus unattributed), from the shared chart palette.
+const STAGE_COLOR = STAGE_KEY_COLOR;
+const STAGE_LABELS = STAGE_KEY_LABELS;
 
-type Slice = 'all' | number;
-const picked = ref<Slice | null>(null);
+interface Slice {
+  id: string;
+  label: string;
+  lo: number;
+  hi: number;
+}
+const ALL: Slice = { id: 'all', label: 'All digits', lo: 0, hi: Infinity };
+const picked = ref<string | null>(null);
 
 const data = computed(() => samplesFor(props.source, props.langs, props.run, props.sweep));
 const tiers = computed(() => (props.source === 'warm' ? props.sweep?.tiers : undefined));
@@ -41,18 +45,27 @@ const digitsPresent = computed(() => {
 });
 const anchors = computed(() => {
   const ds = digitsPresent.value;
-  const pref = [39, 45, 48].filter((d) => ds.includes(d));
-  return pref.length === 3 ? pref : ds.slice(-3);
+  const pref = [39, 45, 48, 55].filter((d) => ds.includes(d));
+  return pref.length ? pref : ds.slice(-3);
 });
-const slices = computed<{ id: Slice; label: string }[]>(() => [
-  { id: 'all', label: 'All digits' },
-  ...anchors.value.map((d) => ({ id: d as Slice, label: d + 'd' })),
+const rangeText = computed(() => {
+  const ds = digitsPresent.value;
+  return ds.length ? ds[0] + '–' + ds[ds.length - 1] + 'd' : '';
+});
+// Detailed: the v3-regime range (21–49d) is the default so the 50–55d vectors, which dominate a
+// summed total, don't drown out everything else.
+const slices = computed<Slice[]>(() => [
+  { id: '21-49', label: '21–49d (default)', lo: 21, hi: PARAM_TABLE_MIN_DIGITS - 1 },
+  { id: '50-55', label: '50–55d', lo: PARAM_TABLE_MIN_DIGITS, hi: Infinity },
+  { ...ALL, label: 'All' + (rangeText.value ? ' (' + rangeText.value + ')' : '') },
+  ...anchors.value.map((d) => ({ id: String(d), label: d + 'd', lo: d, hi: d })),
 ]);
-const slice = computed<Slice>(() =>
-  !props.hideControls && picked.value != null && slices.value.some((s) => s.id === picked.value)
-    ? picked.value
-    : 'all',
-);
+const slice = computed<Slice>(() => {
+  if (props.hideControls) return ALL;
+  return slices.value.find((s) => s.id === picked.value) ?? slices.value[0];
+});
+// Detailed only: show the time no stage accounts for as its own segment.
+const keys = computed<StageKey[]>(() => (props.hideControls ? [...STAGES] : STAGE_KEYS));
 // Leaving Detailed mode on Home: snap back to "All digits".
 watch(
   () => props.hideControls,
@@ -69,7 +82,7 @@ interface Row {
   total: number;
   inner: number;
   vectors: number;
-  stages: { stage: Stage; ms: number; pct: number }[];
+  stages: { stage: StageKey; ms: number; pct: number }[];
 }
 
 const rows = computed<Row[]>(() => {
@@ -77,12 +90,12 @@ const rows = computed<Row[]>(() => {
   return props.langs
     .map((l) => {
       let ss: Sample[] = (data.value[l] ?? []).filter(
-        (s) => s.stage && (sl === 'all' || s.digits === sl),
+        (s) => s.stage && s.digits >= sl.lo && s.digits <= sl.hi,
       );
       if (props.source === 'warm') ss = trimSamples(ss, tiers.value);
-      const sums = STAGES.map((st) => ({
+      const sums = keys.value.map((st) => ({
         stage: st,
-        ms: ss.reduce((a, s) => a + (s.stage![st] ?? 0), 0),
+        ms: ss.reduce((a, s) => a + (stageSplit(s)?.[st] ?? 0), 0),
       }));
       const total = sums.reduce((a, s) => a + s.ms, 0);
       return {
@@ -100,14 +113,14 @@ const rows = computed<Row[]>(() => {
 function pct(p: number): string {
   return p >= 10 ? p.toFixed(0) + '%' : p >= 0.1 ? p.toFixed(1) + '%' : p > 0 ? '<0.1%' : '0%';
 }
-function bottleneck(r: Row): Stage {
+function bottleneck(r: Row): StageKey {
   return r.stages.reduce((a, s) => (s.pct > a.pct ? s : a), r.stages[0]).stage;
 }
 function tip(r: Row): string {
   return [
     langLabel(r.lang) +
       ' · ' +
-      (slice.value === 'all' ? 'all digits' : slice.value + 'd') +
+      (slice.value.id === 'all' ? 'all digits' : slice.value.label.replace(' (default)', '')) +
       ' · ' +
       r.vectors +
       ' vectors · Σ stages ' +
@@ -155,9 +168,9 @@ const rowScale = computed(() => {
 });
 
 const sliceText = computed(() =>
-  slice.value === 'all'
+  slice.value.id === 'all'
     ? 'summed over every solved vector'
-    : 'summed over the ' + slice.value + '-digit vectors',
+    : 'summed over the ' + slice.value.label.replace(' (default)', '') + ' vectors',
 );
 </script>
 
@@ -167,7 +180,10 @@ const sliceText = computed(() =>
       <div>
         <div class="text-16 mb-2 font-semibold">Where the time goes (stage breakdown)</div>
         <div class="text-13 text-dim m-0">
-          Share of inner time spent in each spec stage · {{ sliceText }} ·
+          Share of inner time spent in each spec stage{{
+            hideControls ? '' : ' (and unattributed)'
+          }}
+          · {{ sliceText }} ·
           {{
             source === 'warm'
               ? 'warm sweep'
@@ -187,8 +203,8 @@ const sliceText = computed(() =>
         <button
           class="btn"
           v-for="s in slices"
-          :key="String(s.id)"
-          :class="{ 'btn-active': slice === s.id }"
+          :key="s.id"
+          :class="{ 'btn-active': slice.id === s.id }"
           @click="picked = s.id"
         >
           {{ s.label }}
@@ -244,12 +260,12 @@ const sliceText = computed(() =>
     <div
       class="text-12 text-dim mt-10 flex flex-wrap gap-14 select-none *:inline-flex *:cursor-default *:items-center *:gap-6"
     >
-      <span v-for="(s, i) in STAGES" :key="s"
+      <span v-for="(s, i) in keys" :key="s"
         ><span
           class="inline-block size-9 rounded-full"
           :style="{ background: STAGE_COLOR[s] }"
         ></span
-        >{{ i + 1 }}. {{ STAGE_LABELS[s] }}</span
+        >{{ s === 'unattributed' ? '' : i + 1 + '. ' }}{{ STAGE_LABELS[s] }}</span
       >
     </div>
   </div>
