@@ -1,0 +1,6 @@
+# Generated, minified benchmark data. Files remain tracked; GitHub collapses their diffs as generated.
+/metrics/runs.json linguist-generated=true -diff
+/metrics/sweep.json linguist-generated=true -diff
+/metrics/sweep-max.json linguist-generated=true -diff
+/metrics/traces.json linguist-generated=true -diff
+/core/vectors/sweep.json linguist-generated=true -diff
