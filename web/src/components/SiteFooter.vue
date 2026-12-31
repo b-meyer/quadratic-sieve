@@ -67,7 +67,7 @@ const onVariants = () => String(route.name).startsWith('/variants');
       class="m-0 max-w-[640px] min-w-0 flex-[1_1_320px] wrap-anywhere"
     >
       <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Status</span>
-      Draft white-paper outline
+      Draft white paper
     </p>
     <p v-else class="m-0 max-w-[640px] min-w-0 flex-[1_1_320px] wrap-anywhere">
       <span class="text-faint block font-semibold tracking-[0.06em] uppercase">Data</span>
